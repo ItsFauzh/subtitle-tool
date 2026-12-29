@@ -5,6 +5,7 @@
   .cache/peaks/*.json  波形（依影片路徑、大小、修改時間決定，影片換了就會重算）
   .cache/thumbs/*.jpg  專案縮圖
   speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
+  speakers/*.tracks.json  時間軸上的音軌：名稱、顏色、拖進來的聲音檔和位置
 """
 
 import hashlib
@@ -121,9 +122,9 @@ def relocate(pid, new_path):
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
-    old_spk = speaker_file(p_old_video)
-    if old_spk.exists():
-        speaker_file(new_path).write_bytes(old_spk.read_bytes())
+    for which in (speaker_file, tracks_file):
+        if which(p_old_video).exists():
+            which(new_path).write_bytes(which(p_old_video).read_bytes())
     old_thumb = thumb_file(pid)
     if old_thumb.exists():
         old_thumb.unlink()
@@ -133,6 +134,26 @@ def relocate(pid, new_path):
 # ---------------- 多人分軌：每句是誰講的 ----------------
 def speaker_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.json"
+
+
+def tracks_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.tracks.json"
+
+
+def load_tracks(video):
+    try:
+        items = json.loads(tracks_file(video).read_text(encoding="utf-8"))
+        return [t for t in items if isinstance(t, dict)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def save_tracks(video, items):
+    f = tracks_file(video)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, f)
 
 
 def _key(line):
@@ -190,23 +211,22 @@ def make_thumb(p, ffmpeg):
 
 
 # ---------------- 波形快取 ----------------
-def peaks_cache_file(path, streams=1):
+def peaks_cache_file(path, stream=0):
     st = os.stat(path)
     key = f"{os.path.normcase(os.path.abspath(path))}|{st.st_size}|{st.st_mtime_ns}"
-    if streams > 1:  # 多條聲軌的波形是全部混在一起算的
-        key += f"|mix{streams}"
+    key += f"|track{stream}"
     return CACHE_DIR / "peaks" / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".json")
 
 
-def load_peaks(path, streams=1):
+def load_peaks(path, stream=0):
     try:
-        return json.loads(peaks_cache_file(path, streams).read_text(encoding="utf-8"))
+        return json.loads(peaks_cache_file(path, stream).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
 
-def save_peaks(path, data, streams=1):
-    f = peaks_cache_file(path, streams)
+def save_peaks(path, data, stream=0):
+    f = peaks_cache_file(path, stream)
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")

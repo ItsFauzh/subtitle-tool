@@ -72,49 +72,85 @@ def find_ffmpeg():
     raise RuntimeError("找不到 ffmpeg，無法讀取音訊")
 
 
-def stream_count(path):
-    """影片裡有幾條聲軌（讀不到就當作 1 條）。"""
-    try:
-        return len(tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path)["streams"])
-    except (OSError, ValueError):
-        return 1
-
-
 _peaks_cache = {}
-_kinds_cache = {}  # 每條聲軌是不是有人講話
 
 
-def compute_peaks(path):
-    """用 ffmpeg 把音訊解成單聲道，算出每 10 毫秒的音量，給介面畫波形。"""
-    if path in _peaks_cache:
-        return _peaks_cache[path]
-    streams = stream_count(path)
-    cached = projects.load_peaks(path, streams)  # 之前算過就直接用（大影片要算很久）
+def compute_peaks(path, stream=0):
+    """一條聲軌每 10 毫秒的音量，給介面畫波形。"""
+    key = (path, stream)
+    if key in _peaks_cache:
+        return _peaks_cache[key]
+    cached = projects.load_peaks(path, stream)  # 之前算過就直接用（大影片要算很久）
     if cached:
-        _peaks_cache[path] = cached
+        _peaks_cache[key] = cached
         return cached
-    proc = subprocess.run(
-        [find_ffmpeg(), "-v", "error", "-i", path, "-vn", *tracks.mix_args(streams), "-ac", "1", "-ar", "8000",
-         "-f", "s16le", "-"],
-        capture_output=True, creationflags=NO_WINDOW)
-    raw = np.frombuffer(proc.stdout, dtype=np.int16)
-    if raw.size == 0:
-        raise RuntimeError("讀不到音訊：" + proc.stderr.decode(errors="ignore")[-300:])
+    audio = np.abs(tracks.decode(find_ffmpeg(), path, stream, rate=8000))
     step = 8000 // PEAK_RATE
-    n = raw.size // step
-    peaks = np.abs(raw[: n * step].astype(np.int32)).reshape(n, step).max(axis=1)
-    ref = float(np.percentile(peaks, 99.5)) or 1.0
+    n = audio.size // step
+    peaks = audio[: n * step].reshape(n, step).max(axis=1)
+    # 以這條聲軌講話的音量為準；下限 0.02 讓幾乎沒聲音的聲軌看起來就是平的，不會把雜訊放大
+    ref = max(float(np.percentile(peaks, 99.5)) if n else 0.0, 0.02)
     result = {
         "rate": PEAK_RATE,
-        "duration": raw.size / 8000,
+        "duration": audio.size / 8000,
         "peaks": np.clip(peaks / ref * 100, 0, 100).astype(np.uint8).tolist(),
     }
-    _peaks_cache[path] = result
+    _peaks_cache[key] = result
     try:
-        projects.save_peaks(path, result, streams)
+        projects.save_peaks(path, result, stream)
     except OSError:
         log_error()
     return result
+
+
+TRACK_COLORS = ["#2b7de9", "#f47b20", "#26a547", "#ff5c9d", "#8b5cf6", "#f2b705", "#12a9a0", "#e5383b"]
+
+
+def track_key(t):
+    return (t.get("path") or "", int(t.get("stream") or 0))
+
+
+def probe_audio(path):
+    return tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path)
+
+
+def project_tracks(video):
+    """時間軸上的音軌：影片裡的每條聲軌，加上之前拖進來的聲音檔（帶著上次的名稱、顏色和位置）。"""
+    info = probe_audio(video)
+    saved = {track_key(t): t for t in projects.load_tracks(video)}
+    speakers = {track_key(s): s for s in projects.load_speakers(video, [])}  # 舊版本做過的多人分軌
+    out = []
+    for s in info["streams"][:tracks.MAX_TRACKS]:
+        t = {"name": s["title"] or (f"音軌 {s['index'] + 1}" if len(info["streams"]) > 1 else "影片聲音"),
+             "color": TRACK_COLORS[s["index"] % len(TRACK_COLORS)]}
+        for old in (speakers.get(("", s["index"])), saved.get(("", s["index"]))):
+            if old:
+                t.update({k: old[k] for k in ("name", "color", "rec", "mute", "hide", "kind") if k in old})
+        # native：影片播放時瀏覽器本來就會播第一條，不用另外處理
+        t.update(path="", stream=s["index"], offset=0.0, duration=info["duration"], exists=True,
+                 native=s["index"] == 0 and s["codec"] in tracks.VIDEO_AUDIO)
+        out.append(t)
+    for (path, _), t in saved.items():
+        if path:
+            out.append({**t, "exists": Path(path).is_file(), "native": False})
+    if not saved:  # 1.2 版的多人分軌用過另外的音訊檔：也放上時間軸
+        for (path, stream), s in speakers.items():
+            if path:
+                ok = Path(path).is_file()
+                out.append({**s, "stream": stream, "exists": ok, "native": False,
+                            "duration": probe_audio(path)["duration"] if ok else 0.0})
+    return {"tracks": out, "duration": info["duration"]}
+
+
+def clean_tracks(items):
+    out = []
+    for i, (t, raw) in enumerate(zip(clean_speakers(items), items or [])):
+        kind = raw.get("kind")
+        out.append({**t, "stream": t["stream"] or 0, "mute": bool(raw.get("mute")), "hide": bool(raw.get("hide")),
+                    "duration": float(raw.get("duration") or 0),
+                    **({"rec": bool(raw["rec"])} if raw.get("rec") is not None else {}),
+                    **({"kind": kind} if kind in ("speech", "quiet", "other", "mix") else {})})
+    return out
 
 
 # ---------------- 語音辨識工作 ----------------
@@ -138,26 +174,30 @@ class Job:
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None):
         self.reset()
         self.status = "loading"
         self.message = "正在啟動辨識引擎…"
         self.thread = threading.Thread(
-            target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or []), daemon=True)
+            target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)
         self.thread.start()
 
-    def _run_tracks(self, path, model, taiwan, max_chars, vocab, speakers):
-        """多人分軌：每條聲軌各自辨識，再依時間合在一起。每句的 spk 是第幾個人。"""
-        out, n = Path(path).with_suffix(".srt"), len(speakers)
+    def _run_tracks(self, path, model, taiwan, max_chars, vocab, speakers, only, keep):
+        """
+        每條音軌各自辨識，再依時間合在一起。每句的 spk 是 speakers 裡的第幾個。
+        only：這次要辨識哪幾個；keep：其他人原本的字幕，要保留。
+        """
+        out, n = Path(path).with_suffix(".srt"), len(only)
 
         def save():
             # 不能直接改 self.lines 的順序：介面是照「收到第幾句」來拿的，順序一變就會重複或漏掉
-            lines = sorted(self.lines, key=lambda x: x["start"])
+            lines = sorted(keep + self.lines, key=lambda x: x["start"])
             write_srt(out, lines)
             projects.save_speakers(path, speakers, lines)
 
-        for i, sp in enumerate(speakers):
-            self.who = f"{sp['name']}（{i + 1}/{n}）"
+        for i, k in enumerate(only):
+            sp = speakers[k]
+            self.who = f"{sp['name']}（{i + 1}/{n}）" if n > 1 else sp["name"]
             self.status, self.message = "loading", f"正在讀取 {sp['name']} 的聲軌…"
             try:
                 audio = tracks.decode(find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
@@ -171,7 +211,7 @@ class Job:
                 if self.stop.is_set():
                     break
                 with self.lock:
-                    self.lines.append({**line, "spk": i})
+                    self.lines.append({**line, "spk": k})
                 self.progress = (i + min(line["end"] / duration, 1.0)) / n if duration else 0
             del audio
             self.progress = (i + 1) / n
@@ -180,7 +220,7 @@ class Job:
         with self.lock:
             save()
 
-    def _run(self, path, model_name, taiwan, max_chars, vocab, speakers):
+    def _run(self, path, model_name, taiwan, max_chars, vocab, speakers, only, keep):
         try:
             if self.engine is None:
                 import make_srt
@@ -190,13 +230,11 @@ class Job:
                 self.models[model_name] = self.engine.load_model(model_name)
             model, self.device = self.models[model_name]
             if speakers:
-                self._run_tracks(path, model, taiwan, max_chars, vocab, speakers)
+                self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
                 return
             self.message = "正在分析音訊…"
-            n = stream_count(path)  # 有好幾條聲軌就全部混在一起，不然只會辨識到第一條
-            src = tracks.decode(find_ffmpeg(), path, mix=n) if n > 1 else path
-            duration, gen = self.engine.transcribe_lines(model, src, taiwan, max_chars, vocab)
+            duration, gen = self.engine.transcribe_lines(model, path, taiwan, max_chars, vocab)
             self.status = "running"
             self.message = f"辨識中（{self.device}）"
             out = Path(path).with_suffix(".srt")
@@ -287,7 +325,13 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/media":
                 return self._send_file(path)
             if url.path == "/api/peaks":
-                return self._json(compute_peaks(path))
+                return self._json(compute_peaks(path, int(q.get("stream", ["0"])[0])))
+            if url.path == "/api/tracks":
+                return self._json(project_tracks(path))
+            if url.path == "/api/track_audio":
+                return self._json({"file": tracks.playable(
+                    find_ffmpeg(), render.find_ffprobe(find_ffmpeg()), path, int(q.get("stream", ["0"])[0]),
+                    projects.CACHE_DIR, force=bool(q.get("force")))})
             if url.path == "/api/srt":
                 srt = Path(path).with_suffix(".srt")
                 if srt.exists():
@@ -301,11 +345,10 @@ class Handler(BaseHTTPRequestHandler):
                                        "lines": lines, "file": str(srt)})
                 return self._json({"lines": [], "speakers": [], "file": None})
             if url.path == "/api/track_kinds":
-                if path not in _kinds_cache:
-                    _kinds_cache[path] = tracks.analyze(find_ffmpeg(), path, min(stream_count(path), 16))
-                return self._json({"kinds": _kinds_cache[path]})
+                n = min(len(probe_audio(path)["streams"]), tracks.MAX_TRACKS)
+                return self._json({"kinds": tracks.analyze(find_ffmpeg(), path, range(n))})
             if url.path == "/api/audio_info":
-                return self._json(tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path))
+                return self._json(probe_audio(path))
             if url.path == "/api/projects":
                 return self._json({"projects": projects.list_projects()})
             if url.path == "/api/thumb":
@@ -372,12 +415,20 @@ class Handler(BaseHTTPRequestHandler):
                 if model not in MODELS:
                     return self._error("不認識的辨識模式")
                 speakers = clean_speakers(data.get("speakers"))
-                for s in speakers:
+                only = [int(i) for i in data.get("only") or range(len(speakers))]
+                if any(not 0 <= i < len(speakers) for i in only):
+                    return self._error("音軌設定不對")
+                keep = [{"start": float(x["start"]), "end": float(x["end"]), "text": str(x["text"]),
+                         "spk": int(x.get("spk") or 0)} for x in data.get("keep") or []]
+                for s in (speakers[i] for i in only):
                     if s["path"] and not Path(s["path"]).is_file():
                         return self._error(f"找不到 {s['name']} 的音訊檔")
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
-                          str(data.get("vocab", ""))[:2000], speakers)
+                          str(data.get("vocab", ""))[:2000], speakers, only, keep)
+                return self._json({"ok": True})
+            if url.path == "/api/tracks":
+                projects.save_tracks(data["path"], clean_tracks(data["tracks"]))
                 return self._json({"ok": True})
             if url.path == "/api/lexicon":
                 import lexicon
@@ -409,7 +460,8 @@ class Handler(BaseHTTPRequestHandler):
                 JOB.stop.set()
                 return self._json({"ok": True})
             if url.path == "/api/render/begin":
-                return self._json(RENDER.begin(find_ffmpeg(), data["path"], data["mode"], data["out"]))
+                return self._json(RENDER.begin(find_ffmpeg(), data["path"], data["mode"], data["out"],
+                                               data.get("audio")))
             if url.path == "/api/render/frames":
                 RENDER.add_frames(data["id"], data["frames"])
                 return self._json({"ok": True})
@@ -511,6 +563,9 @@ class Handler(BaseHTTPRequestHandler):
 MEDIA_FILTER = ("影片或音訊 (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.flv;"
                 "*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg)", "所有檔案 (*.*)")
 
+AUDIO_FILTER = ("聲音檔 (*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.wma;*.aif;*.aiff)",
+                "影片（取出裡面的聲音） (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.flv)", "所有檔案 (*.*)")
+
 
 class Api:
     def open_file(self):
@@ -518,8 +573,8 @@ class Api:
         return result[0] if result else None
 
     def open_audio(self):
-        """選一個或多個音訊檔（多人分軌用）。"""
-        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=MEDIA_FILTER)
+        """選一個或多個聲音檔，加到時間軸變成新的音軌。"""
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=AUDIO_FILTER)
         return list(result) if result else []
 
     def choose_folder(self, directory=""):
@@ -549,11 +604,10 @@ def bind_drop():
         from webview.dom import DOMEventHandler
 
         def on_drop(e):
-            for f in e.get("dataTransfer", {}).get("files", []):
-                path = f.get("pywebviewFullPath")
-                if path:
-                    WINDOW.evaluate_js(f"window.app && app.openPath({json.dumps(path)})")
-                    break
+            files = e.get("dataTransfer", {}).get("files", [])
+            paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
+            if paths:
+                WINDOW.evaluate_js(f"window.app && app.dropFiles({json.dumps(paths)})")
 
         WINDOW.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
         WINDOW.dom.document.events.drop += DOMEventHandler(on_drop, True, True)

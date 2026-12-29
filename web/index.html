@@ -50,7 +50,28 @@ header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;ba
 /* 時間軸（畫面最下方） */
 #timeline{padding:6px 10px 8px}
 #tlwrap{position:relative;height:170px}
-#tl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tl{position:absolute;left:216px;top:0;width:calc(100% - 216px);height:100%;display:block}
+#heads{position:absolute;left:0;top:0;bottom:0;width:208px;font-size:12px}
+#heads .hh{height:22px;display:flex;align-items:center;color:var(--dim);font-size:10px;padding:0 5px}
+#hLanes,#hTracks{position:absolute;left:0;right:0}
+#hTracks{overflow-y:auto;scrollbar-width:none}
+.lh{display:flex;align-items:center;gap:7px;padding:0 9px;margin-bottom:3px;background:var(--panel2);border-radius:6px}
+.lh span,.th .nm b,.th .nm i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th{display:flex;align-items:center;gap:3px;padding:0 5px;margin-bottom:4px;background:var(--panel2);border-radius:6px}
+.th .nm{flex:1;min-width:0;display:flex;align-items:center;gap:7px;border:0;background:transparent;text-align:left;cursor:pointer;padding:3px 5px;border-radius:5px;height:100%}
+.th .nm:hover{background:var(--hover)}
+.th .nm div{min-width:0;display:flex;flex-direction:column}
+.th .nm b{font-weight:500} .th .nm i{font-style:normal;font-size:10px;color:var(--dim)}
+.th.off .nm{opacity:.45}
+.tg{width:20px;height:20px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--dim);cursor:pointer;font-size:10px;font-weight:700;padding:0;display:grid;place-items:center;flex:none}
+.tg:hover{background:var(--hover);color:var(--text)}
+.tg svg{width:13px;height:13px}
+.tg.rec.on{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.tg.rec:not(.on) svg{visibility:hidden}
+.tg.m.on{background:#26a547;border-color:#26a547;color:#fff}
+.tg.s.on{background:#f2b705;border-color:#f2b705;color:#111}
+body.dragging:not(.home) #timeline{border-color:var(--accent)}
+#bHid[hidden]{display:none}
 .tlinfo{display:flex;align-items:center;gap:14px;color:var(--dim);font-size:12px;height:30px}
 .tlinfo b{color:var(--text);font-family:var(--mono);font-weight:500}
 .tlinfo .ib{width:26px;height:26px}
@@ -151,18 +172,16 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 #bUpd[hidden]{display:none}
 #bUpd.new::after{content:"";position:absolute;right:-4px;top:-4px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
 @media(max-width:1240px){#bUpd span{display:none}}
-/* 多人分軌 */
-.seg{display:flex;background:var(--panel2);border-radius:8px;padding:3px;margin:12px 0}
-.seg button{flex:1;height:30px;border:0;border-radius:6px;background:transparent;cursor:pointer;color:var(--dim)}
-.seg button.on{background:var(--accent);color:var(--onaccent);font-weight:700}
-#spkBox[hidden]{display:none}
-.spkrow{display:grid;grid-template-columns:28px 120px minmax(0,1fr) 28px;gap:8px;align-items:center;margin:8px 0}
-.spkrow .textin,.card .spkrow select{height:32px;width:100%;min-width:0}
-.spkrow .extra{grid-column:2/4;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12px}
-.spkrow .extra[hidden]{display:none}
-.card .spkrow .extra input{width:76px;height:28px;user-select:text}
-.spkrow .extra .warn{color:#fbbf24}
-.spkbtns{display:flex;gap:8px;margin-top:10px}
+/* 音軌 */
+#trkPick{max-height:230px;overflow-y:auto;background:var(--panel2);border-radius:8px;padding:4px 10px;margin:12px 0 0}
+.card #trkPick label{justify-content:flex-start;margin:7px 0;gap:8px;cursor:pointer}
+#trkPick span{color:var(--dim);font-size:12px;margin-left:auto}
+#trkBox[hidden]{display:none}
+#trkMenu{width:236px;padding:12px}
+#trkMenu .swatches{justify-content:flex-start;margin:10px 0}
+#trkMenu button.sw{display:inline-block;width:28px;padding:0;border-radius:50%;border:2px solid var(--line)}
+#trkMenu .ofs{display:flex;align-items:center;gap:8px;color:var(--dim);margin-bottom:6px}
+#trkMenu .ofs input{width:96px;height:30px}
 .spk{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:5px;background:var(--panel2);padding:1px 7px;cursor:pointer;font:11px var(--font);max-width:120px;overflow:hidden;white-space:nowrap}
 .spk:hover{background:var(--hover)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
@@ -171,9 +190,6 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 #stSpk .spk.on{border-color:var(--accent)}
 #stSpkRow[hidden]{display:none!important}
 #spkMenu button{display:flex;align-items:center;gap:8px}
-#colMenu{z-index:55;min-width:0;padding:10px}
-#colMenu .swatches{width:176px;justify-content:flex-start}
-#colMenu button.sw{display:inline-block;width:28px;padding:0;border-radius:50%;border:2px solid var(--line)}
 #projGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
 .pcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}
 .pcard:hover{border-color:var(--focus);transform:translateY(-2px)}
@@ -348,11 +364,19 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <button class="ib" id="bSetEnd" title="把結束時間設成播放位置（]）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 4v16M5 12h10m-4-4l4 4-4 4"/></svg></button>
       <span><b id="iDur">-</b> 秒</span>
       <div class="spacer"></div>
+      <button class="btn small" id="bHid" hidden title="顯示被隱藏的音軌"></button>
+      <button class="btn small" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
       <span>縮放</span>
       <input type="range" id="zoom" min="0" max="100" value="55">
       <b id="zoomPct" style="min-width:42px">100%</b>
     </div>
-    <div id="tlwrap"><canvas id="tl"></canvas></div>
+    <div id="tlwrap">
+      <div id="heads">
+        <div class="hh">辨識<div class="spacer"></div>靜音・獨奏・隱藏</div>
+        <div id="hLanes"></div><div id="hTracks"></div>
+      </div>
+      <canvas id="tl"></canvas>
+    </div>
   </section>
 
 
@@ -362,11 +386,10 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <div class="modal" id="mTrans" hidden>
   <div class="card" style="width:560px">
     <h3>產生字幕</h3>
-    <div class="seg" id="spkMode"><button data-m="1">一般（一起辨識）</button><button data-m="2">多人分軌（每個人分開辨識）</button></div>
-    <div id="spkBox" hidden>
-      <div id="spkRows"></div>
-      <div class="spkbtns"><button class="btn small" id="spkFiles">＋ 加入音訊檔（可以一次選多個）</button><button class="btn small" id="spkAdd">＋ 新增一個人</button></div>
-      <p class="note" id="spkNote"></p>
+    <div id="trkBox">
+      <div class="lexh">要辨識哪些音軌 <span>每條分開辨識，各有自己的字幕顏色</span></div>
+      <div id="trkPick"></div>
+      <p class="note" id="trkNote"></p>
     </div>
     <label>辨識模式
       <select id="optModel">
@@ -379,7 +402,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
     <div class="lexsum"><span id="lexSum">會使用我的詞庫</span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <label class="chk"><input type="checkbox" id="optTw"> 詞彙轉成台灣用語（例：软件→軟體）</label>
-    <p class="note warn" id="optWarn" hidden>目前的字幕會被取代。辨識完成後可以按「復原」找回原本的字幕。</p>
+    <p class="note warn" id="optWarn" hidden></p>
     <p class="note">辨識結果會即時出現在左邊的字幕清單，並自動存成和影片同名的 .srt 檔。</p>
     <div class="actions">
       <button class="btn" data-close>取消</button>
@@ -449,7 +472,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <kbd>Ctrl+F</kbd><span>搜尋字幕</span>
       <kbd>Ctrl+滾輪</kbd><span>在時間軸上縮放</span>
     </div>
-    <p class="note">時間軸：點一下跳到該位置；拖曳字幕方塊的左右邊緣可以調整時間；在空白處點兩下新增一句。</p>
+    <p class="note">時間軸：點一下跳到該位置；拖曳字幕方塊的左右邊緣可以調整時間；在空白處點兩下新增一句。自己加入的音軌可以左右拖曳對齊；音軌太多時，按住 Shift 滾動滾輪可以上下捲動。</p>
     <div class="actions"><button class="btn primary" data-close>知道了</button></div>
   </div>
 </div>
@@ -488,7 +511,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 </div>
 
 <div class="menu" id="spkMenu" hidden></div>
-<div class="menu" id="colMenu" hidden><div class="swatches"></div></div>
+<div class="menu" id="trkMenu" hidden></div>
+<div class="menu" id="hidMenu" hidden></div>
 <div class="menu" id="fillMenu" hidden>
   <div class="hint" id="fillHint"></div>
   <button id="fillShow">反白顯示語助詞</button>
@@ -545,11 +569,11 @@ const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4
 
 // ================= 狀態 =================
 const S = {
-  path: null, lines: [], sel: -1, peaks: null, duration: 0,
+  path: null, lines: [], sel: -1, tracks: [], duration: 0,
   pps: 120, view: 0,                // 時間軸：每秒幾像素、畫面最左邊的時間
   undo: [], redo: [], busy: false, query: "", showFill: false,
 };
-S.spk = []; S.run = 0;  // 多人分軌：有哪些人（{name, color, path, stream, offset}）；字幕的 spk 是第幾個人
+S.spk = []; S.run = 0;  // 字幕是誰講的：有哪些人（{name, color, path, stream, offset}）；字幕的 spk 是第幾個人
 const video = $("#video");
 const multi = () => S.spk.length > 1;
 const laneOf = l => multi() ? clamp(l.spk || 0, 0, S.spk.length - 1) : 0;
@@ -572,9 +596,8 @@ function setSpeakers(spk){
 function applySpk(){  // 說話者或顏色改變時，更新畫面上所有用到的地方
   S.spk.forEach((s, i) => document.body.style.setProperty("--spk" + i, s.color));
   $("#exEach").hidden = !multi();
-  $("#tlwrap").style.height = 170 + tracksH() - TRACK_H + "px";
   $("#styleDot").style.background = curColor();
-  draw();
+  layoutTl();
 }
 const FILLER = "[嗯呃欸誒額]+|^[啊喔哦唉噢]+(?=\\s|$)";
 
@@ -588,15 +611,15 @@ async function openFile(){
 
 async function openPath(p){
   if (S.busy) return toast("辨識中，完成後才能開啟其他影片");
-  await saveNow(); await saveProjState();
+  await saveNow(); await saveProjState(); await flushTracks();
   let proj;
   try { proj = (await api.post("/api/projects/open", {path: p})).project; }
   catch (e) { return toast("無法開啟：" + e.message, true); }
   p = proj.video;
   leaveHome();
   S.proj = proj;
-  S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.peaks = null; S.duration = 0;
-  setSpeakers([]);
+  S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0;
+  resetTracks(); setSpeakers([]);
   if (proj.pps) setPps(proj.pps);
   S.view = proj.view || 0; S.restorePos = proj.pos || 0;
   $("#fname").textContent = proj.name; $("#fname").title = p;
@@ -614,13 +637,9 @@ async function openPath(p){
     if (S.lines.length !== proj.lines) saveProjState();
   } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
   if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
-  try {
-    const d = await api.get("/api/peaks?path=" + encodeURIComponent(p));
-    if (S.path !== p) return;
-    S.peaks = d; S.duration = Math.max(S.duration, d.duration); clampView(); draw(); updateClock();
-  } catch (e) { toast("無法產生波形：" + e.message, true); }
+  await loadTracks(p);
 }
-window.app = { openPath };
+window.app = { openPath, dropFiles };
 
 video.addEventListener("loadedmetadata", () => {
   S.duration = Math.max(S.duration, video.duration || 0);
@@ -666,11 +685,11 @@ function leaveHome(){ document.body.classList.remove("home"); }
 async function goHome(){
   if (S.busy) return toast("辨識中，完成後才能回到專案列表");
   if (S.path){
-    await saveNow(); await saveProjState();
+    await saveNow(); await saveProjState(); await flushTracks();
     video.pause(); video.removeAttribute("src"); video.load();
   }
-  S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.peaks = null; S.duration = 0; S.undo = []; S.redo = [];
-  setSpeakers([]);
+  S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.duration = 0; S.undo = []; S.redo = [];
+  resetTracks(); setSpeakers([]);
   $("#bTrans").disabled = true; $("#bExport").disabled = true;
   $("#fname").textContent = ""; $("#fname").title = "";
   lastCap = null; closeStyle(); setSave("");
@@ -757,9 +776,12 @@ video.addEventListener("play", updatePlayIcon);
 video.addEventListener("pause", updatePlayIcon);
 
 // ================= 編輯與復原 =================
-const snap = () => JSON.stringify({lines: S.lines, spk: S.spk, run: S.run});
+const snap = () => JSON.stringify({lines: S.lines, spk: S.spk, run: S.run, trk: S.tracks.map(t => [tkey(t), t.offset || 0])});
 function restore(j){
   const d = JSON.parse(j); S.lines = d.lines;
+  for (const [k, off] of d.trk){  // 音軌的位置
+    const t = S.tracks.find(x => tkey(x) === k); if (t && (t.offset || 0) !== off){ t.offset = off; trackChanged(); }
+  }
   if (d.run !== S.run){ S.spk = d.spk; S.run = d.run; styleSpk = 0; applySpk(); }  // 回到上一次辨識的結果，說話者也要換回去
 }
 function pushUndo(){
@@ -1046,7 +1068,7 @@ $("#fillDel").onclick = () => {
 document.addEventListener("click", e => {
   if (!e.target.closest("#fillMenu")) $("#fillMenu").hidden = true;
   if (!e.target.closest("#spkMenu")) $("#spkMenu").hidden = true;
-  if (!e.target.closest("#colMenu")) $("#colMenu").hidden = true;
+  for (const m of ["#trkMenu", "#hidMenu"]) if (!e.target.closest(m)) $(m).hidden = true;
   if (!e.target.closest("#projMenu")) $("#projMenu").hidden = true;
   if (!e.target.closest("#exportMenu")) $("#exportMenu").hidden = true;
 });
@@ -1089,20 +1111,58 @@ const TL = {
 const TRACK_H = 30;  // 下方字幕軌的高度
 const laneH = () => !multi() ? TRACK_H : S.spk.length <= 3 ? 24 : 18;  // 多人時每個人一條，矮一點
 const tracksH = () => multi() ? S.spk.length * (laneH() + 3) - 3 : TRACK_H;
-const lanesTop = () => H - SCROLL_H - 6 - tracksH();
+// 由上到下：尺規、字幕軌（每個人一條）、音軌（太多的話可以上下捲）、捲軸
+const ROW_GAP = 4;
+const capTop = () => RULER + 6;
+const audTop = () => capTop() + tracksH() + 9;
+const rowH = () => { const n = shown().length; return n <= 1 ? 90 : n === 2 ? 58 : 44; };
+const rowsH = () => { const n = shown().length; return n ? n * (rowH() + ROW_GAP) - ROW_GAP : 44; };
+const audH = () => Math.min(rowsH(), Math.max(92, Math.floor(innerHeight * 0.24)));
+function layoutTl(){
+  $("#tlwrap").style.height = audTop() + audH() + 6 + SCROLL_H + "px";
+  renderHeads(); draw();
+}
+window.addEventListener("resize", layoutTl);
 const clipColor = l => multi() ? mixColor(colorOf(l), TL.clip, 0.5) : TL.clip;
-// 波形：每 3 像素畫一根圓角細柱
-function waveRange(x0, x1, color, top, h){
-  const p = S.peaks; if (!p) return;
-  const mid = top + h / 2, amp = h / 2 - 1, step = 3;
-  ctx.fillStyle = color;
+// 波形：每 3 像素畫一根圓角細柱。off = 音軌往後移幾秒
+function waveRange(p, off, x0, x1, color, top, h){
+  const mid = top + h / 2, amp = h / 2 - 2, step = 3;
+  ctx.fillStyle = color; ctx.beginPath();
   for (let x = Math.max(0, Math.floor(x0 / step) * step); x < Math.min(W, x1); x += step){
-    const b0 = Math.floor(tOf(x) * p.rate), b1 = Math.max(b0 + 1, Math.floor(tOf(x + step) * p.rate));
+    const b0 = Math.floor((tOf(x) - off) * p.rate), b1 = Math.max(b0 + 1, Math.floor((tOf(x + step) - off) * p.rate));
     let v = 0;
     for (let b = Math.max(0, b0); b < b1 && b < p.peaks.length; b++) if (p.peaks[b] > v) v = p.peaks[b];
-    const hh = Math.max(1, v / 100 * amp);
-    ctx.beginPath(); ctx.roundRect(x, mid - hh, 2, hh * 2, 1); ctx.fill();
+    const hh = Math.max(0.5, v / 100 * amp);
+    ctx.roundRect(x, mid - hh, 2, hh * 2, 1);
   }
+  ctx.fill();
+}
+function drawTracks(font){
+  const top = audTop(), h = audH(), rh = rowH(), list = shown(), sl = S.lines[S.sel];
+  const note = (txt, y) => { ctx.fillStyle = TL.label; ctx.font = "12px " + font; ctx.textBaseline = "middle"; ctx.fillText(txt, 12, y); };
+  if (!list.length){
+    if (S.path && S.loaded) note(S.tracks.length ? "音軌都隱藏了，按右上角「隱藏的音軌」可以叫回來" : "這支影片沒有聲音，可以把聲音檔拖進來", top + h / 2);
+    return;
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, top, W, h); ctx.clip();
+  list.forEach((t, i) => {
+    const y = top + i * (rh + ROW_GAP) - S.vs; if (y + rh < top || y > top + h) return;
+    ctx.fillStyle = TL.track; roundRect(0, y, W, rh, 6);
+    const off = t.offset || 0, x0 = Math.max(-10, xOf(off)), x1 = Math.min(W + 10, xOf(off + (t.duration || dur())));
+    if (t.exists === false) return note("找不到這個聲音檔：" + t.path, y + rh / 2);
+    if (x1 <= x0) return;
+    ctx.globalAlpha = audible(t) ? 1 : 0.35;
+    ctx.fillStyle = mixColor(t.color, TL.track, 0.72); roundRect(x0, y, x1 - x0, rh, 6);
+    const p = PEAKS.get(tkey(t));
+    if (!p) note("正在產生波形…", y + rh / 2);
+    else {
+      waveRange(p, off, x0, x1, mixColor(t.color, "#ffffff", 0.3), y, rh);
+      if (sl && (!multi() || tkey(spkOf(sl)) === tkey(t)))  // 選到的那句：波形亮起來
+        waveRange(p, off, Math.max(x0, xOf(sl.start)), Math.min(x1, xOf(sl.end)), TL.waveSel, y, rh);
+    }
+    ctx.globalAlpha = 1;
+  });
+  ctx.restore();
 }
 function drawNow(){
   ctx.clearRect(0, 0, W, H);
@@ -1120,33 +1180,21 @@ function drawNow(){
     }
     ctx.stroke();
   }
-  const top = RULER + 4, trackBottom = H - SCROLL_H - 6, trackTop = lanesTop(), lh = laneH();
-  const waveTop = top, waveH = trackTop - 8 - waveTop;
-  // 影片結束之後的區域
-  if (d && xOf(d) < W){ ctx.fillStyle = TL.past; ctx.fillRect(Math.max(0, xOf(d)), top, W, trackBottom - top); }
-  // 選到的那句：整段淡淡的底色
-  const sl = S.lines[S.sel];
-  if (sl){ ctx.fillStyle = TL.selTint; ctx.fillRect(xOf(sl.start), top, xOf(sl.end) - xOf(sl.start), trackBottom - top); }
-  // 波形：有字幕的地方亮一點，選到的那句用橘色
-  const t0 = S.view, t1 = S.view + viewSpan();
-  if (S.peaks){
-    waveRange(0, Math.min(W, xOf(d)), TL.wave, waveTop, waveH);
-    S.lines.forEach((l, i) => {
-      if (l.end < t0 || l.start > t1) return;
-      waveRange(xOf(l.start), xOf(l.end), i === S.sel ? TL.waveSel : TL.waveLine, waveTop, waveH);
-    });
-  } else if (S.path){
-    ctx.fillStyle = TL.label; ctx.font = "12px " + font; ctx.textBaseline = "middle";
-    ctx.fillText("正在產生波形…", 12, waveTop + waveH / 2);
-  }
+  const top = RULER + 3, ct = capTop(), lh = laneH(), bottom = audTop() + audH();
   // 字幕軌：每句是一個圓角方塊
-  ctx.fillStyle = TL.track; roundRect(0, trackTop - 3, W, tracksH() + 6, 8);
-  if (multi()){ ctx.fillStyle = TL.past; for (let k = 1; k < S.spk.length; k++) ctx.fillRect(0, trackTop + k * (lh + 3) - 2, W, 1); }
+  ctx.fillStyle = TL.track; roundRect(0, ct - 3, W, tracksH() + 6, 8);
+  if (multi()){ ctx.fillStyle = TL.past; for (let k = 1; k < S.spk.length; k++) ctx.fillRect(0, ct + k * (lh + 3) - 2, W, 1); }
+  drawTracks(font);
+  // 影片結束之後的區域
+  if (d && xOf(d) < W){ ctx.globalAlpha = 0.7; ctx.fillStyle = TL.past; ctx.fillRect(Math.max(0, xOf(d)), top, W, bottom - top); ctx.globalAlpha = 1; }
+  // 選到的那句：整段淡淡的底色
+  const sl = S.lines[S.sel], t0 = S.view, t1 = S.view + viewSpan();
+  if (sl){ ctx.fillStyle = TL.selTint; ctx.fillRect(xOf(sl.start), top, xOf(sl.end) - xOf(sl.start), bottom - top); }
   ctx.font = "12px " + font; ctx.textBaseline = "middle";
   S.lines.forEach((l, i) => {
     if (l.end < t0 || l.start > t1) return;
     const x1 = xOf(l.start) + 1, w = Math.max(2, xOf(l.end) - xOf(l.start) - 2), sel = i === S.sel;
-    const y = trackTop + laneOf(l) * (lh + 3);
+    const y = ct + laneOf(l) * (lh + 3);
     ctx.fillStyle = sel ? TL.accent : clipColor(l); roundRect(x1, y, w, lh, 6);
     if (w > 16){
       ctx.save(); ctx.beginPath(); ctx.rect(x1 + 6, y, w - 12, lh); ctx.clip();
@@ -1155,15 +1203,15 @@ function drawNow(){
     }
   });
   // 拖曳邊緣的提示
-  if (hover && hover.edge){
+  if (hover && hover.edge && S.lines[hover.i]){
     const l = S.lines[hover.i]; const x = xOf(hover.edge === "start" ? l.start : l.end);
-    ctx.fillStyle = TL.accent; ctx.fillRect(x - 1.5, top, 3, trackBottom - top);
+    ctx.fillStyle = TL.accent; ctx.fillRect(x - 1.5, top, 3, bottom - top);
   }
-  // 播放位置：橘色線，上面一個向下的三角形
+  // 播放位置：一條線，上面一個向下的三角形
   if (d){
     const x = Math.round(xOf(now())) + .5;
     if (x >= 0 && x <= W){
-      ctx.strokeStyle = TL.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, RULER - 2); ctx.lineTo(x, trackBottom); ctx.stroke();
+      ctx.strokeStyle = TL.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, RULER - 2); ctx.lineTo(x, bottom); ctx.stroke();
       ctx.fillStyle = TL.accent; ctx.beginPath(); ctx.moveTo(x - 6, RULER - 10); ctx.lineTo(x + 6, RULER - 10); ctx.lineTo(x, RULER - 2); ctx.fill();
     }
     // 底部捲軸
@@ -1176,15 +1224,22 @@ function drawNow(){
 }
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
 
-// 滑鼠在第幾個人的軌道上（-1 = 在波形上）
+// 滑鼠在第幾個人的字幕軌上（-1 = 不在字幕軌）
 function laneAt(y){
-  const k = Math.floor((y - lanesTop() + 1) / (laneH() + 3));
-  return y >= lanesTop() - 1 && k < S.spk.length ? k : -1;
+  const k = Math.floor((y - capTop() + 1) / (laneH() + 3));
+  return y >= capTop() - 1 && y < audTop() - 4 && k < Math.max(1, S.spk.length) ? k : -1;
+}
+function trackAt(y){
+  if (y < audTop() || y > audTop() + audH()) return null;
+  return shown()[Math.floor((y - audTop() + S.vs) / (rowH() + ROW_GAP))] || null;
 }
 function hitTest(x, y){
-  const tol = 6, lane = multi() ? laneAt(y) : -1;
-  const order = S.lines.map((_, i) => i);
-  if (lane < 0 && S.lines[S.sel]) order.unshift(S.sel);  // 在波形上：先看選取的那句
+  const tol = 6, tr = trackAt(y), inCap = laneAt(y) >= 0;
+  const lane = !multi() ? -1 : inCap ? laneAt(y) : tr ? trackSpk(tr) : -2;  // -2：這裡沒有任何人的字幕
+  if (multi() && lane < 0) return null;
+  let order = S.lines.map((_, i) => i);
+  if (!inCap && S.lines[S.sel]) order.unshift(S.sel);  // 在波形上：先看選取的那句
+  if (tr && (multi() || tr.path)) order = S.lines[S.sel] ? [S.sel] : [];  // 才不會和拖曳音軌搶
   for (const i of order){
     const l = S.lines[i]; if (lane >= 0 && laneOf(l) !== lane) continue;
     if (l.end < tOf(-tol) || l.start > tOf(W + tol)) continue;
@@ -1193,6 +1248,11 @@ function hitTest(x, y){
   }
   const t = tOf(x), i = lane < 0 ? lineAt(t) : S.lines.findIndex(l => laneOf(l) === lane && l.start <= t && t < l.end);
   return i >= 0 ? {i, edge: null} : null;
+}
+// 自己加入的音軌才可以拖曳（影片裡的聲軌要跟著影片）
+function clipAt(x, y){
+  const t = trackAt(y); if (!t || !t.path || S.busy) return null;
+  const s = tOf(x) - (t.offset || 0); return s >= 0 && s <= t.duration ? t : null;
 }
 let drag = null, hover = null;
 const localX = e => e.clientX - cv.getBoundingClientRect().left;
@@ -1204,6 +1264,8 @@ cv.addEventListener("mousedown", e => {
   if (hit && hit.edge && !S.busy){
     pushUndo(); drag = {type: "edge", i: hit.i, edge: hit.edge, moved: false};
     select(hit.i, false);
+  } else if (clipAt(x, y)){
+    const t = clipAt(x, y); drag = {type: "clip", t, x, off: t.offset || 0, hit, before: snap(), moved: false};
   } else {
     if (hit) select(hit.i, false);
     drag = {type: "seek"}; seekTo(tOf(x));
@@ -1215,12 +1277,19 @@ window.addEventListener("mousemove", e => {
     const h = e.offsetY > RULER && e.offsetY < H - SCROLL_H - 2 ? hitTest(localX(e), e.offsetY) : null;
     const nh = h && h.edge ? h : null;
     if (JSON.stringify(nh) !== JSON.stringify(hover)){ hover = nh; draw(); }
-    cv.style.cursor = nh ? "ew-resize" : "pointer";
+    cv.style.cursor = nh ? "ew-resize" : clipAt(localX(e), e.offsetY) ? "grab" : "pointer";
     return;
   }
   const x = clamp(localX(e), 0, W);
   if (drag.type === "seek") seekTo(tOf(x));
   else if (drag.type === "scroll") scrollTo(x);
+  else if (drag.type === "clip"){
+    const dx = localX(e) - drag.x; if (!drag.moved && Math.abs(dx) < 4) return;
+    drag.moved = true; cv.style.cursor = "grabbing";
+    let off = drag.off + dx / S.pps;
+    if (Math.abs(off) * S.pps < 6 && !e.altKey) off = 0;  // 靠近影片開頭會自動對齊
+    drag.t.offset = +clamp(off, 1 - drag.t.duration, Math.max(0, dur() - 1)).toFixed(3); renderHeads(); draw();
+  }
   else if (drag.type === "edge"){
     const l = S.lines[drag.i], prev = S.lines[near(drag.i, -1)], next = S.lines[near(drag.i, 1)];
     const t = +tOf(x).toFixed(3);
@@ -1233,15 +1302,20 @@ window.addEventListener("mouseup", () => {
   if (drag && drag.type === "edge"){
     if (drag.moved) afterChange(); else { S.undo.pop(); updateUndo(); }
   }
+  if (drag && drag.type === "clip"){
+    if (drag.moved) clipMoved(drag.t, drag.off, drag.before);
+    else { if (drag.hit) select(drag.hit.i, false); seekTo(tOf(drag.x)); }
+  }
   drag = null;
 });
 cv.addEventListener("dblclick", e => {
   if (!S.path || e.offsetY <= RULER || e.offsetY >= H - SCROLL_H - 2) return;
-  const h = hitTest(localX(e), e.offsetY), lane = multi() ? laneAt(e.offsetY) : -1;
+  const h = hitTest(localX(e), e.offsetY), tr = trackAt(e.offsetY), lane = !multi() ? -1 : tr ? trackSpk(tr) : laneAt(e.offsetY);
   if (h) startEdit(h.i); else if (lane >= 0) addLine(tOf(localX(e)), lane); else addLine(tOf(localX(e)));
 });
 cv.addEventListener("wheel", e => {
   if (!S.path) return; e.preventDefault();
+  if (e.shiftKey && !e.ctrlKey){ $("#hTracks").scrollTop += e.deltaY || e.deltaX; return; }
   if (e.ctrlKey){
     const x = localX(e), tm = tOf(x);
     setPps(S.pps * Math.exp(-e.deltaY * 0.0015)); S.view = tm - x / S.pps; clampView(); draw();
@@ -1265,6 +1339,254 @@ $("#zoom").addEventListener("input", e => {
   setPps(sliderToPps(+e.target.value)); S.view = center - viewSpan() / 2; clampView(); draw();
 });
 
+// ================= 音軌 =================
+// S.tracks：{path（空字串 = 影片本身）, stream, name, color, offset, duration, rec 要辨識, mute, solo, hide, kind, native}
+const PEAKS = new Map(), AUDIO = new Map();  // 每條音軌的波形、播放用的 <audio>
+const MAX_TRACKS = 16;
+const TRACK_COLORS = ["#2b7de9", "#f47b20", "#26a547", "#ff5c9d", "#8b5cf6", "#f2b705", "#12a9a0", "#e5383b"];
+const KIND = {speech: "有人講話", quiet: "沒有聲音", other: "沒有人講話", mix: "全部混在一起"};
+const enc = encodeURIComponent;
+S.vs = 0; S.listening = 0; S.loaded = false;
+const tkey = t => (t.path || "") + "|" + (t.stream || 0);
+const shown = () => S.tracks.filter(t => !t.hide);
+const trackSpk = t => S.spk.findIndex(s => tkey(s) === tkey(t));
+const audible = t => t.exists !== false && (S.tracks.some(x => x.solo) ? !!t.solo : !t.mute);
+const alive = (p, t) => S.path === p && S.tracks.includes(t);
+
+function resetTracks(){
+  for (const a of AUDIO.values()){ a.pause(); a.removeAttribute("src"); a.load(); }
+  AUDIO.clear(); PEAKS.clear(); S.tracks = []; S.vs = 0; S.loaded = false; video.muted = false; $("#trkMenu").hidden = $("#hidMenu").hidden = true;
+}
+async function loadTracks(p){
+  let d;
+  try { d = await api.get("/api/tracks?path=" + enc(p)); }
+  catch (e) { return toast("讀取音軌失敗：" + e.message, true); }
+  if (S.path !== p) return;
+  S.tracks = d.tracks; S.loaded = true; S.duration = Math.max(S.duration, d.duration || 0);
+  clampView(); layoutTl(); applyAudio(); updateClock();
+  prepTracks(p, [...S.tracks]);  // 在背景準備，不用等
+}
+// 準備播放用的聲音和波形，最後聽一下哪幾條有人講話
+async function prepTracks(p, list){
+  const each = async fn => { for (const t of list) if (alive(p, t) && t.exists !== false) await fn(t); };
+  S.listening++;
+  try {
+    await Promise.all([
+      each(t => t.native ? null : attachAudio(p, t)),
+      each(async t => {
+        try {
+          const d = await api.get(`/api/peaks?path=${enc(t.path || p)}&stream=${t.stream}`);
+          if (alive(p, t)){ PEAKS.set(tkey(t), d); draw(); }
+        } catch (e) { if (alive(p, t)) toast(`「${t.name}」無法產生波形：${e.message}`, true); }
+      }),
+    ]);
+    for (const path of new Set(list.map(t => t.path))){
+      const mine = list.filter(t => t.path === path && t.exists !== false && alive(p, t));
+      if (mine.some(t => !t.kind) && (path || mine.length > 1)){
+        try {
+          const k = (await api.get("/api/track_kinds?path=" + enc(path || p))).kinds;
+          mine.forEach(t => t.kind = k[t.stream]);
+        } catch {}
+      }
+      const talk = mine.some(t => t.kind === "speech");
+      for (const t of mine) if (t.rec === undefined) t.rec = !t.kind || t.kind === "speech" || (t.kind === "mix" && !talk);
+    }
+  } finally { S.listening--; }
+  if (S.path === p){ trackChanged(); if (!$("#mTrans").hidden) renderPick(); }
+}
+async function attachAudio(p, t, force = false){
+  try {
+    const d = await api.get(`/api/track_audio?path=${enc(t.path || p)}&stream=${t.stream}${force ? "&force=1" : ""}`);
+    if (!alive(p, t)) return;
+    const a = new Audio(); a.preload = "auto";
+    a.addEventListener("error", () => {  // 原檔播不出來就轉檔再試一次
+      if (AUDIO.get(tkey(t)) !== a) return;
+      AUDIO.delete(tkey(t));
+      if (!force) attachAudio(p, t, true); else toast(`「${t.name}」的聲音播不出來`, true);
+    });
+    a.addEventListener("loadedmetadata", () => syncAudio(true));
+    AUDIO.set(tkey(t), a); a.src = "/media?path=" + enc(d.file) + "&t=" + enc(TOKEN);
+    applyAudio();
+  } catch (e) { if (alive(p, t)) toast(`「${t.name}」的聲音播不出來：${e.message}`, true); }
+}
+// 影片只會播第一條聲軌，其他音軌各用一個 <audio> 播，時間跟著影片走
+function applyAudio(){
+  const own = S.tracks.find(t => t.native);
+  video.muted = S.loaded && S.tracks.length > 0 && !(own && audible(own));
+  for (const t of S.tracks){ const a = AUDIO.get(tkey(t)); if (a){ a.muted = !audible(t); a.volume = video.volume; } }
+  syncAudio();
+}
+function syncAudio(hard = false){
+  const time = now(), run = !video.paused && !video.ended && !video.seeking && video.readyState >= 3;
+  for (const t of S.tracks){
+    const a = AUDIO.get(tkey(t)); if (!a || a.readyState < 1) continue;
+    const pos = time - (t.offset || 0), inside = pos >= 0 && pos < a.duration - 0.05;
+    if (!run || !inside){
+      if (!a.paused) a.pause();
+      if (hard && inside) a.currentTime = pos;
+      continue;
+    }
+    if (a.paused){ a.currentTime = pos; a.playbackRate = video.playbackRate; a.play().catch(() => {}); continue; }
+    if (a.seeking) continue;
+    const diff = pos - a.currentTime;  // 差很多就直接跳過去，差一點點就稍微加快或放慢，聽不出來
+    if (Math.abs(diff) > 0.3) a.currentTime = pos;
+    else a.playbackRate = video.playbackRate * (Math.abs(diff) > 0.015 ? 1 + clamp(diff * 2, -0.08, 0.08) : 1);
+  }
+}
+for (const ev of ["play", "playing", "pause", "waiting", "seeking", "ended", "ratechange"]) video.addEventListener(ev, () => syncAudio());
+video.addEventListener("seeked", () => syncAudio(true));
+setInterval(() => { if (!video.paused) syncAudio(); }, 200);
+
+let trkTimer = null, trkPath = null;
+function saveTracks(){ trkPath = S.path; clearTimeout(trkTimer); trkTimer = setTimeout(flushTracks, 500); }
+async function flushTracks(){
+  if (!trkTimer) return;
+  clearTimeout(trkTimer); trkTimer = null;
+  if (!trkPath || trkPath !== S.path || !S.loaded) return;
+  const tracks = S.tracks.map(({native, exists, solo, ...t}) => t);
+  await api.post("/api/tracks", {path: trkPath, tracks}).catch(e => toast("音軌設定儲存失敗：" + e.message, true));
+}
+function trackChanged(){ layoutTl(); applyAudio(); saveTracks(); }
+// 改名字或顏色：這個人的字幕也跟著改
+function restyleTrack(t){
+  const s = S.spk[trackSpk(t)];
+  if (s){ s.name = t.name; s.color = t.color; applySpk(); renderList(); syncStyleForm(); refreshCap(); scheduleSave(); }
+  trackChanged();
+}
+
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12.5l5 5L19 7"/></svg>';
+const ICON_EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+function renderHeads(){
+  const lanes = $("#hLanes"), box = $("#hTracks"), rh = rowH();
+  lanes.style.top = capTop() + "px";
+  lanes.replaceChildren(...(multi() ? S.spk : [{name: "字幕", color: null}]).map(s => {
+    const d = document.createElement("div"); d.className = "lh"; d.style.height = laneH() + "px";
+    if (s.color) d.innerHTML = `<i class="dot" style="background:${s.color}"></i>`;
+    const n = document.createElement("span"); n.textContent = s.name; d.append(n); return d;
+  }));
+  box.style.top = audTop() + "px"; box.style.height = audH() + "px";
+  const keep = S.vs;
+  box.replaceChildren(...shown().map((t, i, all) => {
+    const d = document.createElement("div"); d.className = "th" + (audible(t) ? "" : " off");
+    d.style.height = rh + "px"; if (i === all.length - 1) d.style.marginBottom = 0;
+    const sub = t.exists === false ? "找不到檔案" : t.offset ? (t.offset > 0 ? "往後 " : "往前 ") + Math.abs(t.offset).toFixed(2) + " 秒" : KIND[t.kind] || "";
+    d.innerHTML = `<button class="tg rec${t.rec !== false ? " on" : ""}" title="產生字幕時要不要辨識這條">${ICON_CHECK}</button>` +
+      `<button class="nm" title="改名稱、顏色${t.path ? "、位置，或移除" : ""}"><i class="dot" style="background:${t.color}"></i><div><b>${esc(t.name)}</b>${sub ? `<i>${sub}</i>` : ""}</div></button>` +
+      `<button class="tg m${t.mute ? " on" : ""}" title="靜音">M</button><button class="tg s${t.solo ? " on" : ""}" title="獨奏：只聽這條">S</button>` +
+      `<button class="tg h" title="隱藏這條音軌（聲音還是聽得到，不會拿去辨識）">${ICON_EYE}</button>`;
+    const on = (c, fn) => d.querySelector(c).onclick = e => { e.stopPropagation(); e.currentTarget.blur(); fn(e); };
+    on(".rec", () => { t.rec = t.rec === false; trackChanged(); });
+    on(".m", () => { t.mute = !t.mute; trackChanged(); });
+    on(".s", () => { t.solo = !t.solo; trackChanged(); });
+    on(".h", () => hideTrack(t));
+    on(".nm", e => showTrackMenu(t, e.currentTarget || d));
+    return d;
+  }));
+  box.scrollTop = keep; S.vs = box.scrollTop;
+  const hid = S.tracks.length - shown().length;
+  $("#bHid").hidden = !hid; $("#bHid").textContent = `隱藏的音軌 ${hid}`;
+  $("#bAddTrk").disabled = !S.path;
+}
+$("#hTracks").addEventListener("scroll", e => { S.vs = e.target.scrollTop; draw(); });
+function hideTrack(t){
+  t.hide = true; t.solo = false; trackChanged();
+  toast(`已隱藏「${t.name}」`, false, [{label: "復原", fn: () => { t.hide = false; trackChanged(); }}]);
+}
+$("#bHid").onclick = e => {
+  e.stopPropagation();
+  const m = $("#hidMenu"), hid = S.tracks.filter(t => t.hide); m.replaceChildren();
+  const add = (label, list, color) => {
+    const b = document.createElement("button"); b.style.cssText = "display:flex;align-items:center;gap:8px";
+    if (color) b.innerHTML = `<i class="dot" style="background:${color}"></i>`;
+    b.append(label); b.onclick = () => { list.forEach(t => t.hide = false); m.hidden = true; trackChanged(); }; m.append(b);
+  };
+  hid.forEach(t => add("顯示 " + t.name, [t], t.color));
+  if (hid.length > 1) add("全部顯示", hid);
+  placeMenu(m, $("#bHid").getBoundingClientRect());
+};
+function showTrackMenu(t, btn){
+  const m = $("#trkMenu"), r = btn.getBoundingClientRect();
+  m.innerHTML = `<input class="textin" maxlength="30"><div class="swatches"></div>` +
+    (t.path ? `<div class="ofs">往後移 <input class="textin" type="number" step="0.1" title="負數是往前移"> 秒</div><button class="del">移除這條音軌</button>` : "");
+  const name = m.querySelector("input"), was = t.name; name.value = was;
+  name.onchange = () => { t.name = name.value.trim() || was; restyleTrack(t); };
+  name.onkeydown = e => { if (e.key === "Enter"){ name.blur(); m.hidden = true; } };
+  const sw = m.querySelector(".swatches");
+  for (const [label, color] of CAP_COLORS){
+    const b = document.createElement("button"); b.className = "sw" + (t.color === color ? " on" : ""); b.title = label; b.style.background = color;
+    b.onclick = () => { t.color = color; m.hidden = true; restyleTrack(t); }; sw.append(b);
+  }
+  if (t.path){
+    const ofs = m.querySelector(".ofs input"); ofs.value = t.offset || 0;
+    ofs.onchange = () => {
+      if (S.busy) return toast("辨識中，完成後才能移動音軌");
+      const before = snap(), old = t.offset || 0;
+      t.offset = +clamp(+ofs.value || 0, 1 - t.duration, Math.max(0, dur() - 1)).toFixed(3); ofs.value = t.offset;
+      if (t.offset !== old) clipMoved(t, old, before);
+    };
+    m.querySelector(".del").onclick = () => { m.hidden = true; removeTrack(t); };
+  }
+  placeMenu(m, r); name.focus(); name.select();
+}
+// 音軌移動後，從這條辨識出來的字幕也一起移
+function clipMoved(t, old, before){
+  const d = (t.offset || 0) - old, k = trackSpk(t);
+  if (!d) return trackChanged();
+  S.undo.push(before); S.redo = [];
+  if (k >= 0){
+    const n = S.lines.length;
+    S.lines.forEach(l => { if (laneOf(l) === k){ l.start = +(l.start + d).toFixed(3); l.end = +(l.end + d).toFixed(3); } });
+    S.lines = S.lines.filter(l => l.end > 0.1); S.lines.forEach(l => l.start = Math.max(0, l.start));
+    if (S.lines.length < n) toast(`有 ${n - S.lines.length} 句移到影片開始之前，已經拿掉。按 Ctrl+Z 可以復原`);
+  }
+  trackChanged(); afterChange(); syncAudio(true);
+}
+function removeTrack(t){
+  if (S.busy) return toast("辨識中，完成後才能移除音軌");
+  const i = S.tracks.indexOf(t), p = S.path, a = AUDIO.get(tkey(t));
+  if (a) a.pause();
+  S.tracks.splice(i, 1); trackChanged();
+  toast(`已移除「${t.name}」（檔案和字幕都還在）`, false, [{label: "復原", fn: () => {
+    if (S.path === p && !S.tracks.some(x => tkey(x) === tkey(t))){ S.tracks.splice(i, 0, t); trackChanged(); }
+  }}]);
+}
+const AUDIO_EXT = /\.(wav|mp3|m4a|aac|flac|ogg|opus|wma|aiff?|ac3|mka)$/i;
+async function addTracks(files){
+  const p = S.path, added = []; if (!p || !files.length) return;
+  for (const f of files){
+    let d;
+    try { d = await api.get("/api/audio_info?path=" + enc(f)); }
+    catch (e) { toast(`讀不到「${basename(f)}」：${e.message}`, true); continue; }
+    if (S.path !== p) return;
+    if (!d.streams.length){ toast(`「${basename(f)}」裡沒有聲音`, true); continue; }
+    for (const x of d.streams){
+      if (S.tracks.length >= MAX_TRACKS){ toast(`最多 ${MAX_TRACKS} 條音軌`, true); break; }
+      const used = S.tracks.map(t => t.color), stem = basename(f).replace(/\.[^.]+$/, "").slice(0, 24);
+      const t = {path: f, stream: x.index, name: x.title || stem + (d.streams.length > 1 ? " " + (x.index + 1) : ""), offset: 0, duration: d.duration,
+                 color: TRACK_COLORS.find(c => !used.includes(c)) || TRACK_COLORS[S.tracks.length % TRACK_COLORS.length], exists: true, native: false};
+      if (f === p || S.tracks.some(o => tkey(o) === tkey(t))){ toast(`「${basename(f)}」已經在時間軸上了`); break; }
+      S.tracks.push(t); added.push(t);
+    }
+  }
+  if (!added.length) return;
+  trackChanged(); $("#hTracks").scrollTop = 1e6;
+  toast(added.length > 1 ? `已加入 ${added.length} 條音軌` : `已加入「${added[0].name}」`);
+  await prepTracks(p, added);
+}
+$("#bAddTrk").onclick = async () => { if (S.path && py()) addTracks(await py().open_audio()); };
+// 拖進視窗：聲音檔加到目前的專案，影片就開啟
+async function dropFiles(files){
+  const au = files.filter(f => AUDIO_EXT.test(f)), vi = files.filter(f => !AUDIO_EXT.test(f));
+  if (vi.length) await openPath(vi[0]); else if (!S.path) await openPath(au.shift());
+  if (S.path && S.loaded) addTracks(au);
+}
+// 匯出影片時要混進去的音軌；null = 照原本影片的聲音
+function exportAudio(){
+  const own = S.tracks.filter(t => !t.path);
+  if (own.length === S.tracks.length && own.length <= 1 && own.every(audible)) return null;
+  return S.tracks.filter(audible).map(t => ({path: t.path, stream: t.stream, offset: t.offset || 0}));
+}
+
 // ================= 播放 =================
 function togglePlay(){ if (!S.path) return; video.paused ? video.play() : video.pause(); }
 function updatePlayIcon(){ const ic = video.paused ? ICON_PLAY : ICON_PAUSE; $("#play").innerHTML = ic; $("#vplay").innerHTML = ic; }
@@ -1278,7 +1600,7 @@ $("#bSpeed").onclick = () => {
 let seeking = false;
 $("#vseek").addEventListener("input", e => { seeking = true; seekTo(e.target.value / 1000 * dur()); ensureVisible(now()); });
 $("#vseek").addEventListener("change", () => seeking = false);
-$("#vol").addEventListener("input", e => video.volume = +e.target.value);
+$("#vol").addEventListener("input", e => { video.volume = +e.target.value; applyAudio(); });
 
 function updateClock(){
   const t = now(), d = dur();
@@ -1337,7 +1659,11 @@ let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"];
 var styleSpk = 0;  // 樣式面板正在改誰的顏色
 function curColor(){ return multi() ? S.spk[styleSpk].color : CAP.color; }
 function setColor(c){
-  if (multi()){ S.spk[styleSpk].color = c; applySpk(); scheduleSave(); } else CAP.color = c;
+  if (multi()){
+    const s = S.spk[styleSpk], t = S.tracks.find(x => tkey(x) === tkey(s));
+    s.color = c; if (t){ t.color = c; saveTracks(); }
+    applySpk(); scheduleSave();
+  } else CAP.color = c;
   styleChanged();
 }
 
@@ -1655,7 +1981,7 @@ async function exportStyled(mode){
   await saveNow();
   renderStop = false; showRender("準備字幕畫面…", 0, true);
   try {
-    const job = await api.post("/api/render/begin", {path: S.path, mode, out});
+    const job = await api.post("/api/render/begin", {path: S.path, mode, out, audio: mode === "mp4" ? exportAudio() : null});
     // 每句畫成一張和影片一樣大的透明圖（文字一樣的句子共用一張）
     const oc = document.createElement("canvas"); oc.width = job.width; oc.height = job.height;
     const c = oc.getContext("2d"), names = new Map(), style = {...CAP}, segs = capSegments(lines);
@@ -1704,146 +2030,58 @@ $("#rjobStop").onclick = async () => {
 // ================= 語音辨識 =================
 function openTrans(){
   if (!S.path || S.busy) return;
-  $("#optWarn").hidden = !S.lines.length;
-  $("#mTrans").hidden = false;
-  TR.rows = multi() ? S.spk.map(s => ({...s})) : []; TR.info = null;
-  setTransMode(multi() ? 2 : 1);
-  if (!multi()){  // 影片裡有好幾條聲軌：直接切到多人分軌
-    const p = S.path;
-    api.get("/api/audio_info?path=" + encodeURIComponent(p)).then(d => {
-      if (S.path === p && d.streams.length > 1 && TR.mode === 1 && !$("#mTrans").hidden) setTransMode(2);
-    }).catch(() => {});
-  }
+  $("#mTrans").hidden = false; renderPick();
 }
-const KIND = {speech: "有人講話", quiet: "沒有聲音", other: "沒有人講話", mix: "全部混在一起"};
-// 多人分軌的設定：rows 是每個人（path 空字串 = 影片本身；src 還沒選的話是 undefined）
-const TR = {mode: 1, rows: [], info: null, dur: {}};
-const SPK_COLORS = ["#2b7de9", "#f47b20", "#26a547", "#ff5c9d", "#8b5cf6", "#f2b705", "#12a9a0", "#e5383b"];
-const MAX_SPK = 8;
-function newRow(o = {}){
-  const used = TR.rows.map(r => r.color);
-  return {name: "", color: SPK_COLORS.find(c => !used.includes(c)) || SPK_COLORS[0], path: undefined, stream: null, offset: 0, ...o};
-}
-const hasSrc = r => r.path !== undefined;
-async function setTransMode(m){
-  TR.mode = m;
-  document.querySelectorAll("#spkMode button").forEach(b => b.classList.toggle("on", +b.dataset.m === m));
-  $("#spkBox").hidden = m !== 2;
-  if (m !== 2) return;
-  const p = S.path;
-  if (!TR.info){
-    TR.info = {duration: 0, streams: []}; renderRows();
-    try { TR.info = await api.get("/api/audio_info?path=" + encodeURIComponent(p)); } catch {}
-    if (S.path !== p) return;
-    TR.rows.forEach(r => r.path && checkDur(r.path));
-  }
-  const st = TR.info.streams;
-  if (st.length > 1 && !st[0].kind){  // 先聽過每條聲軌，才知道哪幾條有人講話
-    const info = TR.info; info.listening = true; renderRows();
-    try { (await api.get("/api/track_kinds?path=" + encodeURIComponent(p))).kinds.forEach((k, i) => { if (st[i]) st[i].kind = k.kind; }); } catch {}
-    info.listening = false;
-    if (S.path !== p || TR.info !== info) return;
-  }
-  if (!TR.rows.length){  // 影片裡就有分軌的話，先幫忙選好有人講話的
-    const use = st.length > 1 ? st.filter(x => !x.kind || x.kind === "speech") : [];
-    for (const x of use.slice(0, MAX_SPK)) TR.rows.push(newRow({path: "", stream: x.index, name: x.title}));
-    while (TR.rows.length < 2) TR.rows.push(newRow());
-  }
-  renderRows();
-}
-async function checkDur(path){  // 音訊檔的長度和影片差很多，多半是剪輯前的原始錄音
-  if (TR.dur[path] === undefined){
-    try { TR.dur[path] = (await api.get("/api/audio_info?path=" + encodeURIComponent(path))).duration; } catch { TR.dur[path] = 0; }
-  }
-  renderRows();
-}
-function renderRows(){
-  const st = TR.info ? TR.info.streams : [];
-  $("#spkNote").textContent = TR.info && TR.info.listening ? `這支影片裡有 ${st.length} 條聲軌，正在聽哪幾條有人講話…`
-    : st.length > 1 ? `這支影片裡有 ${st.length} 條聲軌，已經先選好有人講話的。也可以改選，或加入另外的音訊檔。`
-    : "這支影片只有一條聲軌，請加入每個人的音訊檔。音訊要從剪輯好的時間軸匯出，時間才會和影片對得上。";
-  $("#spkRows").replaceChildren(...TR.rows.map((r, i) => {
-    const d = document.createElement("div"); d.className = "spkrow";
-    d.innerHTML = `<button class="sw" title="字幕顏色" style="background:${r.color}"></button>` +
-      `<input class="textin" maxlength="30" placeholder="說話者 ${i + 1}"><select></select>` +
-      `<button class="ib" title="移除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` +
-      `<div class="extra" hidden>聲音往後移 <input type="number" step="0.1" title="聲音比影片早出現就填正數，比較晚就填負數"> 秒<span class="warn"></span></div>`;
-    d.querySelector(".sw").onclick = e => { e.stopPropagation(); showColMenu(r, e.currentTarget); };
-    const name = d.querySelector(".textin"); name.value = r.name; name.oninput = () => r.name = name.value;
-    const sel = d.querySelector("select");
-    if (!hasSrc(r)) sel.add(new Option("請選擇聲軌…", "none"));
-    for (const x of st) sel.add(new Option(st.length === 1 ? "影片的聲音" : `影片聲軌 ${x.index + 1}${x.title ? "（" + x.title + "）" : ""}${x.kind ? "：" + KIND[x.kind] : ""}`, "s" + x.index));
-    if (r.path) sel.add(new Option(basename(r.path), "file"));
-    sel.add(new Option("選擇音訊檔…", "pick"));
-    const cur = !hasSrc(r) ? "none" : r.path ? "file" : "s" + (r.stream ?? 0); sel.value = cur;
-    sel.onchange = async () => {
-      if (sel.value === "pick"){
-        const f = py() ? await py().open_audio() : [];
-        if (!f.length) return renderRows();
-        r.path = f[0]; r.stream = null; if (!r.name) r.name = fileName(f[0]);
-        addFiles(f.slice(1)); checkDur(f[0]);
-      } else if (sel.value[0] === "s"){ r.path = ""; r.stream = +sel.value.slice(1); r.offset = 0; }
-      renderRows();
-    };
-    d.querySelector(".ib").onclick = () => { TR.rows.splice(i, 1); renderRows(); };
-    if (r.path){
-      const ex = d.querySelector(".extra"), off = ex.querySelector("input"); ex.hidden = false;
-      off.value = r.offset || 0; off.oninput = () => r.offset = +off.value || 0;
-      const diff = (TR.dur[r.path] || 0) - (TR.info ? TR.info.duration : 0);
-      if (TR.dur[r.path] && TR.info && TR.info.duration && Math.abs(diff) > 2)
-        ex.querySelector(".warn").textContent = `比影片${diff > 0 ? "長" : "短"} ${fmtDur(Math.abs(diff))}，時間可能對不上`;
-    }
-    return d;
+const canRec = t => !t.hide && t.exists !== false;
+function renderPick(){
+  const list = S.tracks.filter(canRec), hid = S.tracks.filter(t => t.hide).length;
+  $("#trkBox").hidden = S.tracks.length < 2;
+  $("#trkPick").replaceChildren(...list.map(t => {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox"${t.rec !== false ? " checked" : ""}><i class="dot" style="background:${t.color}"></i>${esc(t.name)}<span>${KIND[t.kind] || ""}</span>`;
+    l.querySelector("input").onchange = e => { t.rec = e.target.checked; trackChanged(); updatePick(); };
+    return l;
   }));
-  $("#spkAdd").disabled = $("#spkFiles").disabled = TR.rows.length >= MAX_SPK;
+  $("#trkNote").textContent = S.listening ? "正在聽哪幾條有人講話，請稍等一下…" : hid ? `有 ${hid} 條隱藏的音軌不會辨識。` : "";
+  $("#trkNote").hidden = !$("#trkNote").textContent;
+  updatePick();
 }
-const fileName = p => basename(p).replace(/\.[^.]+$/, "").slice(0, 30);
-function addFiles(files){  // 先填進還沒選聲軌的人，不夠再新增
-  for (const f of files){
-    let r = TR.rows.find(x => !hasSrc(x));
-    if (!r){ if (TR.rows.length >= MAX_SPK){ toast(`最多 ${MAX_SPK} 個人`); break; } r = newRow(); TR.rows.push(r); }
-    r.path = f; r.stream = null; if (!r.name) r.name = fileName(f);
-    checkDur(f);
+function updatePick(){
+  const plan = planTrans(), gone = S.lines.length - plan.keep.length;
+  $("#optGo").disabled = S.tracks.length > 1 && (!plan.picked.length || (S.listening > 0 && S.tracks.some(t => t.rec === undefined)));
+  $("#optWarn").hidden = !gone;
+  $("#optWarn").textContent = (plan.keep.length ? `勾選的音軌原本的 ${gone} 句字幕會被取代，其他音軌的 ${plan.keep.length} 句會保留。` : "目前的字幕會被取代。") + "辨識完成後可以按「復原」找回原本的字幕。";
+}
+// 決定要辨識哪幾條、哪些字幕要保留
+function planTrans(){
+  const picked = S.tracks.filter(t => S.tracks.length < 2 ? t.exists !== false : canRec(t) && t.rec !== false), own = S.tracks.filter(t => !t.path);
+  if (S.tracks.length <= 1 && own.length === S.tracks.length && S.spk.length <= 1) return {picked, speakers: [], only: [], keep: []};
+  // 還沒分過軌的字幕：影片只有一條聲軌的話就是那條的，不然不知道是誰的，會被取代
+  const base = S.spk.length ? S.spk : own.length === 1 ? own : [], keys = new Set(picked.map(tkey));
+  const ownerOf = l => base[clamp(l.spk || 0, 0, base.length - 1)];
+  const kept = base.length ? S.lines.filter(l => !keys.has(tkey(ownerOf(l)))) : [];
+  const used = new Set([...keys, ...kept.map(l => tkey(ownerOf(l)))]), speakers = [], at = new Map();
+  for (const o of [...S.tracks, ...base]){  // 照時間軸上的順序
+    if (!used.has(tkey(o)) || at.has(tkey(o))) continue;
+    at.set(tkey(o), speakers.length);
+    speakers.push({name: o.name, color: o.color, path: o.path || "", stream: o.stream || 0, offset: o.offset || 0});
   }
-  renderRows();
-}
-function showColMenu(r, btn){
-  const box = $("#colMenu .swatches"); box.replaceChildren();
-  for (const [name, color] of CAP_COLORS){
-    const b = document.createElement("button"); b.className = "sw" + (r.color === color ? " on" : ""); b.title = name; b.style.background = color;
-    b.onclick = () => { r.color = color; $("#colMenu").hidden = true; renderRows(); };
-    box.append(b);
-  }
-  placeMenu($("#colMenu"), btn.getBoundingClientRect());
-}
-document.querySelectorAll("#spkMode button").forEach(b => b.onclick = () => setTransMode(+b.dataset.m));
-$("#spkAdd").onclick = () => { TR.rows.push(newRow()); renderRows(); };
-$("#spkFiles").onclick = async () => { if (py()) addFiles(await py().open_audio()); };
-function checkRows(){
-  if (TR.info && TR.info.listening) return "正在聽每條聲軌，請稍等一下";
-  if (TR.rows.length < 2) return "多人分軌至少要有兩個人";
-  const i = TR.rows.findIndex(r => !hasSrc(r));
-  if (i >= 0) return `請選擇「${TR.rows[i].name || "說話者 " + (i + 1)}」的聲軌`;
-  const keys = TR.rows.map(r => r.path + "|" + r.stream);
-  if (new Set(keys).size < keys.length) return "有兩個人選到同一條聲軌";
-  return "";
+  return {picked, speakers, only: picked.map(t => at.get(tkey(t))), keep: kept.map(l => ({...l, spk: at.get(tkey(ownerOf(l)))}))};
 }
 
 $("#optGo").onclick = async () => {
-  let speakers = [];
-  if (TR.mode === 2){
-    const err = checkRows(); if (err) return toast(err, true);
-    speakers = TR.rows.map((r, i) => ({...r, name: r.name.trim() || "說話者 " + (i + 1)}));
-  }
+  const {picked, speakers, only, keep} = planTrans();
+  if (S.tracks.length && !picked.length) return toast("請先勾選要辨識的音軌", true);
+  if (speakers.length > MAX_TRACKS) return toast(`最多只能有 ${MAX_TRACKS} 個人的字幕`, true);
   $("#mTrans").hidden = true;
   const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
   await saveNow();
-  try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers}); }
+  try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
   catch (e) { return toast("無法開始辨識：" + e.message, true); }
   if (S.lines.length){ S.undo.push(snap()); S.redo = []; }
   setSpeakers(speakers); S.got = 0;
-  S.lines = []; S.sel = -1; S.busy = true; jobStart = 0;
+  S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
   poll();
 };
@@ -1856,7 +2094,7 @@ async function poll(){
   if (d.lines.length){
     S.got += d.lines.length;
     S.lines.push(...d.lines);
-    if (multi()) S.lines.sort((a, b) => a.start - b.start);  // 第二個人開始，字幕會插在前面的字幕中間
+    if (S.spk.length) S.lines.sort((a, b) => a.start - b.start);  // 第二個人開始，字幕會插在前面的字幕中間
     renderList(); draw();
     if (!multi()) list.scrollTop = list.scrollHeight;
     else { const k = S.lines.indexOf(d.lines[d.lines.length - 1]), row = list.querySelector(`.row[data-i="${k}"]`); if (row) row.scrollIntoView({block: "nearest"}); }
@@ -1882,7 +2120,7 @@ function finishJob(d){
   const out = basename(srtPath());
   if (d.status === "done"){ toast(`完成！共 ${S.lines.length} 句，已存成 ${out}`); setSave("已儲存 " + out); }
   else if (d.status === "stopped"){ toast(`已停止，辨識好的 ${S.lines.length} 句已存成 ${out}`); setSave("已儲存 " + out); }
-  else { toast("辨識失敗：" + d.message, true); if (multi() && S.lines.length) scheduleSave(); }  // 已經辨識好的先存起來
+  else { toast("辨識失敗：" + d.message, true); if (S.spk.length && S.lines.length) scheduleSave(); }  // 已經辨識好的先存起來
   renderList(); draw();
 }
 function setBusyUI(){
@@ -2043,7 +2281,7 @@ document.addEventListener("keydown", e => {
   const tag = e.target.tagName, typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.target.isContentEditable;
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
   if (k === "Escape"){
-    document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#colMenu"].forEach(m => $(m).hidden = true);
+    document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#trkMenu", "#hidMenu"].forEach(m => $(m).hidden = true);
     if (styleOpen()) closeStyle();
     if (typing) e.target.blur(); return;
   }

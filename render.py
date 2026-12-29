@@ -113,7 +113,8 @@ class Render:
         return self.thread is not None and self.thread.is_alive()
 
     # 1) 建立工作：讀影片資訊、開暫存資料夾
-    def begin(self, ffmpeg, video, mode, out):
+    def begin(self, ffmpeg, video, mode, out, audio=None):
+        """audio：[{path, stream, offset}] 要混進影片的音軌；None = 保留影片原本的聲音。"""
         if self.running():
             raise RuntimeError("正在輸出字幕影片，請等它完成")
         if mode not in MODES:
@@ -130,7 +131,7 @@ class Render:
         tid = secrets.token_hex(6)
         d = self.root / tid
         d.mkdir(parents=True)
-        self.task = {"id": tid, "dir": d, "video": video, "mode": mode, "out": str(out_p),
+        self.task = {"id": tid, "dir": d, "video": video, "mode": mode, "out": str(out_p), "audio": audio,
                      "info": info, "ffmpeg": ffmpeg}
         self.status, self.message, self.progress, self.out = "preparing", "", 0.0, ""
         self.stop.clear()
@@ -178,12 +179,28 @@ class Render:
                                      "-t", f"{info['duration']:.3f}", "-c:v", "qtrle", "-g", gop, t["out"]]]
         graph = (f"[1:v]fps={info['fps']},format=rgba[s];"
                  "[0:v][s]overlay=eof_action=pass:format=auto,format=yuv420p[v]")
-        base = common + ["-i", t["video"]] + subs + ["-filter_complex", graph,
-                                                    "-map", "[v]", "-map", "0:a?"]
+        inputs, sound, acodec = ["-i", t["video"]] + subs, ["-map", "0:a?"], ["-c:a", "copy"]
+        if t["audio"] is not None:  # 把聽得到的音軌混成一條（不然播放器只會播第一條）
+            sound, labels, files = [], [], {"": 0}
+            for i, a in enumerate(t["audio"]):
+                path = a.get("path") or ""
+                if path not in files:
+                    files[path] = len(files) + 1  # 0 是影片、1 是字幕圖
+                    inputs += ["-i", path]
+                off = float(a.get("offset") or 0)
+                move = f",adelay={round(off * 1000)}:all=1" if off > 0 else f",atrim=start={-off:.3f},asetpts=PTS-STARTPTS" if off < 0 else ""
+                graph += (f";[{files[path]}:a:{int(a.get('stream') or 0)}]aresample=48000:async=1:first_pts=0,"
+                          f"aformat=channel_layouts=stereo{move}[a{i}]")
+                labels.append(f"[a{i}]")
+            if labels:
+                graph += f";{''.join(labels)}amix=inputs={len(labels)}:normalize=0,alimiter=limit=0.97:level=0:latency=1[a]"
+                sound = ["-map", "[a]"]
+            acodec = ["-c:a", "aac", "-b:a", "320k"]
+        base = common + inputs + ["-filter_complex", graph, "-map", "[v]", *sound,
+                                  "-t", f"{info['duration']:.3f}"]
         tail = ["-movflags", "+faststart", t["out"]]
         return [  # 先用顯示卡（NVENC）加速，不行再用 CPU
-            base + ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0",
-                    "-c:a", "copy"] + tail,
+            base + ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0"] + acodec + tail,
             base + ["-c:v", "libx264", "-preset", "fast", "-crf", "18",
                     "-c:a", "aac", "-b:a", "256k"] + tail,
         ]

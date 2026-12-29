@@ -1,54 +1,109 @@
-"""多人分軌：讀出每個人的聲軌，讓它們各自辨識。
+"""音軌：影片裡內建的每條聲軌，加上使用者拖進來的聲音檔。
 
-聲軌可以是影片裡內建的其中一條，也可以是另外的音訊檔。
+負責列出音軌、讓介面播得出來、判斷哪條有人講話，以及解成辨識用的聲音。
+一條音軌由 path（空字串 = 影片本身）和 stream（檔案裡的第幾條聲軌）決定，offset 是它比影片晚幾秒開始。
 """
 
+import hashlib
 import json
 import os
 import re
 import subprocess
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
 RATE = 16000      # 辨識模型用的取樣率
-MAX_TRACKS = 8
+MAX_TRACKS = 16
+AUDIO_CACHE_LIMIT = 3 * 1024 ** 3  # 播放用的暫存音訊最多留 3 GB，超過就刪最舊的
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+# 瀏覽器可以直接播、而且拖曳進度很準的格式；其他的要先轉檔
+DIRECT = {".wav", ".flac", ".m4a", ".ogg", ".opus"}
+VIDEO_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac"}  # 影片裡瀏覽器播得出來的聲音格式
+
+_extract_locks = {}
+_lock = threading.Lock()
 
 
 def audio_info(ffprobe, path):
-    """列出檔案裡的聲軌和總長度：{"duration": 秒, "streams": [{"index", "channels", "title"}]}"""
+    """列出檔案裡的聲軌和總長度。"""
     proc = subprocess.run(
         [ffprobe, "-v", "error", "-select_streams", "a",
-         "-show_entries", "stream=channels:stream_tags=title,handler_name:format=duration",
+         "-show_entries", "stream=codec_name,channels,start_time:stream_tags=title,handler_name:format=duration",
          "-of", "json", path],
         capture_output=True, creationflags=NO_WINDOW)
     info = json.loads(proc.stdout or b"{}")
+
+    def num(v):
+        try:
+            return float(v or 0)
+        except ValueError:
+            return 0.0
+
     streams = []
     for i, s in enumerate(info.get("streams") or []):
         tags = s.get("tags") or {}
         title = tags.get("title") or tags.get("handler_name") or ""
         if re.search(r"handler|mainconcept|gpac|core media", title, re.I):  # 剪輯軟體自動填的，沒有意義
             title = ""
-        streams.append({"index": i, "channels": int(s.get("channels") or 0), "title": title.strip()[:40]})
-    try:
-        duration = float((info.get("format") or {}).get("duration") or 0)
-    except ValueError:
-        duration = 0.0
-    return {"duration": duration, "streams": streams}
+        streams.append({"index": i, "channels": int(s.get("channels") or 0), "title": title.strip()[:30],
+                        "codec": s.get("codec_name") or "", "start": num(s.get("start_time"))})
+    return {"duration": num((info.get("format") or {}).get("duration")), "streams": streams}
 
 
-def mix_args(n):
-    """影片有好幾條聲軌時，把全部混在一起的 ffmpeg 參數（ffmpeg 預設只會讀其中一條）。"""
-    if n < 2:
-        return []
-    return ["-filter_complex", "".join(f"[0:a:{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0[mix]",
-            "-map", "[mix]"]
+def playable(ffmpeg, ffprobe, path, stream, cache_dir, force=False):
+    """回傳瀏覽器可以播放的檔案：能直接播就用原檔，不行就把那條聲軌取出來放進暫存。"""
+    src = Path(path)
+    if src.suffix.lower() in DIRECT and stream == 0 and not force:
+        return str(src)
+    st = src.stat()
+    key = f"{os.path.normcase(str(src.resolve()))}|{st.st_size}|{st.st_mtime_ns}|{stream}"
+    out = Path(cache_dir) / "audio" / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".m4a")
+    with _lock:
+        lock = _extract_locks.setdefault(out.name, threading.Lock())
+    with lock:
+        if out.is_file():
+            os.utime(out)  # 記下最近用過，清理時才不會先刪它
+            return str(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        info = audio_info(ffprobe, path)["streams"]
+        if stream >= len(info):
+            raise RuntimeError("找不到這條聲軌")
+        s = info[stream]
+        convert = ["-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "192k"]
+        # 已經是 AAC 就直接取出來（很快）；不是從 0 秒開始的要重新對齊，所以得轉檔
+        copy = s["codec"] == "aac" and abs(s["start"]) < 0.02 and src.suffix.lower() != ".aac"
+        tmp = out.with_suffix(".tmp.m4a")
+        for args in ([["-c:a", "copy"]] if copy else []) + [convert]:
+            proc = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(src), "-vn", "-sn", "-dn",
+                                   "-map", f"0:a:{stream}", *args, "-movflags", "+faststart", str(tmp)],
+                                  capture_output=True, creationflags=NO_WINDOW)
+            if proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+                os.replace(tmp, out)
+                _prune(out.parent, out)
+                return str(out)
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError("讀不到聲音：" + proc.stderr.decode(errors="ignore").strip()[-200:])
 
 
-def analyze(ffmpeg, path, count):
+def _prune(folder, keep):
+    files = sorted((f for f in folder.glob("*.m4a") if not f.name.endswith(".tmp.m4a")),
+                   key=lambda f: f.stat().st_mtime, reverse=True)
+    total = 0
+    for f in files:
+        total += f.stat().st_size
+        if total > AUDIO_CACHE_LIMIT and f != keep:
+            try:
+                f.unlink()
+            except OSError:  # 正在播放
+                pass
+
+
+def analyze(ffmpeg, path, streams):
     """
-    聽過每條聲軌，回傳 [{"kind": ...}]：
+    聽過指定的聲軌，判斷每條是什麼：
     speech = 有人講話、quiet = 完全沒聲音、other = 有聲音但沒人講話（遊戲聲、音樂）、mix = 其他聲軌混在一起的
     """
     from faster_whisper.vad import get_speech_timestamps
@@ -64,40 +119,33 @@ def analyze(ffmpeg, path, count):
         return ("speech" if voiced > max(audio.size * 0.01, RATE) else "other"), env
 
     with ThreadPoolExecutor(2) as ex:
-        heard = list(ex.map(listen, range(count)))
+        heard = list(ex.map(listen, streams))
     kinds = [k for k, _ in heard]
-    if count >= 3 and kinds[0] == "speech":  # 第一條的音量幾乎等於其他條加起來 → 它是混音
+    if len(kinds) >= 3 and kinds[0] == "speech":  # 第一條的音量幾乎等於其他條加起來 → 它是混音
         n = min(e.size for _, e in heard)
         rest = np.sqrt(sum(e[:n] ** 2 for _, e in heard[1:]))
         first = heard[0][1][:n]
         if n > 10 and rest.std() > 0 and first.std() > 0 and np.corrcoef(first, rest)[0, 1] > 0.9:
             kinds[0] = "mix"
-    return [{"kind": k} for k in kinds]
+    return kinds
 
 
-def decode(ffmpeg, path, stream=None, offset=0.0, mix=0):
-    """
-    把一條聲軌解成 16 kHz 單聲道。stream：第幾條聲軌（None = 預設那條）。
-    mix：影片有幾條聲軌要混在一起（一般模式用）。
-    offset：這條聲軌比影片晚幾秒開始（負的 = 早開始）；回傳的時間已經對齊影片。
-    """
-    cmd = [ffmpeg, "-v", "error", "-i", path, "-vn"] + mix_args(mix)
-    if stream is not None:
-        cmd += ["-map", f"0:a:{int(stream)}"]
+def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE):
+    """把一條聲軌解成單聲道的聲音（-1～1），時間已經依 offset 對齊影片。"""
     # first_pts=0：聲軌不是從 0 秒開始的話，前面補靜音，時間才會對
-    if mix < 2:
-        cmd += ["-af", f"aresample={RATE}:async=1:first_pts=0"]
-    cmd += ["-ar", str(RATE), "-ac", "1", "-f", "s16le", "-"]
-    proc = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
+    proc = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", path, "-vn", "-map", f"0:a:{int(stream or 0)}",
+         "-af", f"aresample={rate}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-"],
+        capture_output=True, creationflags=NO_WINDOW)
     raw = np.frombuffer(proc.stdout[:len(proc.stdout) // 2 * 2], dtype=np.int16)
     if raw.size == 0:
         raise RuntimeError("讀不到聲音：" + proc.stderr.decode(errors="ignore").strip()[-200:])
     audio = raw.astype(np.float32) / 32768.0
-    n = int(round(offset * RATE))
+    n = int(round(offset * rate))
     if n > 0:
         audio = np.concatenate([np.zeros(n, dtype=np.float32), audio])
     elif n < 0:
         audio = audio[-n:]
         if audio.size == 0:
-            raise RuntimeError("時間調整超過了聲軌的長度")
+            raise RuntimeError("音軌被移到影片開始之前了，沒有聲音可以辨識")
     return audio
