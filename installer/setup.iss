@@ -25,6 +25,9 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
+; uv 下載的 Python 用到資料夾連結（junction），開著這個防護的話，安裝程式開的子程式會讀不到。
+; 這個安裝程式不需要系統管理員權限，沒有提權風險，所以關掉
+RedirectionGuard=no
 
 [Languages]
 Name: "zh"; MessagesFile: "ChineseTraditional.isl"
