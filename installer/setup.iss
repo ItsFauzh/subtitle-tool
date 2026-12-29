@@ -119,16 +119,42 @@ begin
 end;
 
 { 安裝元件時，把 bootstrap.ps1 的輸出顯示在安裝畫面上（不另外開黑色視窗） }
+function StartsWith(const S, Prefix: String): Boolean;
+begin
+  Result := Copy(S, 1, Length(Prefix)) = Prefix;
+end;
+
+function HasChinese(const S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to Length(S) do
+    if Ord(S[I]) > 127 then begin Result := True; Exit; end;
+end;
+
+{ 步驟標題（「[1/4] …」）放上面那行；uv 常見的英文訊息翻成中文放下面那行，其他英文訊息不顯示 }
 procedure OnBootstrapLog(const S: String; const Error, FirstLine: Boolean);
 var
-  T: String;
+  T, D: String;
 begin
   T := Trim(S);
   if T = '' then Exit;
-  if Copy(T, 1, 1) = '[' then
-    WizardForm.StatusLabel.Caption := T
-  else
-    WizardForm.FilenameLabel.Caption := T;
+  if StartsWith(T, '[') then
+  begin
+    WizardForm.StatusLabel.Caption := T;
+    WizardForm.FilenameLabel.Caption := '';
+    Exit;
+  end;
+  if StartsWith(T, 'Downloading ') then D := '正在下載：' + Copy(T, 13, 200)
+  else if StartsWith(T, 'Downloaded ') then D := '下載完成：' + Copy(T, 12, 200)
+  else if StartsWith(T, 'Resolved ') then D := '已確認需要的元件，開始下載…'
+  else if StartsWith(T, 'Prepared ') then D := '下載完成，正在安裝…'
+  else if StartsWith(T, 'Installed ') then D := '元件安裝完成'
+  else if StartsWith(T, 'Audited ') then D := '元件都已經是最新的'
+  else if HasChinese(T) then D := T
+  else Exit;
+  WizardForm.FilenameLabel.Caption := D;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
