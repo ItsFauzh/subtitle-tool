@@ -13,3 +13,7 @@ lexicon.json
 
 # 錯誤紀錄
 error.log
+
+# 建安裝檔時產生的
+build/
+dist/

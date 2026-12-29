@@ -30,11 +30,14 @@ import webview
 
 import projects
 import render
+import updater
 from srt_io import parse_srt, write_srt
 
-APP_DIR = Path(__file__).resolve().parent
+from paths import APP_DIR, DATA_DIR  # noqa: E402
+
 WEB_DIR = APP_DIR / "web"
-LOG_FILE = APP_DIR / "error.log"
+LOG_FILE = DATA_DIR / "error.log"
+PORT = 47821  # 固定的連接埠：介面設定（字幕樣式等）存在瀏覽器裡，連接埠變了就會讀不到
 TOKEN = secrets.token_urlsafe(24)  # 只有這個視窗知道，避免其他網頁呼叫本機伺服器
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # 執行 ffmpeg 時不跳出黑色視窗
 PEAK_RATE = 100  # 波形：每秒 100 個點
@@ -57,6 +60,9 @@ def find_ffmpeg():
     path = shutil.which("ffmpeg")
     if path:
         return path
+    bundled = APP_DIR / "ffmpeg" / "bin" / "ffmpeg.exe"  # 安裝程式下載的
+    if bundled.is_file():
+        return str(bundled)
     pattern = os.path.expandvars(
         r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\*FFmpeg*\*\bin\ffmpeg.exe")
     hits = glob.glob(pattern)
@@ -164,7 +170,8 @@ class Job:
 
 
 JOB = Job()
-RENDER = render.Render(APP_DIR / ".cache")  # 輸出有樣式的字幕影片
+RENDER = render.Render(DATA_DIR / ".cache")  # 輸出有樣式的字幕影片
+UPDATER = updater.Updater()  # 安裝版的自動更新
 
 
 # ---------------- 本機伺服器 ----------------
@@ -253,6 +260,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(RENDER.state())
             if url.path == "/api/fonts":
                 return self._json({"fonts": render.installed_fonts()})
+            if url.path == "/api/update/check":
+                try:
+                    return self._json(updater.check())
+                except Exception as e:  # noqa: BLE001  沒網路之類的，不算錯誤
+                    return self._json({"installed": True, "error": str(e)})
+            if url.path == "/api/update/status":
+                return self._json({"status": UPDATER.status, "message": UPDATER.message})
             self._error("not found", 404)
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass
@@ -319,6 +333,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if url.path == "/api/render/stop":
                 RENDER.cancel()
+                return self._json({"ok": True})
+            if url.path == "/api/update/apply":
+                if JOB.running() or RENDER.running():
+                    return self._error("正在辨識或輸出字幕影片，完成後才能更新", 409)
+                if not updater.info():
+                    return self._error("只有安裝版可以自動更新")
+                sha = str(data.get("sha", ""))
+                if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                    return self._error("版本號碼不對")
+                UPDATER.start(sha)
+                return self._json({"ok": True})
+            if url.path == "/api/update/restart":
+                if UPDATER.status != "done":
+                    return self._error("還沒更新完成")
+                updater.restart()
+                threading.Timer(0.5, lambda: os._exit(0)).start()
                 return self._json({"ok": True})
             if url.path == "/api/save":
                 path = data["path"]
@@ -424,20 +454,43 @@ def preload():
         log_error()
 
 
-def start_server():
+def start_server(port=0):
+    """port=0 是隨便挑一個（測試用）；正式執行用固定的 PORT，被占用了才隨便挑。"""
     threading.Thread(target=preload, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_address[1]
 
 
+def wait_for_exit(pid, timeout=15):
+    """更新後重新開啟時，先等舊的視窗完全關掉（才拿得到同一個連接埠）。"""
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
+        if h:
+            k32.WaitForSingleObject(h, int(timeout * 1000))
+            k32.CloseHandle(h)
+    except Exception:  # noqa: BLE001
+        time.sleep(2)
+
+
 def main():
     global WINDOW
-    port = start_server()
+    args = sys.argv[1:]
+    if len(args) >= 2 and args[0] == "--after-update":
+        wait_for_exit(args[1])
+        args = args[2:]
+    port = start_server(PORT)
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
-    if len(sys.argv) > 1 and Path(sys.argv[1]).is_file():  # 把影片拖到捷徑上開啟
-        url += "&open=" + urllib.parse.quote(str(Path(sys.argv[1]).resolve()))
+    if args and Path(args[0]).is_file():  # 把影片拖到捷徑上開啟
+        url += "&open=" + urllib.parse.quote(str(Path(args[0]).resolve()))
+    if updater.just_updated():
+        url += "&updated=1"
     WINDOW = webview.create_window(
         "字幕產生器", url, js_api=Api(),
         width=1440, height=900, min_size=(1000, 680), background_color="#11161c",
@@ -449,7 +502,7 @@ def main():
     except Exception:
         pass
     icon = APP_DIR / "icon.ico"
-    webview.start(private_mode=False, storage_path=str(APP_DIR / ".webdata"),
+    webview.start(private_mode=False, storage_path=str(DATA_DIR / ".webdata"),
                   icon=str(icon) if icon.is_file() else None)
     RENDER.cancel()  # 關掉視窗時，也停掉還在輸出的 ffmpeg
     time.sleep(0.3)

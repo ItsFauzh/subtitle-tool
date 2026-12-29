@@ -1,0 +1,167 @@
+"""安裝版的自動更新：從 GitHub 下載最新的程式檔，換掉舊的。
+
+installed.json（安裝程式寫的）記著：從哪個儲存庫、哪個分支更新，以及目前是哪個版本（commit）。
+私人儲存庫要有權限才能下載，所以會透過這台電腦上已經登入的 GitHub CLI（gh）；
+沒有 gh 的話就直接連 GitHub（只有公開的儲存庫可以）。
+使用者資料放在別的資料夾（見 paths.py），更新不會動到。
+"""
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from paths import APP_DIR, INSTALL_INFO
+
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+KEEP = {"installed.json"}                        # 更新時不能覆蓋的檔案
+KEEP_DIRS = {"runtime", "python", "tools", ".git"}  # 安裝程式放的執行環境
+
+
+def info():
+    try:
+        return json.loads(INSTALL_INFO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _save_info(d):
+    tmp = INSTALL_INFO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, INSTALL_INFO)
+
+
+def just_updated():
+    """剛更新完第一次開啟：回傳 True 一次（介面會顯示「已更新」）。"""
+    d = info()
+    if d and d.pop("just_updated", False):
+        _save_info(d)
+        return True
+    return False
+
+
+def _gh():
+    for p in (shutil.which("gh"), r"C:\Program Files\GitHub CLI\gh.exe",
+              os.path.expandvars(r"%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe")):
+        if p and Path(p).is_file():
+            return p
+    return None
+
+
+def _get(path):
+    """呼叫 GitHub API（path 像 repos/擁有者/名稱/commits/main），回傳內容（bytes）。"""
+    gh = _gh()
+    if gh:
+        proc = subprocess.run([gh, "api", path], capture_output=True, timeout=300, creationflags=NO_WINDOW)
+        if proc.returncode == 0:
+            return proc.stdout
+        err = proc.stderr.decode("utf-8", "replace").strip()
+        if "auth" not in err.lower() and "401" not in err:
+            raise RuntimeError(err.splitlines()[-1] if err else "GitHub 回應錯誤")
+    req = urllib.request.Request("https://api.github.com/" + path,
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "subtitle-tool"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise RuntimeError("沒有權限讀取更新（私人儲存庫需要先登入 GitHub CLI：gh auth login）") from None
+        raise
+
+
+def check():
+    d = info()
+    if not d:
+        return {"installed": False}
+    c = json.loads(_get(f"repos/{d['repo']}/commits/{d.get('branch', 'main')}"))
+    latest = c["sha"]
+    return {"installed": True, "current": d.get("sha", "")[:7], "latest": latest[:7], "latest_full": latest,
+            "available": latest != d.get("sha"),
+            "message": c["commit"]["message"].splitlines()[0], "date": c["commit"]["committer"]["date"]}
+
+
+class Updater:
+    def __init__(self):
+        self.thread = None
+        self.status, self.message = "idle", ""
+
+    def running(self):
+        return self.thread is not None and self.thread.is_alive()
+
+    def start(self, sha):
+        if self.running():
+            return
+        self.status, self.message = "running", "正在下載新版本…"
+        self.thread = threading.Thread(target=self._run, args=(sha,), daemon=True)
+        self.thread.start()
+
+    def _run(self, sha):
+        try:
+            d = info()
+            data = _get(f"repos/{d['repo']}/zipball/{sha}")
+            self.message = "正在安裝新版本…"
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                names = [n for n in z.namelist() if not n.endswith("/")]
+                root = names[0].split("/", 1)[0] + "/"
+                files = {}
+                for n in names:
+                    rel = n[len(root):]
+                    parts = Path(rel).parts
+                    if not rel or ".." in parts or Path(rel).is_absolute():
+                        continue
+                    if rel in KEEP or parts[0] in KEEP_DIRS:
+                        continue
+                    files[rel] = z.read(n)
+            if "app.py" not in files:
+                raise RuntimeError("下載的檔案不完整")
+            old_req = (APP_DIR / "requirements.txt").read_bytes() if (APP_DIR / "requirements.txt").is_file() else b""
+            # 先全部寫成暫存檔，都成功了才換上去
+            staged = []
+            for rel, content in files.items():
+                dst = APP_DIR / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_name(dst.name + ".new")
+                tmp.write_bytes(content)
+                staged.append((tmp, dst))
+            for tmp, dst in staged:
+                os.replace(tmp, dst)
+            # 新版已經沒有的舊檔案刪掉
+            for rel in set(d.get("files", [])) - set(files):
+                p = APP_DIR / rel
+                if p.is_file():
+                    p.unlink()
+            if files.get("requirements.txt", b"") != old_req:
+                self.message = "正在更新元件（可能要幾分鐘）…"
+                install_requirements()
+            d.update({"sha": sha, "files": sorted(files), "just_updated": True})
+            _save_info(d)
+            self.status, self.message = "done", "更新完成"
+        except Exception as e:  # noqa: BLE001
+            self.status, self.message = "error", str(e)
+
+
+def install_requirements():
+    uv = APP_DIR / "tools" / "uv.exe"
+    py = APP_DIR / "runtime" / "Scripts" / "python.exe"
+    if uv.is_file() and py.is_file():
+        cmd = [str(uv), "pip", "install", "-r", str(APP_DIR / "requirements.txt"), "--python", str(py)]
+    else:
+        cmd = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", "pip", "install", "-r",
+               str(APP_DIR / "requirements.txt")]
+    proc = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
+    if proc.returncode != 0:
+        raise RuntimeError("更新元件失敗：" + proc.stderr.decode("utf-8", "replace")[-300:])
+
+
+def restart():
+    """開一個新的視窗（會先等目前這個關掉），然後結束目前的程式。"""
+    exe = sys.executable
+    flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    subprocess.Popen([exe, str(APP_DIR / "app.py"), "--after-update", str(os.getpid())],
+                     creationflags=flags, close_fds=True, cwd=str(APP_DIR))

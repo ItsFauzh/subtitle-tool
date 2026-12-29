@@ -9,10 +9,10 @@
 import json
 import os
 import re
-from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
-LEX_FILE = APP_DIR / "lexicon.json"
+from paths import APP_DIR, DATA_DIR
+
+LEX_FILE = DATA_DIR / "lexicon.json"
 PRESET_DIR = APP_DIR / "presets"
 HOTWORD_BUDGET = 70  # 給模型參考的詞彙總字數上限（太長會擠掉辨識空間）
 

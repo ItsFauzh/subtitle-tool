@@ -14,9 +14,10 @@ import threading
 import time
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
-PROJ_FILE = APP_DIR / "projects.json"
-CACHE_DIR = APP_DIR / ".cache"
+from paths import DATA_DIR
+
+PROJ_FILE = DATA_DIR / "projects.json"
+CACHE_DIR = DATA_DIR / ".cache"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 STATE_FIELDS = {"name": str, "pos": float, "pps": float, "view": float,
                 "duration": float, "lines": int, "sel": int}
