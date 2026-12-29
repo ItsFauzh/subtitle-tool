@@ -28,14 +28,26 @@
 
 ## 安裝與使用
 
-1. 下載這個專案（Code → Download ZIP，或 `git clone`）
-2. 雙擊 **`install.bat`**，等它裝好
-3. 雙擊 **`start.bat`** 開啟字幕產生器
+### 用安裝檔（建議）
+
+1. 執行 **`字幕產生器-安裝程式.exe`**（約 12 MB，不需要系統管理員權限）
+2. 安裝時會自動下載 Python 和辨識元件（約 2 GB，需要幾分鐘）
+3. 從桌面或開始選單開啟「字幕產生器」
 4. 把影片拖進視窗 → 按「產生字幕」→ 編輯 →「匯出」
 
 第一次產生字幕時會自動下載辨識模型（約 3 GB）。
 
-想要桌面捷徑：在 `start.bat` 上按右鍵 →「傳送到」→「桌面（建立捷徑）」，再到捷徑的「內容」→「變更圖示」選 `icon.ico`。
+**自動更新**：每次開啟時會檢查 GitHub 上有沒有新版本，有的話會跳出「立即更新」，按一下就好（只下載改過的程式檔，幾 MB）。也可以在「我的專案」右上角的版本號碼手動檢查。私人儲存庫需要電腦上已經登入 GitHub CLI（`gh auth login`）。
+
+資料存在 `%APPDATA%\SubtitleTool`，更新或解除安裝都不會刪掉。
+
+建安裝檔：`powershell -ExecutionPolicy Bypass -File installer\build.ps1`（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)），產出在 `dist\`。
+
+### 從原始碼執行
+
+1. 下載這個專案（Code → Download ZIP，或 `git clone`）
+2. 雙擊 **`install.bat`**，等它裝好
+3. 雙擊 **`start.bat`** 開啟字幕產生器
 
 ### 指令版
 
@@ -56,6 +68,9 @@
 | `projects.py` | 我的專案 |
 | `render.py` | 輸出有樣式的字幕影片 |
 | `srt_io.py` | 讀寫 SRT |
+| `paths.py` | 程式檔和使用者資料的位置 |
+| `updater.py` | 安裝版的自動更新 |
+| `installer/` | 安裝檔：啟動程式、安裝設定、下載元件的腳本 |
 
 自己的資料（`projects.json` 專案清單、`lexicon.json` 詞庫、`.webdata/` 介面設定、`.cache/` 波形與縮圖）只存在自己的電腦，不會上傳到 GitHub。
 
