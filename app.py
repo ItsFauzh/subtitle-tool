@@ -177,6 +177,7 @@ class Job:
     def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None):
         self.reset()
         self.status = "loading"
+        only = list(range(len(speakers or []))) if only is None else only  # 沒指定就全部辨識
         self.message = "正在啟動辨識引擎…"
         self.thread = threading.Thread(
             target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)

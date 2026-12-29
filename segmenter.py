@@ -2,7 +2,7 @@
 把 Whisper 辨識出的字（附時間）組成適合當字幕的短句。
 
 規則：
-  1. 明顯的停頓（≥ 0.5 秒）或句號、問號一定換行。
+  1. 明顯的停頓（≥ 0.5 秒）或句號、問號一定換行。停頓是用實際的聲音量的（見 aligner.py）。
   2. 只在「詞和詞之間」換行（用 jieba 斷詞），不會把「西瓜」切成「西 / 瓜」。
   3. 每個可以換行的位置都打分數：停頓越長、有逗號、前面是「喔、吧、啦」這類句尾詞、
      後面是「然後、但是、所以」這類接續詞，分數就越高。
@@ -28,6 +28,10 @@ BAD_START = set("的了著着過过們们得地個个子")               # 不�
 CONNECTIVES = ("然後", "然后", "但是", "可是", "所以", "因為", "因为", "而且", "不然", "結果", "结果",
                "如果", "還是", "还是", "那麼", "那么", "接著", "接着", "其實", "其实", "不過", "不过",
                "反正", "總之", "总之", "接下來", "接下来", "另外", "像是", "比如", "於是", "于是")
+# 後面一定還有話的詞：不要自己留在行尾（「應該要放個計時器我／現在有點怕」）
+DANGLING = ("我們", "我们", "你們", "你们", "他們", "他们", "我", "你", "他", "她", "它", "那", "這", "这", "就", "也", "都", "又",
+            "還", "还", "要", "會", "会", "想", "用", "是因為", "是因为", "就是", "一個", "一个", "應該", "应该", "可能", "已經", "已经", "但", "而", "才", "每", "大概", "還有", "还有", "不是", "是") + CONNECTIVES
+UNITS = set("月日年分秒點点個个隻只次塊块號号人天小集萬万千百元名週周歲岁級级步格條条張张度倍支把種种組组")  # 數字後面的單位
 HARD_PUNCT = set("。？！?!.")
 SOFT_PUNCT = set("，、；：,;:…")
 KEEP_PUNCT = {"?": "？", "!": "！", "？": "？", "！": "！"}
@@ -35,12 +39,26 @@ TOKEN_RE = re.compile(r"\s+|[A-Za-z0-9'’]+(?:\.\d+)?|.", re.S)
 
 
 _added_words = set()
+_phrases = set()  # 詞庫裡有英文的詞（方塊 BOY）：斷詞字典放不了，另外記
+
+
+def dangling(text):
+    """text 的最後是不是「後面還有話」的詞（整個詞，不是某個詞的一部分）。"""
+    tail = text[-8:]
+    if not tail.endswith(DANGLING):
+        return False
+    s = word_spans(tail)[-1][0]
+    return tail[s:] in DANGLING
 
 
 def add_words(words):
     """把詞庫的詞（頻道名稱、終界龍…）加進斷詞字典，斷詞和斷句時就不會把它們切開。"""
     for w in words:
         s = _t2s.convert(w)
+        if re.search(r"[A-Za-z0-9]", s):
+            key = re.sub(r"\s", "", s).lower()
+            if len(key) > 1:
+                _phrases.add(key)
         if s and s not in _added_words and not re.search(r"[\sA-Za-z0-9]", s):
             jieba.add_word(s, freq=2000)
             _added_words.add(s)
@@ -188,7 +206,32 @@ class LineBuilder:
             a, b = units[k - 1], units[k]
             if a.punct or b.space or b.start - a.end >= PAUSE_BOUND:
                 bounds.add(k)
-        return {b for b in bounds if 0 < b < n}, words
+        glued = self._glued(units)
+        return {b for b in bounds if 0 < b < n} - glued, words - glued
+
+    def _glued(self, units):
+        """絕對不要換行的位置：數字和單位之間（8 月、15 分鐘）、詞庫裡有英文的詞中間（方塊 BOY）。"""
+        out = set()
+        for k in range(1, len(units)):
+            a, b = units[k - 1], units[k]
+            if a.punct or b.start - a.end >= PAUSE_BOUND:
+                continue
+            if a.text[-1:].isdigit() and b.text[:1] in UNITS:
+                out.add(k)
+            elif b.text[:1].isdigit() and (a.text == "第" or (a.text in "年月" and k > 1 and units[k - 2].text[-1:].isdigit())):
+                out.add(k)
+        if _phrases:
+            text, at = "", {}
+            for k, u in enumerate(units):
+                at[len(text)] = k
+                text += _t2s.convert(u.text).lower()
+            for p in _phrases:
+                i = text.find(p)
+                while i >= 0:
+                    if i in at and (i + len(p) in at or i + len(p) == len(text)):
+                        out.update(at[x] for x in range(i + 1, i + len(p)) if x in at)
+                    i = text.find(p, i + 1)
+        return out
 
     def _score(self, units, j, in_word):
         """在第 j 個字之前換行有多好（越高越好）。"""
@@ -215,11 +258,18 @@ class LineBuilder:
             s -= 8  # 不要把「喔、吧」放到下一行的開頭
         if a.text in BAD_END and not a.punct:
             s -= 5
-        if b.text in BAD_START:
+        elif not a.punct and gap < LONG_GAP and dangling("".join(u.text for u in units[max(0, j - 8):j])):
+            s -= 7
+        if a.ascii and b.ascii and gap < 0.3 and not a.punct:
+            s -= 4  # 「oh my god」不要拆開
+        after = units[j + 1].text if j + 1 < len(units) else ""
+        if b.text in BAD_START or (b.text == "完" and after not in ("蛋", "全", "美", "成", "了")):
             s -= 7
         ahead = "".join(u.text for u in units[j:j + 3])
         if ahead.startswith(CONNECTIVES):
             s += 5
+        if ahead.startswith(("才對", "才对", "才行", "而已", "就對了", "就对了", "就好")):
+            s -= 8  # 跟著前面那句的
         for k in (1, 2):  # 「一層一層」「好好」這種重複的詞不要拆開
             if j - k >= 0 and j + k <= len(units) and \
                     [u.text for u in units[j - k:j]] == [u.text for u in units[j:j + k]]:

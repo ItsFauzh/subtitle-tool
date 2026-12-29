@@ -27,10 +27,11 @@ def add_cuda_dll_paths():
 add_cuda_dll_paths()
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
-from faster_whisper import WhisperModel  # noqa: E402
+from faster_whisper import WhisperModel, decode_audio  # noqa: E402
 from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
+from aligner import Realigner, polish  # noqa: E402
 from segmenter import LineBuilder, add_words  # noqa: E402
 from srt_io import format_time, write_srt  # noqa: E402
 
@@ -79,8 +80,9 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     # 提示詞：引導模型輸出繁體字、加上標點（標點幫助斷句）。
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）
     prompt = "以下是繁體中文的字幕，包含標點符號。"
+    audio = src if hasattr(src, "dtype") else decode_audio(str(src), sampling_rate=16000)  # 檔案路徑，或已經解好的聲音
     segments, info = model.transcribe(
-        src if hasattr(src, "dtype") else str(src),  # 檔案路徑，或已經解好的聲音（多人分軌）
+        audio,
         language="zh",
         vad_filter=True,  # 自動跳過沒有人聲的片段
         vad_parameters={"min_silence_duration_ms": 500},
@@ -90,15 +92,25 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         hotwords=" ".join(words_list) or None,
     )
 
-    def lines():
-        builder = LineBuilder(max_chars, lambda s: fix(to_trad(s)))
+    def sentences(realigner):
+        """辨識出來的每一句，字的時間已經對到實際的聲音。"""
         for seg in segments:
-            words = seg.words or [type("W", (), {"word": seg.text, "start": seg.start, "end": seg.end})]
-            for k, w in enumerate(words):
-                yield from builder.add_word(w.word, w.start, w.end, seg_first=(k == 0))
+            words = [(w.word, w.start, w.end) for w in seg.words or []] or [(seg.text, seg.start, seg.end)]
+            yield from realigner.add(words)
+        yield from realigner.flush()
+
+    def lines(realigner):
+        builder = LineBuilder(max_chars, lambda s: fix(to_trad(s)))
+        for words in sentences(realigner):
+            for k, (word, start, end) in enumerate(words):
+                yield from builder.add_word(word, start, end, seg_first=(k == 0))
         yield from builder.finish()
 
-    return info.duration, lines()
+    def run():
+        realigner = Realigner(audio)
+        yield from polish(lines(realigner), realigner.voice)
+
+    return info.duration, run()
 
 
 def transcribe_to_srt(model, src, out, taiwan_phrases=False,
