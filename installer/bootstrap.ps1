@@ -18,11 +18,15 @@ try {
     Write-Host "正在安裝字幕產生器需要的元件，第一次大約要 5～15 分鐘（看網路速度），請不要關閉這個視窗。"
 
     Step 1 "下載 Python 3.12"
-    & $uv python install 3.12
-    if ($LASTEXITCODE) { throw "下載 Python 失敗" }
+    # 已經下載過（重新安裝時）就不再下載；--no-bin/--no-registry：不改電腦的 PATH 和登錄檔
+    & $uv python find 3.12 --managed-python *> $null
+    if ($LASTEXITCODE) {
+        & $uv python install 3.12 --no-bin --no-registry
+        if ($LASTEXITCODE) { throw "下載 Python 失敗" }
+    } else { Write-Host "已經有 Python 3.12" }
 
     Step 2 "建立執行環境"
-    & $uv venv $runtime --python 3.12 --allow-existing
+    & $uv venv $runtime --python 3.12 --managed-python --allow-existing
     if ($LASTEXITCODE) { throw "建立執行環境失敗" }
 
     Step 3 "下載辨識引擎和介面元件（約 2 GB）"
