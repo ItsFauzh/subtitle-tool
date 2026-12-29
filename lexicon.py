@@ -1,0 +1,139 @@
+"""
+我的詞庫：常用詞彙 + 自動修正，存在 lexicon.json。
+
+  - 常用詞彙：辨識時提示模型（Whisper 能參考的長度有限，只取前面一部分）
+  - 內建詞彙表：presets/*.txt，例如 Minecraft
+  - 自動修正：辨識完把「錯誤」換成「正確」，沒有數量限制
+"""
+
+import json
+import os
+import re
+from pathlib import Path
+
+APP_DIR = Path(__file__).resolve().parent
+LEX_FILE = APP_DIR / "lexicon.json"
+PRESET_DIR = APP_DIR / "presets"
+HOTWORD_BUDGET = 70  # 給模型參考的詞彙總字數上限（太長會擠掉辨識空間）
+
+DEFAULT = {
+    "vocab": [],
+    "fixes": [["終界王", "終界龍"], ["製建臺", "製箭臺"], ["製建台", "製箭臺"], ["巖漿", "岩漿"]],
+    "presets": ["minecraft"],
+}
+
+
+def split_words(text):
+    return [w for w in re.split(r"[\s,，、;；]+", text or "") if w]
+
+
+def preset_names():
+    return sorted(p.stem for p in PRESET_DIR.glob("*.txt"))
+
+
+def preset_words(name):
+    path = PRESET_DIR / f"{name}.txt"
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+
+
+def load():
+    try:
+        data = json.loads(LEX_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    lex = {**DEFAULT, **{k: v for k, v in data.items() if k in DEFAULT}}
+    return clean(lex)
+
+
+def clean(lex):
+    vocab = lex.get("vocab", [])
+    if isinstance(vocab, str):
+        vocab = split_words(vocab)
+    vocab = list(dict.fromkeys(str(w).strip() for w in vocab if str(w).strip()))[:500]
+    fixes, seen = [], set()
+    for pair in lex.get("fixes", []):
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            continue
+        wrong, right = str(pair[0]).strip(), str(pair[1]).strip()
+        if wrong and wrong != right and wrong not in seen:
+            seen.add(wrong)
+            fixes.append([wrong, right])
+    presets = [p for p in lex.get("presets", []) if p in preset_names()]
+    return {"vocab": vocab, "fixes": fixes[:2000], "presets": presets}
+
+
+def save(lex):
+    lex = clean(lex)
+    tmp = LEX_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(lex, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, LEX_FILE)
+    return lex
+
+
+def all_words(lex, extra=()):
+    """要給模型參考的詞：額外指定的、自己的詞彙、修正後的正確詞優先，再來是內建詞彙表。"""
+    words = list(extra) + lex["vocab"]
+    words += [right for _, right in reversed(lex["fixes"])]  # 最近學到的優先
+    for p in lex["presets"]:
+        words += preset_words(p)
+    return list(dict.fromkeys(words))
+
+
+def hotwords(words, budget=HOTWORD_BUDGET):
+    out, used = [], 0
+    for w in words:
+        if used + len(w) > budget:
+            break
+        out.append(w)
+        used += len(w) + 1
+    return out
+
+
+def suggest_fix(old, new):
+    """
+    使用者把 old 改成 new，找出「錯誤詞 → 正確詞」。
+    例如「這是終界王耶」→「這是終界龍耶」得到「終界王 → 終界龍」（以正確句子的斷詞決定範圍）。
+    只是新增或刪除字、或改動太大時回傳 None。
+    """
+    from segmenter import add_words, word_spans
+    add_words(all_words(load()))
+    p = 0
+    while p < len(old) and p < len(new) and old[p] == new[p]:
+        p += 1
+    s = 0
+    while s < len(old) - p and s < len(new) - p and old[-1 - s] == new[-1 - s]:
+        s += 1
+    a0, a1, b0, b1 = p, len(old) - s, p, len(new) - s
+    if a1 <= a0 or b1 <= b0 or a1 - a0 > 6 or b1 - b0 > 6:
+        return None
+    spans = word_spans(new)
+    # 把改動的範圍擴大到完整的詞
+    nb0 = next(st for st, en in spans if en > b0)
+    nb1 = next(en for st, en in spans if st <= b1 - 1 < en)
+    a0, a1 = a0 - (b0 - nb0), a1 + (nb1 - b1)
+    b0, b1 = nb0, nb1
+    # 太短（例如只改一個字的詞）就再帶一個相鄰的詞，避免誤換
+    if a1 - a0 < 2:
+        left = [st for st, en in spans if en == b0]
+        right = [en for st, en in spans if st == b1]
+        if left and not new[left[0]:b0].isspace():
+            a0, b0 = a0 - (b0 - left[0]), left[0]
+        elif right and not new[b1:right[0]].isspace():
+            a1, b1 = a1 + (right[0] - b1), right[0]
+    wrong, right_word = old[a0:a1].strip(), new[b0:b1].strip()
+    if len(wrong) < 2 or re.search(r"\s", wrong) or wrong == right_word or not right_word:
+        return None
+    return [wrong, right_word]
+
+
+def make_fixer(fixes):
+    """回傳一個函式：把文字裡的錯誤詞換成正確詞（長的先換，避免互相干擾）。"""
+    pairs = sorted(fixes, key=lambda p: -len(p[0]))
+    if not pairs:
+        return lambda s: s
+    table = dict(pairs)
+    pattern = re.compile("|".join(re.escape(w) for w, _ in pairs))
+    return lambda s: pattern.sub(lambda m: table[m.group()], s)

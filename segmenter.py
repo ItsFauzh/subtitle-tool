@@ -1,0 +1,270 @@
+"""
+把 Whisper 辨識出的字（附時間）組成適合當字幕的短句。
+
+規則：
+  1. 明顯的停頓（≥ 0.5 秒）或句號、問號一定換行。
+  2. 只在「詞和詞之間」換行（用 jieba 斷詞），不會把「西瓜」切成「西 / 瓜」。
+  3. 每個可以換行的位置都打分數：停頓越長、有逗號、前面是「喔、吧、啦」這類句尾詞、
+     後面是「然後、但是、所以」這類接續詞，分數就越高。
+  4. 用動態規劃找出整段最好的切法：每行不超過字數上限，盡量少出現只有一兩個字的行。
+"""
+
+import re
+
+import jieba
+from opencc import OpenCC
+
+jieba.setLogLevel(60)
+_t2s = OpenCC("t2s")  # jieba 的詞典是簡體，先轉成簡體再斷詞（字數不變）
+
+LONG_GAP = 1.0      # 停頓超過這麼多秒，很適合換行（除非剛好在一個詞的中間）
+PAUSE_BOUND = 0.6   # 停頓超過這麼多秒，就算在詞中間也允許換行（但會扣分）
+EMIT_AT = 48        # 累積到這麼多字，就先輸出前面已經確定的字幕行
+OVERFLOW = 2        # 為了不切壞句子，允許稍微超過字數上限幾個字
+
+PARTICLES = set("喔哦噢吧啦呢嗎吗啊呀欸耶齁唷嘛囉咧哇")
+BAD_END = set("的跟和與与在把被給给對对從从向是很讓让")  # 不適合放在行尾的字
+BAD_START = set("的了著着過过們们得地個个子")               # 不適合放在行首的字
+CONNECTIVES = ("然後", "然后", "但是", "可是", "所以", "因為", "因为", "而且", "不然", "結果", "结果",
+               "如果", "還是", "还是", "那麼", "那么", "接著", "接着", "其實", "其实", "不過", "不过",
+               "反正", "總之", "总之", "接下來", "接下来", "另外", "像是", "比如", "於是", "于是")
+HARD_PUNCT = set("。？！?!.")
+SOFT_PUNCT = set("，、；：,;:…")
+KEEP_PUNCT = {"?": "？", "!": "！", "？": "？", "！": "！"}
+TOKEN_RE = re.compile(r"\s+|[A-Za-z0-9'’]+(?:\.\d+)?|.", re.S)
+
+
+_added_words = set()
+
+
+def add_words(words):
+    """把詞庫的詞（頻道名稱、終界龍…）加進斷詞字典，斷詞和斷句時就不會把它們切開。"""
+    for w in words:
+        s = _t2s.convert(w)
+        if s and s not in _added_words and not re.search(r"[\sA-Za-z0-9]", s):
+            jieba.add_word(s, freq=2000)
+            _added_words.add(s)
+
+
+def word_spans(text):
+    """把一句話斷詞，回傳每個詞在原文中的位置 [(開始, 結束), ...]。"""
+    simp = _t2s.convert(text)
+    if len(simp) != len(text):
+        simp = text
+    return [(start, end) for _, start, end in jieba.tokenize(simp)]
+
+
+def char_width(text, is_ascii):
+    return len(text) * 0.5 if is_ascii else len(text)
+
+
+class Unit:
+    """一個字（中文）或一個英文單字，附開始、結束時間。"""
+    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail")
+
+    def __init__(self, text, start, end, is_ascii, space, seg_start):
+        self.text, self.start, self.end = text, start, end
+        self.ascii, self.space, self.seg_start = is_ascii, space, seg_start
+        self.width = char_width(text, is_ascii)
+        self.punct = None  # 後面接的標點：None / "soft" / "hard"
+        self.tail = ""     # 要保留在字幕上的標點（問號、驚嘆號）
+
+
+class LineBuilder:
+    def __init__(self, max_chars=16, convert=lambda s: s):
+        self.max_w = max_chars
+        self.convert = convert
+        self.units = []
+        self.space = False
+
+    # ---------- 輸入 ----------
+    def add_word(self, text, start, end, seg_first=False):
+        """加入 Whisper 的一個詞，回傳因此完成的字幕行。"""
+        out = []
+        pieces = []
+        for m in TOKEN_RE.finditer(text):
+            tok = m.group()
+            if tok.isspace():
+                pieces.append(("space", tok))
+            elif tok in HARD_PUNCT or tok in SOFT_PUNCT:
+                pieces.append(("punct", tok))
+            elif re.fullmatch(r"[A-Za-z0-9'’]+(?:\.\d+)?", tok):
+                pieces.append(("ascii", tok))
+            else:
+                pieces.append(("cjk", tok))
+        total = sum(char_width(p[1], p[0] == "ascii") for p in pieces if p[0] in ("cjk", "ascii")) or 1
+        t, dur = start, max(0.0, end - start)
+        first = True
+        for kind, tok in pieces:
+            if kind == "space":
+                self.space = True
+                continue
+            if kind == "punct":
+                if self.units:
+                    u = self.units[-1]
+                    level = "hard" if tok in HARD_PUNCT else "soft"
+                    if u.punct != "hard":
+                        u.punct = level
+                    if tok in KEEP_PUNCT:
+                        u.tail = KEEP_PUNCT[tok]
+                self.space = False
+                continue
+            is_ascii = kind == "ascii"
+            w = char_width(tok, is_ascii)
+            us, ue = t, t + dur * w / total
+            t = ue
+            prev = self.units[-1] if self.units else None
+            if (is_ascii and first and not self.space and prev is not None
+                    and prev.ascii and prev.punct is None):
+                # 英文單字被拆成好幾段（例如 Mine + craft），接回去
+                prev.text += tok
+                prev.width = char_width(prev.text, True)
+                prev.end = ue
+            else:
+                u = Unit(tok, us, ue, is_ascii, self.space, seg_first and first)
+                if prev is not None and prev.punct == "hard":
+                    out += self._flush()  # 句號、問號：前面的一定可以先輸出
+                self.units.append(u)
+            self.space = False
+            first = False
+        if len(self.units) >= EMIT_AT:
+            out += self._emit_settled()
+        return out
+
+    def finish(self):
+        return self._flush()
+
+    # ---------- 斷句 ----------
+    def _flush(self):
+        units, self.units = self.units, []
+        if not units:
+            return []
+        return [self._make_line(units[i:j]) for i, j in self._split(units)]
+
+    def _emit_settled(self):
+        """先輸出前面的行，最後兩行留著，等後面的字進來再決定怎麼切。"""
+        spans = self._split(self.units)
+        if len(spans) <= 2:
+            return []
+        keep_from = spans[-2][0]
+        lines = [self._make_line(self.units[i:j]) for i, j in spans[:-2]]
+        self.units = self.units[keep_from:]
+        return lines
+
+    def _make_line(self, units):
+        parts = []
+        for k, u in enumerate(units):
+            if k and (u.space or u.ascii != units[k - 1].ascii):
+                parts.append(" ")  # 中英文之間加空格，例如「奇怪的 Minecraft 世界」
+            parts.append(u.text + u.tail)
+        text = re.sub(r"\s+", " ", "".join(parts)).strip()
+        return {"start": round(units[0].start, 3), "end": round(units[-1].end, 3),
+                "text": self.convert(text)}
+
+    def _word_bounds(self, units):
+        """回傳 (可以換行的位置, 詞與詞之間的位置)。位置 k 表示在第 k 個字之前。"""
+        n = len(units)
+        bounds = set()
+        i = 0
+        while i < n:
+            if units[i].ascii:
+                bounds.update((i, i + 1))
+                i += 1
+                continue
+            j = i
+            while j < n and not units[j].ascii:
+                j += 1
+            run = "".join(u.text for u in units[i:j])
+            simp = _t2s.convert(run)
+            if len(simp) != len(run):
+                simp = run
+            pos = i
+            for word in jieba.cut(simp, HMM=True):
+                pos += len(word)
+                bounds.add(pos)
+            i = j
+        words = {b for b in bounds if 0 < b < n}
+        for k in range(1, n):
+            a, b = units[k - 1], units[k]
+            if a.punct or b.space or b.start - a.end >= PAUSE_BOUND:
+                bounds.add(k)
+        return {b for b in bounds if 0 < b < n}, words
+
+    def _score(self, units, j, in_word):
+        """在第 j 個字之前換行有多好（越高越好）。"""
+        a, b = units[j - 1], units[j]
+        gap = max(0.0, b.start - a.end)
+        s = min(gap, 0.6) / 0.6 * 12
+        if gap >= LONG_GAP:
+            s += 10
+        if in_word:
+            s = s * 0.3 - 15  # 切在詞中間：除非真的沒辦法，否則不要
+        if a.punct == "hard":
+            s += 20
+        elif a.punct == "soft":
+            s += 8
+        if b.space and not a.ascii and not b.ascii:
+            s += 6  # Whisper 常用空格代替逗號
+        if b.seg_start:
+            s += 4
+        if a.ascii != b.ascii:
+            s += 2
+        if a.text[-1:] in PARTICLES and b.text not in PARTICLES:
+            s += 8
+        if len(b.text) == 1 and b.text in PARTICLES:
+            s -= 8  # 不要把「喔、吧」放到下一行的開頭
+        if a.text in BAD_END and not a.punct:
+            s -= 5
+        if b.text in BAD_START:
+            s -= 7
+        ahead = "".join(u.text for u in units[j:j + 3])
+        if ahead.startswith(CONNECTIVES):
+            s += 5
+        for k in (1, 2):  # 「一層一層」「好好」這種重複的詞不要拆開
+            if j - k >= 0 and j + k <= len(units) and \
+                    [u.text for u in units[j - k:j]] == [u.text for u in units[j:j + k]]:
+                s -= 6
+                break
+        return s
+
+    def _line_cost(self, w):
+        c = 6.0 + 0.04 * w * w  # 平方項：讓各行長度平均，也讓太長的行比較容易被切開
+        if w > self.max_w + OVERFLOW:
+            c += 100 + (w - self.max_w) * 10
+        elif w > self.max_w:
+            c += 10 * (w - self.max_w)
+        elif w < 2:
+            c += 14
+        elif w < 4:
+            c += 4
+        return c
+
+    def _split(self, units):
+        n = len(units)
+        pre = [0.0]
+        for u in units:
+            pre.append(pre[-1] + u.width)
+        bounds, words = self._word_bounds(units)
+        cand = [0] + sorted(bounds) + [n]
+        scores = {j: self._score(units, j, j not in words and not units[j].ascii
+                                 and not units[j - 1].ascii)
+                  for j in cand[1:-1]}
+        dp, back = {0: 0.0}, {}
+        for jj in range(1, len(cand)):
+            j = cand[jj]
+            best, arg = float("inf"), None
+            for ii in range(jj - 1, -1, -1):
+                i = cand[ii]
+                w = pre[j] - pre[i]
+                if w > self.max_w + OVERFLOW and ii < jj - 1:
+                    break
+                cost = dp[i] + self._line_cost(w) - scores.get(j, 0.0)
+                if cost < best:
+                    best, arg = cost, i
+            dp[j], back[j] = best, arg
+        spans, j = [], n
+        while j > 0:
+            i = back[j]
+            spans.append((i, j))
+            j = i
+        return spans[::-1]

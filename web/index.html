@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>字幕產生器</title>
+<style>
+:root{
+  --bg:#11161c; --panel:#18202a; --panel2:#212b37; --line:#2b3644; --hover:#283442; --focus:#4b5d72;
+  --text:#e6eef6; --dim:#8b9aab;
+  --accent:#5cc8ff; --accent2:#85d6ff; --onaccent:#032539; --warn:#f87171; --sel:rgba(92,200,255,.12);
+  --font:"Microsoft JhengHei UI","Segoe UI",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 var(--font);overflow:hidden;user-select:none}
+button,input,select{font:inherit;color:inherit}
+#app{display:grid;grid-template-rows:56px minmax(0,1fr) auto auto;height:100%;gap:10px;padding:0 16px 14px}
+
+/* 頂部列 */
+header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;background:var(--panel);box-shadow:0 1px 0 var(--line)}
+.logo{font-weight:800;font-size:16px;display:flex;align-items:center;gap:9px;letter-spacing:1px}
+.logo i{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#3b8bff);display:grid;place-items:center;color:var(--onaccent);font-style:normal;font-size:13px;font-weight:900}
+.fname{color:var(--dim);max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spacer{flex:1}
+.btn{height:32px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--hover)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:700}
+.btn.primary:hover:not(:disabled){background:var(--accent2)}
+.btn.small{height:26px;padding:0 10px;border-radius:6px;font-size:12px}
+.ib{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--dim);cursor:pointer;display:inline-grid;place-items:center;flex:none}
+.ib:hover:not(:disabled){background:var(--panel2);color:var(--text)}
+.ib:disabled{opacity:.3;cursor:default}
+.ib svg,.btn svg{width:16px;height:16px}
+.tb{height:30px;padding:0 10px;border-radius:7px;border:0;background:transparent;color:var(--text);cursor:pointer;white-space:nowrap}
+.tb:hover:not(:disabled){background:var(--panel2)}
+.tb:disabled{opacity:.35;cursor:default}
+.sep{width:1px;height:18px;background:var(--line);margin:0 6px;flex:none}
+
+/* 辨識進度 */
+#job,#rjob{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;height:32px;padding:0 4px 0 12px}
+#job[hidden],#rjob[hidden]{display:none}
+#jobText,#rjobText{font-size:12px;white-space:nowrap}
+.jbar{width:160px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.jbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.jbar.indet i{width:30%;animation:indet 1.2s infinite ease-in-out}
+@keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+
+/* 時間軸（畫面最下方） */
+#timeline{padding:6px 10px 8px}
+#tlwrap{position:relative;height:170px}
+#tl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tlinfo{display:flex;align-items:center;gap:14px;color:var(--dim);font-size:12px;height:30px}
+.tlinfo b{color:var(--text);font-family:var(--mono);font-weight:500}
+.tlinfo .ib{width:26px;height:26px}
+.tlinfo .tag{background:var(--sel);color:var(--accent);border-radius:5px;padding:2px 8px;font-weight:700}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+#zoom{width:140px}
+
+/* 播放工具列 */
+#toolbar{display:flex;align-items:center;gap:4px;padding:0 4px;height:44px;background:transparent;border:0}
+#play{width:38px;height:38px;border-radius:12px;border:0;background:var(--accent);color:var(--onaccent);cursor:pointer;display:grid;place-items:center;margin-right:10px}
+#play:hover{background:var(--accent2)}
+#play svg{width:16px;height:16px}
+#clock{font-family:var(--mono);font-size:15px;min-width:190px}
+#clock span{color:var(--dim)}
+
+/* 主區域：左邊字幕清單、右邊影片 */
+main{display:grid;grid-template-columns:420px minmax(0,1fr);gap:12px;min-height:0}
+#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line)}
+#vbox{position:relative;flex:1;min-height:0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#cap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);text-align:center;pointer-events:none}
+#vbar{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#0a0e13;font-family:var(--mono);font-size:12px;color:var(--dim)}
+#vbar .ib{width:26px;height:26px}
+#vseek{flex:1}
+#vol{width:80px}
+
+/* 字幕清單 */
+#side{display:flex;flex-direction:column;min-height:0;gap:8px}
+.searchrow{display:flex;gap:8px}
+.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+.search:focus-within{border-color:var(--focus)}
+.search svg{width:15px;height:15px;color:var(--dim);flex:none}
+.search input{flex:1;background:transparent;border:0;outline:0;min-width:0;user-select:text}
+.chip{height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;white-space:nowrap}
+.chip:hover{background:var(--panel2)} .chip.on{border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+#replRow[hidden]{display:none}
+#listbox{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#list{flex:1;overflow-y:auto;padding:8px}
+#list::-webkit-scrollbar{width:10px}
+#list::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel)}
+.row{position:relative;padding:7px 10px 8px 14px;border-radius:8px;cursor:pointer;margin-bottom:2px}
+.row:hover{background:var(--panel2)}
+.row.sel{background:var(--sel)}
+.row.sel::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent)}
+.row .meta{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.row .idx{min-width:24px;opacity:.7}
+.row.sel .t{color:var(--accent)}
+.row .x{display:block;margin-top:2px;font-size:15px;word-break:break-word;outline:0;border-radius:4px}
+.row .x[contenteditable]{background:var(--bg);box-shadow:0 0 0 1px var(--accent);padding:2px 6px;user-select:text;cursor:text}
+.row .n{margin-left:auto}
+.row .n.warn{color:var(--warn)}
+mark{background:#facc15;color:#111;border-radius:2px}
+.fl{background:rgba(248,113,113,.25);border-bottom:2px solid var(--warn);border-radius:2px}
+.placeholder{color:var(--dim);text-align:center;padding:40px 20px;line-height:1.8}
+.foot{display:flex;gap:14px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.foot b{color:var(--text);font-family:var(--mono);font-weight:500}
+#saveState{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+
+/* 彈出視窗 */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:50}
+.modal[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 24px;width:420px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card h3{margin:0 0 16px;font-size:17px}
+.card label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.card select,.card input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:7px;height:32px;padding:0 8px;width:200px}
+.card label.chk{justify-content:flex-start}
+.lexsum{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel2);border-radius:8px;padding:8px 10px;margin:12px 0;font-size:12px;color:var(--dim)}
+.lexsec{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.lexh{font-weight:700;margin-bottom:4px}
+.lexh span{color:var(--dim);font-size:12px;font-weight:400;margin-left:6px}
+.card a{color:var(--accent);margin-left:8px;text-decoration:none}
+.mclist{background:var(--panel2);border-radius:7px;padding:8px 10px;font-size:12px;color:var(--dim);max-height:90px;overflow:auto;line-height:1.7}
+.fixes{max-height:200px;overflow-y:auto;margin:6px 0 8px}
+.fixrow{display:flex;align-items:center;gap:8px;margin:4px 0}
+.fixrow input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:6px;height:30px;padding:0 8px;user-select:text;outline:0;min-width:0}
+.fixrow input:focus{border-color:var(--focus)}
+.fixrow span{color:var(--dim)}
+.fixrow .ib{width:28px;height:28px}
+.fixempty{color:var(--dim);font-size:12px;padding:6px 0}
+.card textarea{width:100%;margin-top:6px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical;font:inherit;color:inherit;user-select:text;outline:0}
+.card textarea:focus{border-color:var(--focus)}
+.card .note{color:var(--dim);font-size:12px;margin:14px 0 0}
+.card .note.warn{color:#fbbf24}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px}
+kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px;white-space:nowrap}
+/* 我的專案 */
+.logo{cursor:pointer}
+#home{display:none;grid-row:2/5;overflow-y:auto;padding:14px 2px 20px;min-height:0}
+body.home #home{display:block}
+body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:none}
+.homehead{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+.homehead h2{margin:0;font-size:20px}
+.homehead span{color:var(--dim)}
+#projGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.pcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}
+.pcard:hover{border-color:var(--focus);transform:translateY(-2px)}
+.pcard .thumb{position:relative;aspect-ratio:16/9;background:#0a0e13;display:grid;place-items:center}
+.pcard .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pcard .ph svg{width:36px;height:36px;color:var(--line)}
+.pcard .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:4px}
+.pcard .miss{position:absolute;left:8px;top:8px;background:#dc2626;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px}
+.pcard.missing .thumb > :not(.miss){opacity:.4}
+.pinfo{padding:10px 42px 12px 12px}
+.pname{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmeta{color:var(--dim);font-size:12px;margin-top:3px}
+.pcard .more{position:absolute;right:6px;bottom:9px}
+.pcard.new{border-style:dashed;background:transparent}
+.pcard.new .thumb{background:transparent}
+.pcard.new .thumb svg{color:var(--accent);width:40px;height:40px}
+.pcard.new:hover,body.dragging .pcard.new{border-color:var(--accent)}
+#homeEmpty{color:var(--dim);margin-top:24px}
+.textin{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;height:34px;padding:0 10px;user-select:text;outline:0}
+.textin:focus{border-color:var(--focus)}
+.menu{position:fixed;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.4);min-width:200px}
+.menu[hidden],.menu button[hidden]{display:none}
+.menu button{display:block;width:100%;text-align:left;background:transparent;border:0;padding:8px 10px;border-radius:5px;cursor:pointer}
+.menu button:hover{background:var(--hover)}
+.menu .hint{color:var(--dim);font-size:12px;padding:6px 10px 4px}
+.menu .sub{color:var(--dim);font-size:12px;margin-top:2px}
+#exportMenu{min-width:300px}
+/* 字幕樣式 */
+.fpanel{position:fixed;z-index:45;width:400px;padding:0;overflow:hidden}
+.fpanel[hidden]{display:none}
+.fhead{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;cursor:move;border-bottom:1px solid var(--line);background:var(--panel2)}
+.fhead .grip{width:14px;height:14px;color:var(--dim)}
+.fhead b{font-size:14px}
+.fbody{padding:4px 16px 14px}
+.fbody .actions{margin-top:14px}
+.fbody .note{margin-top:8px}
+.fpanel input[type=range]{width:170px}
+.fpanel .lrow{flex-direction:column;align-items:flex-start;gap:8px}
+.fpanel .swatches{justify-content:space-between;flex-wrap:nowrap;align-self:stretch}
+body.panelmoving,body.panelmoving *{cursor:move!important;user-select:none}
+#bStyle.on{background:var(--sel);color:var(--accent)}
+/* 影片上可以拖曳的字幕框 */
+#capBox{position:absolute;z-index:3;border:1.5px dashed transparent;border-radius:8px;cursor:move}
+#capBox[hidden]{display:none}
+#capBox:hover,#capBox.active{border-color:rgba(255,255,255,.75);background:rgba(255,255,255,.04)}
+#capBox .rs{position:absolute;right:-7px;bottom:-7px;width:13px;height:13px;border-radius:4px;background:var(--accent);border:2px solid #fff;cursor:nwse-resize;display:none}
+#capBox:hover .rs,#capBox.active .rs{display:block}
+body.capmoving,body.capmoving *{cursor:move!important}
+body.capresizing,body.capresizing *{cursor:nwse-resize!important}
+#capGuide{position:absolute;z-index:2;width:0;border-left:1.5px dashed var(--accent);pointer-events:none}
+#capGuide[hidden]{display:none}
+.card .lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0;position:relative}
+.sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+.sw.custom{background:conic-gradient(#f44,#fb3,#4c4,#3bf,#86f,#f4c,#f44);overflow:hidden}
+.sw.custom input{position:absolute;inset:-8px;opacity:0;cursor:pointer;width:44px;height:44px}
+.card input[type=range]{width:200px}
+.card .val{font-family:var(--mono);color:var(--dim);font-size:12px;min-width:38px;text-align:right}
+.rng{display:flex;align-items:center;gap:8px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);padding:10px 18px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none;z-index:60;max-width:70vw;display:flex;align-items:center;gap:12px}
+#toast.show.act{pointer-events:auto;padding:8px 8px 8px 18px}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.err{border-color:var(--warn);color:#fecaca}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo" id="logo" title="回到我的專案"><i>字</i>字幕產生器</div>
+    <button class="btn" id="bHome" title="回到我的專案">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>我的專案</button>
+    <div class="fname" id="fname"></div>
+    <div id="job" hidden>
+      <span id="jobText">準備中…</span>
+      <div class="jbar" id="jobBar"><i></i></div>
+      <button class="btn small" id="jobStop">停止</button>
+    </div>
+    <div id="rjob" hidden>
+      <span id="rjobText">準備中…</span>
+      <div class="jbar" id="rjobBar"><i></i></div>
+      <button class="btn small" id="rjobStop">停止</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="bLex" title="常用詞彙和自動修正">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5"/></svg>我的詞庫</button>
+    <button class="btn" id="bOpen" title="開啟影片（Ctrl+O）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>開啟影片</button>
+    <button class="btn" id="bTrans" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>產生字幕</button>
+    <button class="btn primary" id="bExport" disabled title="匯出 SRT、字幕影片或燒進影片">匯出
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></button>
+  </header>
+
+  <section id="home">
+    <div class="homehead"><h2>我的專案</h2><span id="homeCount"></span></div>
+    <div id="projGrid"></div>
+    <p id="homeEmpty" hidden>還沒有專案。開啟一支影片，就會自動建立專案，下次打開可以直接從這裡繼續。</p>
+  </section>
+
+  <main>
+    <section id="side">
+      <div class="searchrow">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="q" placeholder="搜尋字幕（Ctrl+F）">
+        </div>
+        <button class="chip" id="bRepl" title="搜尋並取代">取代</button>
+        <button class="chip" id="bFill" title="嗯、呃、欸這類語助詞">語助詞<b id="fillN">0</b></button>
+      </div>
+      <div class="searchrow" id="replRow" hidden>
+        <div class="search"><input id="r" placeholder="取代為…"></div>
+        <button class="chip" id="bReplAll">全部取代</button>
+      </div>
+      <div id="listbox">
+        <div id="list"></div>
+        <div class="foot">
+          <span><b id="fDur">-</b> 秒</span>
+          <span><b id="fChars">-</b> 字</span>
+          <span><b id="fCps">-</b> 字/秒</span>
+          <span>共 <b id="fCount">0</b> 句</span>
+          <span id="saveState"></span>
+        </div>
+      </div>
+    </section>
+    <section id="stage">
+      <div id="vbox">
+        <video id="video" preload="auto"></video>
+        <canvas id="cap"></canvas>
+        <div id="capGuide" hidden></div>
+        <div id="capBox" hidden title="拖曳移動字幕位置，拖右下角改大小，點兩下開啟字幕樣式"><i class="rs"></i></div>
+        <div id="vmsg"></div>
+      </div>
+      <div id="vbar">
+        <button class="ib" id="vplay"></button>
+        <span id="vt">0:00</span>
+        <input type="range" id="vseek" min="0" max="1000" value="0">
+        <span id="vd">0:00</span>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7"/></svg>
+        <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
+      </div>
+    </section>
+
+  </main>
+
+  <section class="panel" id="toolbar">
+    <button id="play" title="播放／暫停（空白鍵）"></button>
+    <div id="clock">0:00.000 <span>/ 0:00</span></div>
+    <button class="tb" id="bSpeed" title="播放速度">1×</button>
+    <div class="sep"></div>
+    <button class="ib" id="bUndo" title="復原（Ctrl+Z）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+    <button class="ib" id="bRedo" title="重做（Ctrl+Y）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+    <div class="sep"></div>
+    <button class="tb" id="bAdd" title="在播放位置新增一句（N）">新增</button>
+    <button class="tb" id="bSplit" title="在播放位置切開這句（S）">分割</button>
+    <button class="tb" id="bMerge" title="和下一句合併（M）">合併</button>
+    <button class="tb" id="bDel" title="刪除這句（Delete）">刪除</button>
+    <div class="spacer"></div>
+    <button class="tb" id="bStyle" title="字幕的顏色、字型、大小和位置">
+      <span class="sw" id="styleDot" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:6px;border-width:2px;cursor:inherit"></span>字幕樣式</button>
+    <button class="ib" id="bKeys" title="快捷鍵"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+  </section>
+
+  <section class="panel" id="timeline">
+    <div class="tlinfo">
+      <span class="tag">這句</span>
+      <span>開始 <b id="iStart">-</b></span>
+      <button class="ib" id="bSetStart" title="把開始時間設成播放位置（[）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v16M19 12H9m4-4l-4 4 4 4"/></svg></button>
+      <span>結束 <b id="iEnd">-</b></span>
+      <button class="ib" id="bSetEnd" title="把結束時間設成播放位置（]）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 4v16M5 12h10m-4-4l4 4-4 4"/></svg></button>
+      <span><b id="iDur">-</b> 秒</span>
+      <div class="spacer"></div>
+      <span>縮放</span>
+      <input type="range" id="zoom" min="0" max="100" value="55">
+      <b id="zoomPct" style="min-width:42px">100%</b>
+    </div>
+    <div id="tlwrap"><canvas id="tl"></canvas></div>
+  </section>
+
+
+</div>
+
+<!-- 產生字幕設定 -->
+<div class="modal" id="mTrans" hidden>
+  <div class="card">
+    <h3>產生字幕</h3>
+    <label>辨識模式
+      <select id="optModel">
+        <option value="breeze">台灣國語（Breeze，推薦）</option>
+        <option value="large-v3">通用（Whisper large-v3）</option>
+        <option value="medium">較快（medium）</option>
+        <option value="small">最快（small）</option>
+      </select>
+    </label>
+    <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
+    <div class="lexsum"><span id="lexSum">會使用我的詞庫</span><button class="btn small" id="optLex">編輯詞庫</button></div>
+    <label class="chk"><input type="checkbox" id="optTw"> 詞彙轉成台灣用語（例：软件→軟體）</label>
+    <p class="note warn" id="optWarn" hidden>目前的字幕會被取代。辨識完成後可以按「復原」找回原本的字幕。</p>
+    <p class="note">辨識結果會即時出現在左邊的字幕清單，並自動存成和影片同名的 .srt 檔。</p>
+    <div class="actions">
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="optGo">開始辨識</button>
+    </div>
+  </div>
+</div>
+
+<!-- 專案選單、重新命名 -->
+<div class="menu" id="projMenu" hidden>
+  <button id="pmOpen">開啟</button>
+  <button id="pmRename">重新命名</button>
+  <button id="pmFolder">開啟影片所在的資料夾</button>
+  <button id="pmRelocate">重新指定影片位置</button>
+  <button id="pmRemove">從清單移除</button>
+</div>
+<div class="modal" id="mRename" hidden>
+  <div class="card" style="width:380px">
+    <h3>重新命名專案</h3>
+    <input id="renameInput" class="textin" maxlength="100">
+    <p class="note">只會改專案的名稱，不會改影片的檔名。</p>
+    <div class="actions"><button class="btn" data-close>取消</button><button class="btn primary" id="renameOk">確定</button></div>
+  </div>
+</div>
+
+<!-- 我的詞庫 -->
+<div class="modal" id="mLex" hidden>
+  <div class="card" style="width:600px">
+    <h3>我的詞庫</h3>
+    <div class="lexsec">
+      <div class="lexh">常用詞彙 <span>人名、頻道名、常講的詞，用頓號、空格或換行分開</span></div>
+      <textarea id="lexVocab" rows="3" placeholder="例如：你的頻道名稱、麥塊"></textarea>
+      <label class="chk"><input type="checkbox" id="lexMc"> 使用內建 Minecraft 詞彙（<span id="lexMcN">0</span> 個）<a href="#" id="lexMcShow">查看</a></label>
+      <div id="lexMcList" class="mclist" hidden></div>
+      <p class="note" id="lexHot"></p>
+    </div>
+    <div class="lexsec">
+      <div class="lexh">自動修正 <span>辨識完會自動把左邊換成右邊，數量不限</span></div>
+      <div id="lexFixes" class="fixes"></div>
+      <button class="btn small" id="lexAdd">＋ 新增一組</button>
+      <p class="note">在編輯器裡改錯字時，程式也會問你要不要把它加進來。</p>
+    </div>
+    <div class="actions">
+      <button class="btn" id="lexApply" style="margin-right:auto" title="儲存詞庫，並把自動修正套用到目前開啟的字幕">儲存並套用到目前字幕</button>
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="lexSave">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 快捷鍵 -->
+<div class="modal" id="mKeys" hidden>
+  <div class="card" style="width:460px">
+    <h3>快捷鍵</h3>
+    <div class="keys">
+      <kbd>空白鍵</kbd><span>播放／暫停</span>
+      <kbd>← →</kbd><span>倒退／前進 1 秒（加 Shift 為 5 秒）</span>
+      <kbd>↑ ↓</kbd><span>上一句／下一句</span>
+      <kbd>Enter</kbd><span>編輯這句的文字（編輯中按 Enter 完成，Esc 取消）</span>
+      <kbd>[ ]</kbd><span>把開始／結束時間設成播放位置</span>
+      <kbd>N</kbd><span>在播放位置新增一句</span>
+      <kbd>S</kbd><span>在播放位置切開這句</span>
+      <kbd>M</kbd><span>和下一句合併</span>
+      <kbd>Delete</kbd><span>刪除這句</span>
+      <kbd>Ctrl+Z / Ctrl+Y</kbd><span>復原／重做</span>
+      <kbd>Ctrl+S</kbd><span>立即儲存</span>
+      <kbd>Ctrl+F</kbd><span>搜尋字幕</span>
+      <kbd>Ctrl+滾輪</kbd><span>在時間軸上縮放</span>
+    </div>
+    <p class="note">時間軸：點一下跳到該位置；拖曳字幕方塊的左右邊緣可以調整時間；在空白處點兩下新增一句。</p>
+    <div class="actions"><button class="btn primary" data-close>知道了</button></div>
+  </div>
+</div>
+
+<!-- 字幕樣式（浮動面板，可以拖著標題列移動） -->
+<div class="card fpanel" id="pStyle" hidden>
+  <div class="fhead" id="pStyleHead" title="按住這裡可以移動面板">
+    <svg viewBox="0 0 24 24" fill="currentColor" class="grip"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+    <b>字幕樣式</b>
+    <div class="spacer"></div>
+    <button class="ib" id="pStyleClose" title="關閉（Esc）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="fbody">
+    <div class="lrow">顏色 <div class="swatches" id="swatches"></div></div>
+    <label>字型 <select id="stFont"></select></label>
+    <label>大小 <span class="rng"><input type="range" id="stSize" min="2" max="20" step="0.25"><span class="val" id="stSizeV"></span></span></label>
+    <label>邊框粗細 <span class="rng"><input type="range" id="stStroke" min="0.5" max="1.6" step="0.05"><span class="val" id="stStrokeV"></span></span></label>
+    <label>離底部 <span class="rng"><input type="range" id="stPos" min="0" max="95" step="0.5"><span class="val" id="stPosV"></span></span></label>
+    <label>水平位置 <span class="rng"><input type="range" id="stX" min="0" max="100" step="0.5"><span class="val" id="stXV"></span></span></label>
+    <p class="note">也可以直接在影片上<b>拖曳字幕</b>移動位置，拖<b>右下角的小方塊</b>改大小；拖到中間附近會自動對齊。</p>
+    <p class="note">預覽、匯出的字幕影片和燒進影片都會用這個樣式（SRT 檔本身沒辦法帶顏色和字型）。</p>
+    <div class="actions">
+      <button class="btn" id="stCenter">水平置中</button>
+      <button class="btn" id="stReset" style="margin-right:auto">恢復預設</button>
+      <button class="btn primary" id="stDone">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="menu" id="exportMenu" hidden>
+  <button id="exSrt">SRT 字幕檔<div class="sub">給 Premiere 匯入字幕軌，之後還能改文字</div></button>
+  <button id="exMov">透明背景字幕影片（.mov）<div class="sub">有樣式，放在 Premiere 影片的上面一軌</div></button>
+  <button id="exMp4">燒進影片（.mp4）<div class="sub">直接做出一支有字幕的新影片</div></button>
+</div>
+
+<div class="menu" id="fillMenu" hidden>
+  <div class="hint" id="fillHint"></div>
+  <button id="fillShow">反白顯示語助詞</button>
+  <button id="fillDel">全部刪除</button>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ================= 基本工具 =================
+const TOKEN = new URLSearchParams(location.search).get("t");
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// 字數：中文字算 1，英文字母、數字算 0.5（和辨識時切行的算法一樣）
+const countChars = s => { let n = 0; for (const c of s.replace(/\s/g, "")) n += c.charCodeAt(0) < 128 ? 0.5 : 1; return Math.ceil(n); };
+const basename = p => p.split(/[\\/]/).pop();
+const dirname = p => p.replace(/[\\/][^\\/]*$/, "");
+function fmtClock(t){ t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Math.floor(t % 60), ms = Math.floor((t % 1) * 1000); return `${m}:${pad(s)}.${pad(ms, 3)}`; }
+function fmtDur(t){ t = Math.max(0, t || 0); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`; }
+function fmtShort(t){ return `${pad(Math.floor(t / 60))}:${pad(Math.floor(t % 60))}`; }
+
+const api = {
+  async get(p){
+    const r = await fetch(p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOKEN));
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); return d;
+  },
+  async post(p, body){
+    const r = await fetch(p, {method:"POST", headers:{"Content-Type":"application/json","X-Token":TOKEN}, body:JSON.stringify(body)});
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); return d;
+  },
+};
+const py = () => window.pywebview && window.pywebview.api;
+
+let toastTimer;
+// actions：[{label, fn}]，會在訊息旁邊顯示按鈕
+function toast(msg, err = false, actions = []){
+  const el = $("#toast"); el.replaceChildren();
+  const span = document.createElement("span"); span.textContent = msg; el.append(span);
+  for (const a of actions){
+    const b = document.createElement("button"); b.className = "btn small primary"; b.textContent = a.label;
+    b.onclick = () => { el.className = ""; a.fn(); };
+    el.append(b);
+  }
+  el.className = "show" + (err ? " err" : "") + (actions.length ? " act" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = "", actions.length ? 10000 : err ? 6000 : 3000);
+}
+
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+
+// ================= 狀態 =================
+const S = {
+  path: null, lines: [], sel: -1, peaks: null, duration: 0,
+  pps: 120, view: 0,                // 時間軸：每秒幾像素、畫面最左邊的時間
+  undo: [], redo: [], busy: false, query: "", showFill: false,
+};
+const video = $("#video");
+const FILLER = "[嗯呃欸誒額]+|^[啊喔哦唉噢]+(?=\\s|$)";
+
+// ================= 開檔 =================
+async function openFile(){
+  if (S.busy) return toast("辨識中，完成後才能開啟其他影片");
+  if (!py()) return toast("視窗還在啟動，請稍候再試");
+  const p = await py().open_file();
+  if (p) openPath(p);
+}
+
+async function openPath(p){
+  if (S.busy) return toast("辨識中，完成後才能開啟其他影片");
+  await saveNow(); await saveProjState();
+  let proj;
+  try { proj = (await api.post("/api/projects/open", {path: p})).project; }
+  catch (e) { return toast("無法開啟：" + e.message, true); }
+  p = proj.video;
+  leaveHome();
+  S.proj = proj;
+  S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.peaks = null; S.duration = 0;
+  if (proj.pps) setPps(proj.pps);
+  S.view = proj.view || 0; S.restorePos = proj.pos || 0;
+  $("#fname").textContent = proj.name; $("#fname").title = p;
+  $("#vmsg").textContent = "";
+  $("#bTrans").disabled = false; $("#bExport").disabled = false;
+  video.src = "/media?path=" + encodeURIComponent(p) + "&t=" + encodeURIComponent(TOKEN);
+  renderList(); updateUndo(); draw(); setSave("");
+  try {
+    const d = await api.get("/api/srt?path=" + encodeURIComponent(p));
+    if (S.path !== p) return;
+    S.lines = d.lines;
+    if (proj.sel >= 0 && proj.sel < S.lines.length) S.sel = proj.sel;  // 上次選到的那一句
+    if (d.file) setSave("已載入 " + basename(d.file));
+    renderList(); markSel(); updateInfo(); draw();
+    if (S.lines.length !== proj.lines) saveProjState();
+  } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
+  if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
+  try {
+    const d = await api.get("/api/peaks?path=" + encodeURIComponent(p));
+    if (S.path !== p) return;
+    S.peaks = d; S.duration = Math.max(S.duration, d.duration); clampView(); draw(); updateClock();
+  } catch (e) { toast("無法產生波形：" + e.message, true); }
+}
+window.app = { openPath };
+
+video.addEventListener("loadedmetadata", () => {
+  S.duration = Math.max(S.duration, video.duration || 0);
+  $("#vmsg").textContent = video.videoWidth ? "" : "（音訊檔，沒有畫面）";
+  if (S.restorePos){ video.currentTime = Math.min(S.restorePos, S.duration); S.restorePos = 0; }  // 回到上次的位置
+  if (S.proj && !S.proj.duration) saveProjState();
+  updateClock(); draw();
+});
+video.addEventListener("pause", () => projDirty());
+video.addEventListener("seeked", () => { if (video.paused) projDirty(); });
+
+// ================= 專案 =================
+let projTimer = null, projEdited = false;
+function projDirty(edited = false){
+  if (!S.proj) return;
+  if (edited) projEdited = true;
+  clearTimeout(projTimer); projTimer = setTimeout(saveProjState, 1500);
+}
+async function saveProjState(){
+  clearTimeout(projTimer); projTimer = null;
+  if (!S.proj) return;
+  const edited = projEdited; projEdited = false;
+  try {
+    const d = await api.post("/api/projects/update", {
+      id: S.proj.id, pos: now(), pps: S.pps, view: S.view, duration: dur(),
+      lines: S.lines.length, sel: S.sel, edited});
+    if (d.project && S.proj && d.project.id === S.proj.id) S.proj = d.project;
+  } catch (e) { /* 下次再存 */ }
+}
+setInterval(() => { if (S.proj && !video.paused) projDirty(); }, 5000);
+
+function ago(ts){
+  if (!ts) return "";
+  const s = (Date.now() / 1000) - ts;
+  if (s < 60) return "剛剛";
+  if (s < 3600) return Math.floor(s / 60) + " 分鐘前";
+  if (s < 86400) return Math.floor(s / 3600) + " 小時前";
+  if (s < 86400 * 7) return Math.floor(s / 86400) + " 天前";
+  const d = new Date(ts * 1000);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+function leaveHome(){ document.body.classList.remove("home"); }
+async function goHome(){
+  if (S.busy) return toast("辨識中，完成後才能回到專案列表");
+  if (S.path){
+    await saveNow(); await saveProjState();
+    video.pause(); video.removeAttribute("src"); video.load();
+  }
+  S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.peaks = null; S.duration = 0; S.undo = []; S.redo = [];
+  $("#bTrans").disabled = true; $("#bExport").disabled = true;
+  $("#fname").textContent = ""; $("#fname").title = "";
+  lastCap = null; closeStyle(); setSave("");
+  renderList(); updateUndo(); updateInfo(); draw();
+  document.body.classList.add("home");
+  renderHome();
+}
+const ICON_FILM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+async function renderHome(){
+  let items = [];
+  try { items = (await api.get("/api/projects")).projects; }
+  catch (e) { toast("讀取專案失敗：" + e.message, true); }
+  const grid = $("#projGrid"); grid.replaceChildren();
+  const add = document.createElement("div"); add.className = "pcard new";
+  add.innerHTML = `<div class="thumb">${ICON_PLUS}</div><div class="pinfo"><div class="pname">開啟新影片</div><div class="pmeta">或直接把影片拖進視窗</div></div>`;
+  add.onclick = openFile; grid.append(add);
+  for (const p of items){
+    const c = document.createElement("div");
+    c.className = "pcard" + (p.exists ? "" : " missing"); c.title = p.video;
+    c.innerHTML = `<div class="thumb"><div class="ph">${ICON_FILM}</div>` +
+      (p.exists ? `<img loading="lazy" alt="" src="/api/thumb?id=${p.id}&t=${encodeURIComponent(TOKEN)}">` : "") +
+      (p.duration ? `<span class="dur">${fmtDur(p.duration)}</span>` : "") +
+      (p.exists ? "" : `<span class="miss">找不到影片檔</span>`) +
+      `</div><div class="pinfo"><div class="pname"></div><div class="pmeta"></div></div>` +
+      `<button class="ib more" title="更多選項">${ICON_MORE}</button>`;
+    c.querySelector(".pname").textContent = p.name;
+    c.querySelector(".pmeta").textContent = `${p.lines || 0} 句字幕 · ${ago(p.edited || p.opened)}`;
+    const img = c.querySelector("img"); if (img) img.onerror = () => img.remove();
+    c.onclick = e => {
+      if (e.target.closest(".more")) return;
+      p.exists ? openPath(p.video) : relocateProject(p);
+    };
+    c.querySelector(".more").onclick = e => { e.stopPropagation(); showProjMenu(p, e.currentTarget); };
+    grid.append(c);
+  }
+  $("#homeCount").textContent = items.length ? `${items.length} 個專案` : "";
+  $("#homeEmpty").hidden = items.length > 0;
+}
+let menuProj = null;
+function showProjMenu(p, btn){
+  menuProj = p;
+  const m = $("#projMenu"), r = btn.getBoundingClientRect();
+  $("#pmOpen").hidden = !p.exists; $("#pmFolder").hidden = !p.exists;
+  m.hidden = false;
+  m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + "px";
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
+}
+async function relocateProject(p){
+  if (!py()) return;
+  toast(`找不到「${p.name}」的影片，請選擇它現在的位置`);
+  const path = await py().open_file(); if (!path) return;
+  try { const d = await api.post("/api/projects/relocate", {id: p.id, path}); openPath(d.project.video); }
+  catch (e) { toast("無法更新位置：" + e.message, true); }
+}
+$("#pmOpen").onclick = () => { $("#projMenu").hidden = true; openPath(menuProj.video); };
+$("#pmRename").onclick = () => {
+  $("#projMenu").hidden = true;
+  $("#renameInput").value = menuProj.name; $("#mRename").hidden = false;
+  $("#renameInput").focus(); $("#renameInput").select();
+};
+async function doRename(){
+  const name = $("#renameInput").value.trim(); if (!name) return;
+  $("#mRename").hidden = true;
+  await api.post("/api/projects/update", {id: menuProj.id, name}).catch(e => toast("重新命名失敗：" + e.message, true));
+  renderHome();
+}
+$("#renameOk").onclick = doRename;
+$("#renameInput").addEventListener("keydown", e => { if (e.key === "Enter") doRename(); });
+$("#pmFolder").onclick = () => { $("#projMenu").hidden = true; api.post("/api/open_folder", {path: menuProj.video}); };
+$("#pmRelocate").onclick = () => { $("#projMenu").hidden = true; relocateProject(menuProj); };
+$("#pmRemove").onclick = async () => {
+  $("#projMenu").hidden = true;
+  if (!confirm(`從清單移除「${menuProj.name}」？\n（只會從這裡移除，不會刪除影片和字幕檔）`)) return;
+  await api.post("/api/projects/remove", {id: menuProj.id}).catch(e => toast("移除失敗：" + e.message, true));
+  renderHome();
+};
+video.addEventListener("error", () => {
+  if (!S.path) return;
+  $("#vmsg").innerHTML = "這個影片格式無法預覽畫面<br>但還是可以產生字幕和編輯文字";
+});
+video.addEventListener("play", updatePlayIcon);
+video.addEventListener("pause", updatePlayIcon);
+
+// ================= 編輯與復原 =================
+function pushUndo(){
+  S.undo.push(JSON.stringify(S.lines)); if (S.undo.length > 300) S.undo.shift();
+  S.redo = []; updateUndo();
+}
+function commit(fn){
+  if (S.busy){ toast("辨識中，完成後才能編輯"); return false; }
+  pushUndo(); fn(); afterChange(); return true;
+}
+function afterChange(){
+  const ref = S.lines[S.sel];
+  S.lines.sort((a, b) => a.start - b.start);
+  S.sel = ref ? S.lines.indexOf(ref) : Math.min(S.sel, S.lines.length - 1);
+  renderList(); draw(); updateInfo(); updateUndo(); scheduleSave(); refreshCap(); projDirty(true);
+}
+function undo(){
+  if (S.busy || !S.undo.length) return;
+  S.redo.push(JSON.stringify(S.lines)); S.lines = JSON.parse(S.undo.pop()); afterChange();
+}
+function redo(){
+  if (S.busy || !S.redo.length) return;
+  S.undo.push(JSON.stringify(S.lines)); S.lines = JSON.parse(S.redo.pop()); afterChange();
+}
+function updateUndo(){
+  $("#bUndo").disabled = S.busy || !S.undo.length;
+  $("#bRedo").disabled = S.busy || !S.redo.length;
+}
+
+const srtPath = () => S.path.replace(/\.[^.\\/]+$/, "") + ".srt";
+let saveTimer = null;
+function setSave(t){ $("#saveState").textContent = t; $("#saveState").title = t; }
+function scheduleSave(){
+  if (!S.path) return;
+  setSave("尚未儲存…"); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
+}
+async function saveNow(){
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!S.path || S.busy) return;
+  try { await api.post("/api/save", {path: srtPath(), lines: S.lines}); setSave("已自動儲存 " + basename(srtPath())); }
+  catch (e) { setSave("儲存失敗"); toast("儲存失敗：" + e.message, true); }
+}
+async function forceSave(){
+  clearTimeout(saveTimer); saveTimer = null;
+  try { await api.post("/api/save", {path: srtPath(), lines: S.lines}); setSave("已儲存 " + basename(srtPath())); toast("已儲存"); }
+  catch (e) { toast("儲存失敗：" + e.message, true); }
+}
+async function exportSrt(){
+  if (!S.path || !py()) return;
+  const p = await py().save_file(dirname(S.path), basename(srtPath()));
+  if (!p) return;
+  try { await api.post("/api/save", {path: p, lines: S.lines}); toast("已匯出到 " + p); }
+  catch (e) { toast("匯出失敗：" + e.message, true); }
+}
+
+function lineAt(t){ // 二分搜尋：回傳正在顯示的那一句
+  let lo = 0, hi = S.lines.length - 1, ans = -1;
+  while (lo <= hi){ const mid = (lo + hi) >> 1; if (S.lines[mid].start <= t){ ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  return ans >= 0 && t < S.lines[ans].end ? ans : -1;
+}
+const now = () => video.currentTime || 0;
+const dur = () => S.duration || video.duration || 0;
+
+function addLine(t){
+  t = clamp(t, 0, dur());
+  if (lineAt(t) >= 0) return toast("這裡已經有字幕了");
+  const next = S.lines.find(l => l.start > t);
+  const end = Math.min(t + 1.5, next ? next.start : dur());
+  if (end - t < 0.3) return toast("這裡的空間太小，放不下新的一句");
+  const line = {start: +t.toFixed(3), end: +end.toFixed(3), text: "新字幕"};
+  if (commit(() => { S.lines.push(line); S.sel = -1; })){
+    S.sel = S.lines.indexOf(line); markSel(); updateInfo(); draw();
+    startEdit(S.sel);
+  }
+}
+function splitLine(){
+  const t = now(); let i = lineAt(t); if (i < 0) i = S.sel;
+  const l = S.lines[i];
+  if (!l || t <= l.start + 0.1 || t >= l.end - 0.1) return toast("請把播放位置移到要切開的句子中間");
+  const chars = [...l.text];
+  const k = clamp(Math.round(chars.length * (t - l.start) / (l.end - l.start)), 1, chars.length - 1);
+  const a = {start: l.start, end: +t.toFixed(3), text: chars.slice(0, k).join("").trim() || "…"};
+  const b = {start: +t.toFixed(3), end: l.end, text: chars.slice(k).join("").trim() || "…"};
+  commit(() => { S.lines.splice(i, 1, a, b); S.sel = -1; });
+  S.sel = S.lines.indexOf(a); markSel(); updateInfo(); draw();
+}
+function mergeLine(){
+  const i = S.sel, a = S.lines[i], b = S.lines[i + 1];
+  if (!a || !b) return toast("請先選一句（會和下一句合併）");
+  commit(() => { S.lines.splice(i, 2, {start: a.start, end: b.end, text: (a.text + " " + b.text).trim()}); S.sel = i; });
+}
+function deleteLine(){
+  const i = S.sel; if (i < 0) return;
+  commit(() => { S.lines.splice(i, 1); S.sel = Math.min(i, S.lines.length - 1); });
+}
+function setEdge(which){
+  const i = S.sel, l = S.lines[i]; if (!l) return toast("請先選一句");
+  const t = +now().toFixed(3), prev = S.lines[i - 1], next = S.lines[i + 1];
+  if (which === "start"){
+    if (t >= l.end - 0.1 || (prev && t < prev.end)) return toast("開始時間要在這句結束前、上一句結束後");
+    commit(() => l.start = t);
+  } else {
+    if (t <= l.start + 0.1 || (next && t > next.start)) return toast("結束時間要在這句開始後、下一句開始前");
+    commit(() => l.end = t);
+  }
+}
+
+// ================= 字幕清單 =================
+const list = $("#list");
+function highlight(text){
+  const parts = [];
+  if (S.query) parts.push("(" + escRe(S.query) + ")");
+  if (S.showFill) parts.push("(" + FILLER + ")");
+  if (!parts.length) return esc(text);
+  const re = new RegExp(parts.join("|"), "g");
+  let out = "", last = 0;
+  for (const m of text.matchAll(re)){
+    if (!m[0]) continue;
+    out += esc(text.slice(last, m.index));
+    const isQuery = S.query && m[1] !== undefined;
+    out += isQuery ? `<mark>${esc(m[0])}</mark>` : `<span class="fl">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+function lineStats(l){
+  const n = countChars(l.text), d = Math.max(0.001, l.end - l.start);
+  return {n, d, cps: n / d};
+}
+function renderList(){
+  const frag = document.createDocumentFragment();
+  let shown = 0;
+  S.lines.forEach((l, i) => {
+    if (S.query && !l.text.includes(S.query)) return;
+    shown++;
+    const st = lineStats(l);
+    const row = document.createElement("div");
+    row.className = "row" + (i === S.sel ? " sel" : "");
+    row.dataset.i = i;
+    const warn = st.cps > 9;
+    // 兩行卡片：上面是編號、時間範圍、字數，下面是字幕文字
+    row.innerHTML = `<div class="meta"><span class="idx">${i + 1}</span>` +
+      `<span class="t">${fmtShort(l.start)} → ${fmtShort(l.end)}</span>` +
+      `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></div>` +
+      `<span class="x">${highlight(l.text)}</span>`;
+    frag.appendChild(row);
+  });
+  if (!shown){
+    const ph = document.createElement("div"); ph.className = "placeholder";
+    ph.innerHTML = !S.path ? "先開啟一支影片" : S.query ? "找不到「" + esc(S.query) + "」" :
+      S.busy ? "辨識中，字幕會陸續出現在這裡…" : "還沒有字幕<br>按右上角「產生字幕」開始";
+    frag.appendChild(ph);
+  }
+  list.replaceChildren(frag);
+  $("#fCount").textContent = S.lines.length;
+  updateFillCount(); updateInfo();
+}
+function markSel(scroll = true){
+  list.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
+  const row = list.querySelector(`.row[data-i="${S.sel}"]`);
+  if (row){ row.classList.add("sel"); if (scroll) row.scrollIntoView({block: "nearest"}); }
+}
+function select(i, seek = true){
+  if (i < 0 || i >= S.lines.length) return;
+  S.sel = i; markSel(); updateInfo();
+  if (seek){ video.currentTime = S.lines[i].start + 0.001; ensureVisible(S.lines[i].start, S.lines[i].end); }
+  draw();
+}
+list.addEventListener("click", e => {
+  const row = e.target.closest(".row"); if (!row || e.target.isContentEditable) return;
+  select(+row.dataset.i);
+});
+list.addEventListener("dblclick", e => {
+  const row = e.target.closest(".row"); if (row) startEdit(+row.dataset.i);
+});
+
+let editing = null;
+function startEdit(i){
+  if (S.busy) return toast("辨識中，完成後才能編輯");
+  const row = list.querySelector(`.row[data-i="${i}"]`); if (!row) return;
+  const x = row.querySelector(".x"), l = S.lines[i];
+  editing = {i, x, original: l.text};
+  x.textContent = l.text; x.contentEditable = "plaintext-only"; x.focus();
+  const range = document.createRange(); range.selectNodeContents(x);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  x.addEventListener("keydown", editKey); x.addEventListener("blur", finishEdit, {once: true});
+}
+function editKey(e){
+  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); editing && editing.x.blur(); }
+  else if (e.key === "Escape"){ e.preventDefault(); if (editing){ editing.cancel = true; editing.x.blur(); } }
+  e.stopPropagation();
+}
+function finishEdit(){
+  if (!editing) return;
+  const {i, x, original, cancel} = editing; editing = null;
+  x.removeEventListener("keydown", editKey); x.removeAttribute("contenteditable");
+  const text = x.innerText.replace(/\s+/g, " ").trim();
+  if (cancel || text === original){ renderList(); return; }
+  if (!text) commit(() => { S.lines.splice(i, 1); S.sel = Math.min(i, S.lines.length - 1); });
+  else if (commit(() => S.lines[i].text = text)) suggestFix(original, text);
+}
+
+// 搜尋、取代、語助詞
+$("#q").addEventListener("input", e => { S.query = e.target.value.trim(); renderList(); });
+$("#bRepl").onclick = () => {
+  const row = $("#replRow"); row.hidden = !row.hidden; $("#bRepl").classList.toggle("on", !row.hidden);
+  (row.hidden ? $("#q") : $("#r")).focus();
+};
+$("#bReplAll").onclick = () => {
+  const q = S.query, r = $("#r").value;
+  if (!q) return toast("請先在搜尋框輸入要取代的文字");
+  let n = 0;
+  S.lines.forEach(l => n += l.text.split(q).length - 1);
+  if (!n) return toast("找不到「" + q + "」");
+  commit(() => { S.lines.forEach(l => l.text = l.text.split(q).join(r).trim()); S.lines = S.lines.filter(l => l.text); });
+  if (r && [...q].length >= 2 && !S.lex.fixes.some(p => p[0] === q))
+    toast(`已取代 ${n} 處。要把「${q} → ${r}」記到詞庫，以後自動修正嗎？`, false,
+          [{label: "記住", fn: () => learnFix([q, r])}]);
+  else toast(`已取代 ${n} 處`);
+};
+function fillCount(){ const re = new RegExp(FILLER, "g"); return S.lines.reduce((n, l) => n + (l.text.match(re) || []).length, 0); }
+function updateFillCount(){ $("#fillN").textContent = fillCount(); }
+$("#bFill").onclick = e => {
+  const m = $("#fillMenu");
+  if (!m.hidden){ m.hidden = true; return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  m.style.top = r.bottom + 6 + "px"; m.style.left = (r.right - 220) + "px"; m.style.width = "220px";
+  $("#fillHint").textContent = `找到 ${fillCount()} 個語助詞（嗯、呃、欸…）`;
+  $("#fillShow").textContent = S.showFill ? "取消反白" : "反白顯示語助詞";
+  m.hidden = false; e.stopPropagation();
+};
+$("#fillShow").onclick = () => { S.showFill = !S.showFill; $("#bFill").classList.toggle("on", S.showFill); $("#fillMenu").hidden = true; renderList(); };
+$("#fillDel").onclick = () => {
+  $("#fillMenu").hidden = true;
+  const n = fillCount(); if (!n) return toast("沒有找到語助詞");
+  commit(() => {
+    S.lines.forEach(l => l.text = l.text.replace(new RegExp(FILLER, "g"), "").replace(/\s+/g, " ").trim());
+    S.lines = S.lines.filter(l => l.text);
+  });
+  toast(`已刪除 ${n} 個語助詞，按 Ctrl+Z 可以復原`);
+};
+document.addEventListener("click", e => {
+  if (!e.target.closest("#fillMenu")) $("#fillMenu").hidden = true;
+  if (!e.target.closest("#projMenu")) $("#projMenu").hidden = true;
+  if (!e.target.closest("#exportMenu")) $("#exportMenu").hidden = true;
+});
+
+// ================= 時間軸 =================
+const cv = $("#tl"), ctx = cv.getContext("2d");
+let W = 0, H = 0, needDraw = true;
+const RULER = 22, SCROLL_H = 7;
+const xOf = t => (t - S.view) * S.pps;
+const tOf = x => S.view + x / S.pps;
+const viewSpan = () => W / S.pps;
+function draw(){ needDraw = true; }
+function resizeCanvas(){
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0); clampView(); draw();
+}
+new ResizeObserver(resizeCanvas).observe($("#tlwrap"));
+function clampView(){ S.view = clamp(S.view, 0, Math.max(0, dur() - viewSpan() * 0.9)); projDirty(); }
+function ensureVisible(a, b = a){
+  const span = viewSpan();
+  if (a < S.view || b > S.view + span){ S.view = Math.max(0, a - span * 0.15); clampView(); draw(); }
+}
+
+function pickStep(){
+  const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  return steps.find(s => s * S.pps >= 80) || 600;
+}
+function fmtRuler(t, step){
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return step < 1 ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${pad(Math.round(s))}`;
+}
+// 時間軸的顏色（canvas 不能用 CSS 變數，所以寫在這裡）
+const TL = {
+  accent: "#5cc8ff", onAccent: "#032539", tick: "#3a4756", label: "#7f8ea0",
+  wave: "#3a4756", waveLine: "#7a8ca2", waveSel: "#a8e2ff", selTint: "rgba(92,200,255,.08)",
+  track: "#151c25", clip: "#2d3a4a", clipText: "#e6eef6", past: "#0e1318",
+  scroll: "#212b37", thumb: "#4b5d72",
+};
+const TRACK_H = 30;  // 下方字幕軌的高度
+// 波形：每 3 像素畫一根圓角細柱
+function waveRange(x0, x1, color, top, h){
+  const p = S.peaks; if (!p) return;
+  const mid = top + h / 2, amp = h / 2 - 1, step = 3;
+  ctx.fillStyle = color;
+  for (let x = Math.max(0, Math.floor(x0 / step) * step); x < Math.min(W, x1); x += step){
+    const b0 = Math.floor(tOf(x) * p.rate), b1 = Math.max(b0 + 1, Math.floor(tOf(x + step) * p.rate));
+    let v = 0;
+    for (let b = Math.max(0, b0); b < b1 && b < p.peaks.length; b++) if (p.peaks[b] > v) v = p.peaks[b];
+    const hh = Math.max(1, v / 100 * amp);
+    ctx.beginPath(); ctx.roundRect(x, mid - hh, 2, hh * 2, 1); ctx.fill();
+  }
+}
+function drawNow(){
+  ctx.clearRect(0, 0, W, H);
+  const d = dur();
+  const font = getComputedStyle(document.body).fontFamily;
+  // 尺規：刻度從下往上長
+  if (d){
+    const step = pickStep(), minor = step / 5;
+    ctx.strokeStyle = TL.tick; ctx.fillStyle = TL.label; ctx.font = "10px Consolas, monospace"; ctx.textBaseline = "top";
+    ctx.lineWidth = 1; ctx.beginPath();
+    for (let t = Math.floor(S.view / minor) * minor; t <= S.view + viewSpan() && t <= d; t += minor){
+      const x = Math.round(xOf(t)) + .5, major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+      ctx.moveTo(x, major ? RULER - 9 : RULER - 4); ctx.lineTo(x, RULER);
+      if (major) ctx.fillText(fmtRuler(t, step), x + 3, 2);
+    }
+    ctx.stroke();
+  }
+  const top = RULER + 4, trackBottom = H - SCROLL_H - 6, trackTop = trackBottom - TRACK_H;
+  const waveTop = top, waveH = trackTop - 8 - waveTop;
+  // 影片結束之後的區域
+  if (d && xOf(d) < W){ ctx.fillStyle = TL.past; ctx.fillRect(Math.max(0, xOf(d)), top, W, trackBottom - top); }
+  // 選到的那句：整段淡淡的底色
+  const sl = S.lines[S.sel];
+  if (sl){ ctx.fillStyle = TL.selTint; ctx.fillRect(xOf(sl.start), top, xOf(sl.end) - xOf(sl.start), trackBottom - top); }
+  // 波形：有字幕的地方亮一點，選到的那句用橘色
+  const t0 = S.view, t1 = S.view + viewSpan();
+  if (S.peaks){
+    waveRange(0, Math.min(W, xOf(d)), TL.wave, waveTop, waveH);
+    S.lines.forEach((l, i) => {
+      if (l.end < t0 || l.start > t1) return;
+      waveRange(xOf(l.start), xOf(l.end), i === S.sel ? TL.waveSel : TL.waveLine, waveTop, waveH);
+    });
+  } else if (S.path){
+    ctx.fillStyle = TL.label; ctx.font = "12px " + font; ctx.textBaseline = "middle";
+    ctx.fillText("正在產生波形…", 12, waveTop + waveH / 2);
+  }
+  // 字幕軌：每句是一個圓角方塊
+  ctx.fillStyle = TL.track; roundRect(0, trackTop - 3, W, TRACK_H + 6, 8);
+  ctx.font = "12px " + font; ctx.textBaseline = "middle";
+  S.lines.forEach((l, i) => {
+    if (l.end < t0 || l.start > t1) return;
+    const x1 = xOf(l.start) + 1, w = Math.max(2, xOf(l.end) - xOf(l.start) - 2), sel = i === S.sel;
+    ctx.fillStyle = sel ? TL.accent : TL.clip; roundRect(x1, trackTop, w, TRACK_H, 6);
+    if (w > 16){
+      ctx.save(); ctx.beginPath(); ctx.rect(x1 + 6, trackTop, w - 12, TRACK_H); ctx.clip();
+      ctx.fillStyle = sel ? TL.onAccent : TL.clipText; ctx.fillText(l.text, x1 + 8, trackTop + TRACK_H / 2 + 1);
+      ctx.restore();
+    }
+  });
+  // 拖曳邊緣的提示
+  if (hover && hover.edge){
+    const l = S.lines[hover.i]; const x = xOf(hover.edge === "start" ? l.start : l.end);
+    ctx.fillStyle = TL.accent; ctx.fillRect(x - 1.5, top, 3, trackBottom - top);
+  }
+  // 播放位置：橘色線，上面一個向下的三角形
+  if (d){
+    const x = Math.round(xOf(now())) + .5;
+    if (x >= 0 && x <= W){
+      ctx.strokeStyle = TL.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, RULER - 2); ctx.lineTo(x, trackBottom); ctx.stroke();
+      ctx.fillStyle = TL.accent; ctx.beginPath(); ctx.moveTo(x - 6, RULER - 10); ctx.lineTo(x + 6, RULER - 10); ctx.lineTo(x, RULER - 2); ctx.fill();
+    }
+    // 底部捲軸
+    const sy = H - SCROLL_H;
+    ctx.fillStyle = TL.scroll; roundRect(0, sy, W, SCROLL_H, 3);
+    const sx = S.view / d * W, sw = Math.max(24, viewSpan() / d * W);
+    ctx.fillStyle = TL.thumb; roundRect(sx, sy + 1, Math.min(sw, W - sx), SCROLL_H - 2, 3);
+    ctx.fillStyle = TL.accent; ctx.fillRect(now() / d * W - 1, sy, 2, SCROLL_H);
+  }
+}
+function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+
+function hitTest(x){
+  const tol = 6;
+  for (let i = 0; i < S.lines.length; i++){
+    const l = S.lines[i]; if (l.end < tOf(-tol) || l.start > tOf(W + tol)) continue;
+    if (Math.abs(xOf(l.start) - x) <= tol) return {i, edge: "start"};
+    if (Math.abs(xOf(l.end) - x) <= tol) return {i, edge: "end"};
+  }
+  const t = tOf(x), i = lineAt(t);
+  return i >= 0 ? {i, edge: null} : null;
+}
+let drag = null, hover = null;
+const localX = e => e.clientX - cv.getBoundingClientRect().left;
+cv.addEventListener("mousedown", e => {
+  if (!S.path || e.button !== 0) return;
+  const x = localX(e), y = e.offsetY;
+  if (y >= H - SCROLL_H - 2){ drag = {type: "scroll"}; scrollTo(x); return; }
+  const hit = y > RULER ? hitTest(x) : null;
+  if (hit && hit.edge && !S.busy){
+    pushUndo(); drag = {type: "edge", i: hit.i, edge: hit.edge, moved: false};
+    select(hit.i, false);
+  } else {
+    if (hit) select(hit.i, false);
+    drag = {type: "seek"}; seekTo(tOf(x));
+  }
+});
+window.addEventListener("mousemove", e => {
+  if (!drag){
+    if (e.target !== cv) { if (hover){ hover = null; draw(); } return; }
+    const h = e.offsetY > RULER && e.offsetY < H - SCROLL_H - 2 ? hitTest(localX(e)) : null;
+    const nh = h && h.edge ? h : null;
+    if (JSON.stringify(nh) !== JSON.stringify(hover)){ hover = nh; draw(); }
+    cv.style.cursor = nh ? "ew-resize" : "pointer";
+    return;
+  }
+  const x = clamp(localX(e), 0, W);
+  if (drag.type === "seek") seekTo(tOf(x));
+  else if (drag.type === "scroll") scrollTo(x);
+  else if (drag.type === "edge"){
+    const l = S.lines[drag.i], prev = S.lines[drag.i - 1], next = S.lines[drag.i + 1];
+    const t = +tOf(x).toFixed(3);
+    if (drag.edge === "start") l.start = clamp(t, prev ? prev.end : 0, l.end - 0.1);
+    else l.end = clamp(t, l.start + 0.1, next ? next.start : dur());
+    drag.moved = true; updateInfo(); draw();
+  }
+});
+window.addEventListener("mouseup", () => {
+  if (drag && drag.type === "edge"){
+    if (drag.moved) afterChange(); else { S.undo.pop(); updateUndo(); }
+  }
+  drag = null;
+});
+cv.addEventListener("dblclick", e => {
+  if (!S.path || e.offsetY <= RULER || e.offsetY >= H - SCROLL_H - 2) return;
+  const h = hitTest(localX(e));
+  if (h) startEdit(h.i); else addLine(tOf(localX(e)));
+});
+cv.addEventListener("wheel", e => {
+  if (!S.path) return; e.preventDefault();
+  if (e.ctrlKey){
+    const x = localX(e), tm = tOf(x);
+    setPps(S.pps * Math.exp(-e.deltaY * 0.0015)); S.view = tm - x / S.pps; clampView(); draw();
+  } else {
+    S.view += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / S.pps; clampView(); draw();
+  }
+}, {passive: false});
+function scrollTo(x){ S.view = x / W * dur() - viewSpan() / 2; clampView(); draw(); }
+function seekTo(t){ video.currentTime = clamp(t, 0, dur()); updateClock(); draw(); }
+
+// 縮放：滑桿 0~100 對應每秒 8~600 像素
+const PPS_MIN = 8, PPS_MAX = 600;
+const sliderToPps = v => PPS_MIN * Math.pow(PPS_MAX / PPS_MIN, v / 100);
+const ppsToSlider = p => Math.log(p / PPS_MIN) / Math.log(PPS_MAX / PPS_MIN) * 100;
+function setPps(p){
+  S.pps = clamp(p, PPS_MIN, PPS_MAX);
+  $("#zoom").value = ppsToSlider(S.pps); $("#zoomPct").textContent = Math.round(S.pps / 120 * 100) + "%";
+}
+$("#zoom").addEventListener("input", e => {
+  const center = S.view + viewSpan() / 2;
+  setPps(sliderToPps(+e.target.value)); S.view = center - viewSpan() / 2; clampView(); draw();
+});
+
+// ================= 播放 =================
+function togglePlay(){ if (!S.path) return; video.paused ? video.play() : video.pause(); }
+function updatePlayIcon(){ const ic = video.paused ? ICON_PLAY : ICON_PAUSE; $("#play").innerHTML = ic; $("#vplay").innerHTML = ic; }
+$("#play").onclick = togglePlay; $("#vplay").onclick = togglePlay;
+$("#vbox").addEventListener("click", e => { if (!e.target.closest("#capBox")) togglePlay(); });
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+$("#bSpeed").onclick = () => {
+  const i = (SPEEDS.indexOf(video.playbackRate) + 1) % SPEEDS.length;
+  video.playbackRate = SPEEDS[i]; $("#bSpeed").textContent = SPEEDS[i] + "×";
+};
+let seeking = false;
+$("#vseek").addEventListener("input", e => { seeking = true; seekTo(e.target.value / 1000 * dur()); ensureVisible(now()); });
+$("#vseek").addEventListener("change", () => seeking = false);
+$("#vol").addEventListener("input", e => video.volume = +e.target.value);
+
+function updateClock(){
+  const t = now(), d = dur();
+  $("#clock").innerHTML = `${fmtClock(t)} <span>/ ${fmtDur(d)}</span>`;
+  $("#vt").textContent = fmtDur(t); $("#vd").textContent = fmtDur(d);
+  if (!seeking && d) $("#vseek").value = t / d * 1000;
+}
+function updateInfo(){
+  const l = S.lines[S.sel];
+  $("#iStart").textContent = l ? fmtClock(l.start) : "-";
+  $("#iEnd").textContent = l ? fmtClock(l.end) : "-";
+  $("#iDur").textContent = l ? (l.end - l.start).toFixed(3) : "-";
+  const st = l && lineStats(l);
+  $("#fDur").textContent = st ? st.d.toFixed(2) : "-";
+  $("#fChars").textContent = st ? st.n : "-";
+  $("#fCps").textContent = st ? st.cps.toFixed(1) : "-";
+}
+let lastT = -1, lastCap = null;
+function tick(){
+  const t = now();
+  if (t !== lastT){
+    lastT = t; updateClock(); needDraw = true;
+    const i = lineAt(t);
+    const text = i >= 0 ? S.lines[i].text : "";
+    if (text !== lastCap){ lastCap = text; drawCap(); }
+    if (!video.paused){
+      if (i >= 0 && i !== S.sel && !editing){ S.sel = i; markSel(); updateInfo(); }
+      const span = viewSpan();
+      if (t > S.view + span * 0.92 || t < S.view){ S.view = t - span * 0.08; clampView(); }
+    }
+  }
+  if (needDraw){ needDraw = false; drawNow(); }
+  requestAnimationFrame(tick);
+}
+// 字幕內容改變時，預覽的字幕也要跟著更新
+function refreshCap(){ lastCap = null; lastT = -1; }
+
+// ================= 字幕樣式 =================
+// 預覽和匯出都用 drawCaption 畫，所以看到的就是輸出的樣子
+const CAP_COLORS = [["黑", "#111111"], ["橘", "#f47b20"], ["紅", "#e5383b"], ["粉", "#ff5c9d"], ["紫", "#8b5cf6"],
+  ["藍", "#2b7de9"], ["青", "#12a9a0"], ["綠", "#26a547"], ["黃", "#f2b705"]];
+// reg：Windows 字型清單裡的名稱（用來判斷有沒有安裝）；family + weight：瀏覽器裡用的名稱
+const CAP_FONTS = [  // 有安裝的才會出現在選單
+  {id: "gensen2-h", label: "源泉圓體 H（特粗）", family: "GenSenRounded2 TW", weight: 900, reg: "GenSenRounded2 TW H"},
+  {id: "gensen2-b", label: "源泉圓體 B（粗）", family: "GenSenRounded2 TW", weight: 700, reg: "GenSenRounded2 TW B"},
+  {id: "gensen-h", label: "源泉圓體 H（特粗，舊版）", family: "GenSenRounded TW", weight: 900, reg: "GenSenRounded TW H"},
+  {id: "gensen-b", label: "源泉圓體 B（粗，舊版）", family: "GenSenRounded TW", weight: 700, reg: "GenSenRounded TW B"},
+  {id: "huninn", label: "jf 粉圓", family: "jf-openhuninn-2.0", weight: 400, reg: "jf-openhuninn"},
+  {id: "noto-black", label: "Noto Sans TC Black", family: "Noto Sans TC", weight: 900, reg: "Noto Sans TC"},
+  {id: "shs-heavy", label: "思源黑體 Heavy", family: "Source Han Sans TC", weight: 900, reg: "Source Han Sans TC Heavy"},
+  {id: "jhenghei-b", label: "微軟正黑體（粗）", family: "Microsoft JhengHei", weight: 700, reg: "Microsoft JhengHei Bold"},
+];
+const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, stroke: 1};
+let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"];
+
+const fontOf = id => CAP_FONTS.find(f => f.id === id) || CAP_FONTS.find(f => f.id === "jhenghei-b");
+const capFont = (st, px) => { const f = fontOf(st.font); return `${f.weight} ${px}px "${f.family}", "Microsoft JhengHei", sans-serif`; };
+function isDarkColor(hex){
+  const n = parseInt(hex.slice(1), 16), ch = v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * ch(n >> 16 & 255) + 0.7152 * ch(n >> 8 & 255) + 0.0722 * ch(n & 255) < 0.03;
+}
+// 算出一句字幕在 fw × fh 畫面上的排版：字的大小、每行的位置、整個字幕的外框範圍（box）
+//   位置：st.x = 字幕中心離左邊幾 %，st.pos = 字幕底部離畫面底部幾 %
+//   分層（每種顏色都一樣）：白字 → 外框 → 往右下的立體陰影
+//   厚度以字高為單位；白字就是字型原本的粗細，不另外加粗
+function capLayout(c, text, fw, fh, st = CAP){
+  const lines = (text || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  const fs = fh * st.size / 100;
+  c.font = capFont(st, fs);
+  const k = st.stroke, outer = fs * 0.07 * k, off = fs * 0.06 * k;
+  const tw = Math.max(...lines.map(l => c.measureText(l).width));
+  const bw = tw + outer * 2 + off, maxW = fw * 0.96;
+  if (bw > maxW)  // 太長就縮小，不要超出畫面
+    return capLayout(c, text, fw, fh, {...st, size: st.size * maxW / bw * 0.995});
+  const lh = fs * 1.25, asc = fs * 0.92, desc = fs * 0.13;
+  const bh = asc + desc + (lines.length - 1) * lh + outer * 2 + off;
+  // 整個字幕都要在畫面裡
+  const x = clamp(fw * (st.x ?? 50) / 100, tw / 2 + outer, fw - tw / 2 - outer - off);
+  const bottom = clamp(fh * (1 - st.pos / 100), Math.min(bh, fh), fh);
+  return {lines, fs, outer, off, lh, x, last: bottom - off - outer - desc,  // last：最後一行的基線
+          box: {x: x - tw / 2 - outer, y: bottom - bh, w: bw, h: bh}};
+}
+function drawCaption(c, text, fw, fh, st = CAP){
+  const L = capLayout(c, text, fw, fh, st);
+  if (!L) return null;
+  const {lines, outer, off, lh, x, last} = L;
+  const each = fn => lines.forEach((l, i) => fn(l, last - (lines.length - 1 - i) * lh));
+  const ring = (w, color, dx = 0, dy = 0) => {
+    c.strokeStyle = c.fillStyle = color; c.lineWidth = w * 2;
+    each((l, y) => { c.strokeText(l, x + dx, y + dy); c.fillText(l, x + dx, y + dy); });
+  };
+  c.save();
+  c.textAlign = "center"; c.textBaseline = "alphabetic"; c.lineJoin = "round"; c.lineCap = "round";
+  // 立體陰影：外框的形狀往右下一路疊過去。黑色配黑陰影，其他顏色配深一點的同色陰影
+  const shade = isDarkColor(st.color) ? st.color : shadeColor(st.color, 0.8);
+  const steps = Math.max(2, Math.ceil(off / 1.5));
+  for (let s = steps; s >= 1; s--) ring(outer, shade, off * s / steps, off * s / steps);
+  ring(outer, st.color);                                      // 外框
+  c.fillStyle = "#fff"; each((l, y) => c.fillText(l, x, y));  // 白字
+  c.restore();
+  return L;
+}
+// 把顏色調深（f < 1 越小越深），用在立體陰影
+const shadeColor = (hex, f) => mixColor(hex, "#000000", 1 - f);
+// 兩個顏色混合（t = 0 是 a，1 是 b）
+function mixColor(a, b, t){
+  const p = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  const A = p(a), B = p(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+// 影片上的預覽：畫在影片實際的畫面範圍裡（影片會等比例縮放置中）
+const capCv = $("#cap"), capCtx = capCv.getContext("2d");
+function videoRect(bw, bh){
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9, s = Math.min(bw / vw, bh / vh);
+  return {x: (bw - vw * s) / 2, y: (bh - vh * s) / 2, w: vw * s, h: vh * s};
+}
+const styleOpen = () => !$("#pStyle").hidden;
+// 現在要顯示的字幕：播放位置上的那句；調整樣式時就算這裡沒字幕，也顯示選取的那句當預覽
+function capText(){
+  if (lastCap) return lastCap;
+  if (!styleOpen() && !capDrag) return "";
+  const l = S.lines[S.sel] || S.lines[0];
+  return l ? l.text : "字幕預覽 這還會溺死哦";
+}
+function drawCap(){
+  const b = $("#vbox"), d = devicePixelRatio || 1, bw = b.clientWidth, bh = b.clientHeight;
+  const cw = Math.round(bw * d), ch = Math.round(bh * d);
+  if (capCv.width !== cw || capCv.height !== ch){ capCv.width = cw; capCv.height = ch; }
+  capCtx.setTransform(1, 0, 0, 1, 0, 0); capCtx.clearRect(0, 0, cw, ch);
+  const box = $("#capBox"), text = S.path ? capText() : "";
+  if (!text){ box.hidden = true; return; }
+  const r = videoRect(bw, bh);
+  capCtx.setTransform(d, 0, 0, d, r.x * d, r.y * d);
+  const L = drawCaption(capCtx, text, r.w, r.h);
+  if (!L){ box.hidden = true; return; }
+  // 可以拖曳的框，蓋在字幕上（多留一點邊比較好抓）
+  const pad = 6;
+  Object.assign(box.style, {left: r.x + L.box.x - pad + "px", top: r.y + L.box.y - pad + "px",
+    width: L.box.w + pad * 2 + "px", height: L.box.h + pad * 2 + "px"});
+  box.hidden = false;
+  box.classList.toggle("active", styleOpen() || !!capDrag);
+}
+new ResizeObserver(drawCap).observe($("#vbox"));
+video.addEventListener("loadedmetadata", drawCap);
+
+// 在影片上直接拖曳字幕：拖框框移動位置，拖右下角改大小
+let capDrag = null;
+$("#capBox").addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const b = $("#vbox"), r = videoRect(b.clientWidth, b.clientHeight), box = $("#capBox").getBoundingClientRect();
+  capDrag = {resize: e.target.classList.contains("rs"), sx: e.clientX, sy: e.clientY, r,
+             x: CAP.x, pos: CAP.pos, size: CAP.size, bw: box.width};
+  document.body.classList.add(capDrag.resize ? "capresizing" : "capmoving");
+});
+window.addEventListener("mousemove", e => {
+  if (!capDrag) return;
+  const dx = e.clientX - capDrag.sx, dy = e.clientY - capDrag.sy, r = capDrag.r;
+  let guide = false;
+  if (capDrag.resize){
+    // 字幕是置中的，所以往右拖 1 像素，寬度會多 2 像素
+    CAP.size = Math.round(clamp(capDrag.size * (capDrag.bw + dx * 2) / capDrag.bw, 2, 20) * 4) / 4;
+  } else {
+    let x = clamp(capDrag.x + dx / r.w * 100, 0, 100);
+    if (Math.abs(x - 50) < 1.5 && !e.altKey){ x = 50; guide = true; }  // 靠近中間會自動對齊（按住 Alt 不對齊）
+    CAP.x = Math.round(x * 10) / 10;
+    CAP.pos = Math.round(clamp(capDrag.pos - dy / r.h * 100, 0, 95) * 10) / 10;
+  }
+  const g = $("#capGuide");
+  g.hidden = !guide;
+  if (guide) Object.assign(g.style, {left: r.x + r.w / 2 + "px", top: r.y + "px", height: r.h + "px"});
+  drawCap(); syncStyleForm();
+});
+window.addEventListener("mouseup", () => {
+  if (!capDrag) return;
+  capDrag = null; $("#capGuide").hidden = true;
+  document.body.classList.remove("capmoving", "capresizing");
+  styleChanged();
+});
+$("#capBox").addEventListener("click", e => e.stopPropagation());   // 點字幕不要暫停影片
+$("#capBox").addEventListener("dblclick", e => { e.stopPropagation(); openStyle(); });
+
+function saveStyle(){ localStorage.capStyle = JSON.stringify(CAP); }
+function loadStyle(){
+  try { CAP = {...CAP_DEFAULT, ...JSON.parse(localStorage.capStyle || "{}")}; } catch { CAP = {...CAP_DEFAULT}; }
+  if (!INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0] || "jhenghei-b";  // 字型被移除了就換一個
+  $("#styleDot").style.background = CAP.color;
+}
+// 問後端裝了哪些字型，更新字型選單
+async function loadFonts(){
+  try {
+    const names = (await api.get("/api/fonts")).fonts.map(n => n.toLowerCase());
+    INSTALLED = CAP_FONTS.filter(f => names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
+  } catch {}
+  if (!INSTALLED.includes("jhenghei-b")) INSTALLED.push("jhenghei-b");
+  const sel = $("#stFont"); sel.replaceChildren();
+  for (const f of CAP_FONTS) if (INSTALLED.includes(f.id)) sel.add(new Option(f.label, f.id));
+  loadStyle(); syncStyleForm();
+  await document.fonts.load(capFont(CAP, 40)).catch(() => {});
+  refreshCap();
+}
+function styleChanged(){
+  saveStyle(); $("#styleDot").style.background = CAP.color;
+  syncStyleForm(); drawCap();
+}
+function syncStyleForm(){
+  document.querySelectorAll("#swatches .sw").forEach(b => b.classList.toggle("on",
+    b.dataset.c ? b.dataset.c === CAP.color : !CAP_COLORS.some(c => c[1] === CAP.color)));
+  $("#stCustom").value = CAP.color;
+  $("#stFont").value = CAP.font;
+  $("#stSize").value = CAP.size; $("#stSizeV").textContent = CAP.size + "%";
+  $("#stPos").value = CAP.pos; $("#stPosV").textContent = CAP.pos + "%";
+  $("#stX").value = CAP.x; $("#stXV").textContent = CAP.x + "%";
+  $("#stStroke").value = CAP.stroke; $("#stStrokeV").textContent = Math.round(CAP.stroke * 100) + "%";
+}
+
+// 字幕樣式面板：浮在畫面上、可以拖著標題列移動，不會擋住影片的預覽
+function placeStylePanel(left, top){
+  const p = $("#pStyle");
+  p.style.left = clamp(left, 8, innerWidth - p.offsetWidth - 8) + "px";
+  p.style.top = clamp(top, 8, innerHeight - 60) + "px";
+}
+function openStyle(){
+  const p = $("#pStyle"), first = p.hidden;
+  p.hidden = false; syncStyleForm();
+  if (first){
+    let pos = null;
+    try { pos = JSON.parse(localStorage.stylePanelPos || "null"); } catch {}
+    if (!pos){ const s = $("#side").getBoundingClientRect(); pos = {left: s.left, top: s.top}; }  // 預設蓋在字幕清單上，影片不會被擋到
+    placeStylePanel(pos.left, pos.top);
+  }
+  $("#bStyle").classList.add("on"); drawCap();
+}
+function closeStyle(){
+  $("#pStyle").hidden = true; $("#bStyle").classList.remove("on"); drawCap();
+}
+let panelDrag = null;
+$("#pStyleHead").addEventListener("mousedown", e => {
+  if (e.button !== 0 || e.target.closest("button")) return;
+  e.preventDefault();
+  const r = $("#pStyle").getBoundingClientRect();
+  panelDrag = {dx: e.clientX - r.left, dy: e.clientY - r.top};
+  document.body.classList.add("panelmoving");
+});
+window.addEventListener("mousemove", e => { if (panelDrag) placeStylePanel(e.clientX - panelDrag.dx, e.clientY - panelDrag.dy); });
+window.addEventListener("mouseup", () => {
+  if (!panelDrag) return;
+  panelDrag = null; document.body.classList.remove("panelmoving");
+  const p = $("#pStyle");
+  localStorage.stylePanelPos = JSON.stringify({left: p.offsetLeft, top: p.offsetTop});
+});
+window.addEventListener("resize", () => { const p = $("#pStyle"); if (!p.hidden) placeStylePanel(p.offsetLeft, p.offsetTop); });
+$("#pStyleClose").onclick = closeStyle;
+$("#stDone").onclick = closeStyle;
+(function buildStyleForm(){
+  const box = $("#swatches");
+  for (const [name, color] of CAP_COLORS){
+    const b = document.createElement("button"); b.className = "sw"; b.dataset.c = color;
+    b.style.background = color; b.title = name;
+    b.onclick = () => { CAP.color = color; styleChanged(); };
+    box.append(b);
+  }
+  const cus = document.createElement("span"); cus.className = "sw custom"; cus.title = "自訂顏色";
+  cus.innerHTML = '<input type="color" id="stCustom">'; box.append(cus);
+  $("#stCustom").addEventListener("input", e => { CAP.color = e.target.value; styleChanged(); });
+  const sel = $("#stFont");
+  sel.onchange = async () => {
+    CAP.font = sel.value; await document.fonts.load(capFont(CAP, 40)).catch(() => {}); styleChanged();
+  };
+  for (const [id, key] of [["#stSize", "size"], ["#stPos", "pos"], ["#stX", "x"], ["#stStroke", "stroke"]])
+    $(id).addEventListener("input", e => { CAP[key] = +e.target.value; styleChanged(); });
+  $("#stCenter").onclick = () => { CAP.x = 50; styleChanged(); };
+  $("#stReset").onclick = () => {
+    CAP = {...CAP_DEFAULT};
+    if (!INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0];
+    styleChanged();
+  };
+  $("#bStyle").onclick = () => styleOpen() ? closeStyle() : openStyle();
+})();
+
+// ================= 匯出 =================
+function showExportMenu(e){
+  e.stopPropagation();
+  const m = $("#exportMenu"), r = $("#bExport").getBoundingClientRect();
+  m.hidden = false;
+  m.style.top = (r.bottom + 6) + "px";
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
+}
+$("#exSrt").onclick = () => { $("#exportMenu").hidden = true; exportSrt(); };
+$("#exMov").onclick = () => exportStyled("mov");
+$("#exMp4").onclick = () => exportStyled("mp4");
+
+let renderStop = false;
+function showRender(text, p, indet = false){
+  $("#rjob").hidden = false; $("#rjobText").textContent = text;
+  $("#rjobBar").classList.toggle("indet", indet);
+  $("#rjobBar").firstElementChild.style.width = (p * 100) + "%";
+}
+async function exportStyled(mode){
+  $("#exportMenu").hidden = true;
+  if (!S.path || !py()) return;
+  if (!$("#rjob").hidden) return toast("正在輸出字幕影片，請等它完成");
+  const lines = S.lines.filter(l => l.text.trim() && l.end > l.start);
+  if (!lines.length) return toast("目前沒有字幕可以輸出");
+  if (!video.videoWidth) return toast("這個檔案沒有畫面，沒辦法輸出字幕影片");
+  const stem = basename(S.path).replace(/\.[^.]+$/, "");
+  const out = await py().save_file(dirname(S.path), stem + (mode === "mov" ? "_字幕層.mov" : "_字幕.mp4"), mode);
+  if (!out) return;
+  await saveNow();
+  renderStop = false; showRender("準備字幕畫面…", 0, true);
+  try {
+    const job = await api.post("/api/render/begin", {path: S.path, mode, out});
+    // 每句畫成一張和影片一樣大的透明圖（文字一樣的句子共用一張）
+    const oc = document.createElement("canvas"); oc.width = job.width; oc.height = job.height;
+    const c = oc.getContext("2d"), names = new Map(), style = {...CAP};
+    let batch = [{name: "blank", png: oc.toDataURL("image/png")}];
+    for (let i = 0; i < lines.length; i++){
+      if (renderStop) throw new Error("已停止");
+      const t = lines[i].text.trim();
+      if (!names.has(t)){
+        names.set(t, String(names.size));
+        c.clearRect(0, 0, oc.width, oc.height); drawCaption(c, t, oc.width, oc.height, style);
+        batch.push({name: names.get(t), png: oc.toDataURL("image/png")});
+      }
+      if (batch.length >= 8 || i === lines.length - 1){
+        await api.post("/api/render/frames", {id: job.id, frames: batch}); batch = [];
+        showRender(`準備字幕畫面 ${i + 1}/${lines.length}`, (i + 1) / lines.length);
+      }
+    }
+    await api.post("/api/render/start", {id: job.id,
+      lines: lines.map(l => ({start: l.start, end: l.end, name: names.get(l.text.trim())}))});
+    pollRender(mode, Date.now());
+  } catch (e){
+    $("#rjob").hidden = true;
+    if (renderStop) toast("已停止輸出"); else toast("輸出失敗：" + e.message, true);
+  }
+}
+async function pollRender(mode, t0){
+  let d;
+  try { d = await api.get("/api/render/status"); } catch { return setTimeout(() => pollRender(mode, t0), 1000); }
+  if (d.status === "running"){
+    let eta = "";
+    if (d.progress > 0.03){ const el = (Date.now() - t0) / 1000; eta = " · 約剩 " + fmtDur(el / d.progress - el); }
+    showRender(`輸出${mode === "mov" ? "字幕影片" : "影片"} ${Math.round(d.progress * 100)}%${eta}`, d.progress);
+    return setTimeout(() => pollRender(mode, t0), 500);
+  }
+  $("#rjob").hidden = true;
+  if (d.status === "done") toast("已輸出 " + basename(d.out), false, [{label: "開啟資料夾", fn: () => api.post("/api/open_folder", {path: d.out})}]);
+  else if (d.status === "stopped") toast("已停止輸出");
+  else toast("輸出失敗：" + d.message, true);
+}
+$("#rjobStop").onclick = async () => {
+  renderStop = true; $("#rjobText").textContent = "正在停止…";
+  await api.post("/api/render/stop", {}).catch(() => {});
+};
+
+// ================= 語音辨識 =================
+function openTrans(){
+  if (!S.path || S.busy) return;
+  $("#optWarn").hidden = !S.lines.length;
+  $("#mTrans").hidden = false;
+}
+$("#optGo").onclick = async () => {
+  $("#mTrans").hidden = true;
+  const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked};
+  localStorage.transOpts2 = JSON.stringify(opts);
+  await saveNow();
+  try { await api.post("/api/transcribe", {path: S.path, ...opts}); }
+  catch (e) { return toast("無法開始辨識：" + e.message, true); }
+  if (S.lines.length){ S.undo.push(JSON.stringify(S.lines)); S.redo = []; }
+  S.lines = []; S.sel = -1; S.busy = true; jobStart = 0;
+  setBusyUI(); renderList(); draw();
+  poll();
+};
+$("#jobStop").onclick = async () => { $("#jobText").textContent = "正在停止…"; await api.post("/api/stop", {}).catch(() => {}); };
+let jobStart = 0;
+async function poll(){
+  let d;
+  try { d = await api.get("/api/job?since=" + S.lines.length); }
+  catch (e) { setTimeout(poll, 1000); return; }
+  if (d.lines.length){
+    S.lines.push(...d.lines); renderList(); draw();
+    list.scrollTop = list.scrollHeight;
+  }
+  const bar = $("#jobBar");
+  if (d.status === "running"){
+    if (!jobStart && d.progress > 0) jobStart = performance.now() - 1;
+    bar.classList.remove("indet");
+    bar.firstElementChild.style.width = (d.progress * 100) + "%";
+    let eta = "";
+    if (jobStart && d.progress > 0.03){
+      const el = (performance.now() - jobStart) / 1000; eta = " · 約剩 " + fmtDur(el / d.progress - el);
+    }
+    $("#jobText").textContent = `辨識中 ${Math.round(d.progress * 100)}%${eta}`;
+  } else if (d.status === "loading"){
+    bar.classList.add("indet"); $("#jobText").textContent = d.message;
+  }
+  if (d.status === "loading" || d.status === "running") setTimeout(poll, 400);
+  else finishJob(d);
+}
+function finishJob(d){
+  S.busy = false; setBusyUI(); projDirty(true);
+  const out = basename(srtPath());
+  if (d.status === "done"){ toast(`完成！共 ${S.lines.length} 句，已存成 ${out}`); setSave("已儲存 " + out); }
+  else if (d.status === "stopped"){ toast(`已停止，辨識好的 ${S.lines.length} 句已存成 ${out}`); setSave("已儲存 " + out); }
+  else toast("辨識失敗：" + d.message, true);
+  renderList(); draw();
+}
+function setBusyUI(){
+  $("#job").hidden = !S.busy;
+  $("#bTrans").disabled = S.busy || !S.path;
+  $("#bOpen").disabled = S.busy;
+  ["#bAdd", "#bSplit", "#bMerge", "#bDel", "#bSetStart", "#bSetEnd"].forEach(s => $(s).disabled = S.busy);
+  updateUndo();
+  if (S.busy){ $("#jobText").textContent = "準備中…"; $("#jobBar").classList.add("indet"); }
+}
+
+// ================= 我的詞庫 =================
+S.lex = {vocab: [], fixes: [], presets: []}; S.presets = {}; S.hot = [];
+const splitWords = s => s.split(/[\s,，、;；]+/).filter(Boolean);
+
+async function loadLex(){
+  try {
+    const d = await api.get("/api/lexicon");
+    S.lex = d.lexicon; S.presets = d.presets; S.hot = d.hotwords;
+  } catch (e) { toast("讀取詞庫失敗：" + e.message, true); }
+  updateLexSummary();
+}
+async function saveLex(lex){
+  const d = await api.post("/api/lexicon", lex);
+  S.lex = d.lexicon; S.hot = d.hotwords; updateLexSummary();
+}
+function updateLexSummary(){
+  const L = S.lex, parts = [];
+  if (L.vocab.length) parts.push(`${L.vocab.length} 個常用詞`);
+  if (L.presets.includes("minecraft")) parts.push("Minecraft 詞彙");
+  if (L.fixes.length) parts.push(`${L.fixes.length} 個自動修正`);
+  $("#lexSum").textContent = parts.length ? "會使用我的詞庫：" + parts.join("、") : "詞庫是空的";
+}
+
+// 把詞庫的自動修正套用到一段文字（長的詞先換）
+function fixer(){
+  const pairs = [...S.lex.fixes].sort((a, b) => [...b[0]].length - [...a[0]].length);
+  if (!pairs.length) return s => s;
+  const map = new Map(pairs), re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "g");
+  return s => s.replace(re, m => map.get(m));
+}
+function applyFixesToLines(){
+  if (!S.lines.length) return toast("目前沒有字幕");
+  const f = fixer(), changed = S.lines.filter(l => f(l.text) !== l.text).length;
+  if (!changed) return toast("目前的字幕沒有需要修正的地方");
+  commit(() => S.lines.forEach(l => l.text = f(l.text)));
+  toast(`修正了 ${changed} 句，按 Ctrl+Z 可以復原`);
+}
+
+// 比較修改前後，找出「錯誤 → 正確」的詞（由後端用斷詞判斷詞的範圍）
+async function suggestFix(oldText, newText){
+  try { offerLearn((await api.post("/api/suggest_fix", {old: oldText, new: newText})).fix); }
+  catch (e) { /* 找不到就不問 */ }
+}
+function offerLearn(fix){
+  if (!fix || S.lex.fixes.some(p => p[0] === fix[0])) return;
+  const others = S.lines.filter(l => l.text.includes(fix[0])).length;
+  toast(`要記住「${fix[0]} → ${fix[1]}」嗎？以後辨識時會自動修正`, false, [
+    {label: others ? `記住，並修正其他 ${others} 句` : "記住", fn: () => learnFix(fix, others > 0)},
+  ]);
+}
+async function learnFix(fix, applyNow = false){
+  try {
+    await saveLex({...S.lex, fixes: [...S.lex.fixes, fix]});
+    if (applyNow) applyFixesToLines(); else toast(`已記住「${fix[0]} → ${fix[1]}」`);
+  } catch (e) { toast("儲存詞庫失敗：" + e.message, true); }
+}
+
+function fixRow(w = "", r = ""){
+  const row = document.createElement("div"); row.className = "fixrow";
+  row.innerHTML = `<input class="fw" placeholder="辨識錯的字"><span>→</span><input class="fr" placeholder="正確的字">` +
+    `<button class="ib" title="刪除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  row.querySelector(".fw").value = w; row.querySelector(".fr").value = r;
+  row.querySelector("button").onclick = () => { row.remove(); if (!$("#lexFixes .fixrow")) showFixEmpty(); };
+  return row;
+}
+function showFixEmpty(){ $("#lexFixes").innerHTML = '<div class="fixempty">還沒有自動修正</div>'; }
+function openLex(){
+  const L = S.lex, mc = S.presets.minecraft || [];
+  $("#lexVocab").value = L.vocab.join("、");
+  $("#lexMc").checked = L.presets.includes("minecraft");
+  $("#lexMcN").textContent = mc.length;
+  $("#lexMcList").textContent = mc.join("、"); $("#lexMcList").hidden = true;
+  $("#lexHot").textContent = "模型一次只能參考大約 20 個詞，目前會用：" + (S.hot.join("、") || "（無）");
+  const box = $("#lexFixes"); box.replaceChildren();
+  if (L.fixes.length) [...L.fixes].reverse().forEach(([w, r]) => box.append(fixRow(w, r)));
+  else showFixEmpty();
+  $("#mLex").hidden = false;
+}
+function collectLex(){
+  const fixes = [...document.querySelectorAll("#lexFixes .fixrow")].reverse()
+    .map(r => [r.querySelector(".fw").value.trim(), r.querySelector(".fr").value.trim()])
+    .filter(([w, r]) => w && r && w !== r);
+  return {vocab: splitWords($("#lexVocab").value), fixes, presets: $("#lexMc").checked ? ["minecraft"] : []};
+}
+$("#bLex").onclick = openLex;
+$("#optLex").onclick = openLex;
+$("#lexMcShow").onclick = e => { e.preventDefault(); $("#lexMcList").hidden = !$("#lexMcList").hidden; };
+$("#lexAdd").onclick = () => {
+  const box = $("#lexFixes"); if (!box.querySelector(".fixrow")) box.replaceChildren();
+  const row = fixRow(); box.prepend(row); row.querySelector(".fw").focus();
+};
+$("#lexSave").onclick = async () => {
+  try { await saveLex(collectLex()); $("#mLex").hidden = true; toast("詞庫已儲存"); }
+  catch (e) { toast("儲存詞庫失敗：" + e.message, true); }
+};
+$("#lexApply").onclick = async () => {
+  try { await saveLex(collectLex()); $("#mLex").hidden = true; applyFixesToLines(); }
+  catch (e) { toast("儲存詞庫失敗：" + e.message, true); }
+};
+
+// ================= 按鈕與快捷鍵 =================
+$("#bOpen").onclick = openFile;
+$("#bTrans").onclick = openTrans;
+$("#bExport").onclick = showExportMenu;
+$("#bUndo").onclick = undo; $("#bRedo").onclick = redo;
+$("#bAdd").onclick = () => addLine(now());
+$("#bSplit").onclick = splitLine; $("#bMerge").onclick = mergeLine; $("#bDel").onclick = deleteLine;
+$("#bSetStart").onclick = () => setEdge("start"); $("#bSetEnd").onclick = () => setEdge("end");
+$("#bKeys").onclick = () => $("#mKeys").hidden = false;
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".modal").hidden = true);
+
+document.addEventListener("keydown", e => {
+  const tag = e.target.tagName, typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.target.isContentEditable;
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  if (k === "Escape"){
+    document.querySelectorAll(".modal").forEach(m => m.hidden = true); $("#fillMenu").hidden = true;
+    if (styleOpen()) closeStyle();
+    if (typing) e.target.blur(); return;
+  }
+  if (ctrl && k.toLowerCase() === "f"){ e.preventDefault(); $("#q").focus(); $("#q").select(); return; }
+  if (ctrl && k.toLowerCase() === "o"){ e.preventDefault(); openFile(); return; }
+  if (ctrl && k.toLowerCase() === "s"){ e.preventDefault(); if (S.path && !S.busy) forceSave(); return; }
+  if (typing || document.querySelector(".modal:not([hidden])") || document.body.classList.contains("home")) return;
+  if (ctrl && k.toLowerCase() === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (ctrl && k.toLowerCase() === "y"){ e.preventDefault(); redo(); return; }
+  if (ctrl) return;
+  const step = e.shiftKey ? 5 : 1;
+  switch (k){
+    case " ": e.preventDefault(); togglePlay(); break;
+    case "ArrowLeft": e.preventDefault(); seekTo(now() - step); ensureVisible(now()); break;
+    case "ArrowRight": e.preventDefault(); seekTo(now() + step); ensureVisible(now()); break;
+    case "ArrowUp": e.preventDefault(); select(Math.max(0, S.sel - 1)); break;
+    case "ArrowDown": e.preventDefault(); select(Math.min(S.lines.length - 1, S.sel + 1)); break;
+    case "Enter": case "F2": if (S.sel >= 0){ e.preventDefault(); startEdit(S.sel); } break;
+    case "Delete": deleteLine(); break;
+    case "[": setEdge("start"); break;
+    case "]": setEdge("end"); break;
+    default:
+      switch (k.toLowerCase()){
+        case "n": addLine(now()); break;
+        case "s": splitLine(); break;
+        case "m": mergeLine(); break;
+      }
+  }
+});
+// 拖放檔案（實際的檔案路徑由視窗程式處理）
+let dragDepth = 0;
+document.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0){ dragDepth = 0; document.body.classList.remove("dragging"); } });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); });
+
+// ================= 啟動 =================
+(function init(){
+  try {
+    const o = JSON.parse(localStorage.transOpts2 || "{}");  // 上次「產生字幕」用的設定
+    if (o.model) $("#optModel").value = o.model;
+    if (o.max_chars) $("#optMax").value = o.max_chars;
+    $("#optTw").checked = !!o.taiwan;
+  } catch {}
+  loadStyle(); loadFonts();
+  setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();
+  requestAnimationFrame(tick);
+  $("#bHome").onclick = goHome; $("#logo").onclick = goHome;
+  const startFile = new URLSearchParams(location.search).get("open");
+  if (startFile) openPath(startFile); else goHome();  // 一打開就是「我的專案」
+})();
+</script>
+</body>
+</html>

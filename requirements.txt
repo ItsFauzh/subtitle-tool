@@ -1,0 +1,8 @@
+faster-whisper==1.2.1
+av>=11,<16
+opencc-python-reimplemented
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
+pywebview==6.2.1
+jieba==0.42.1
+numpy
