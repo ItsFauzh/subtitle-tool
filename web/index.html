@@ -1708,7 +1708,14 @@ function openTrans(){
   $("#mTrans").hidden = false;
   TR.rows = multi() ? S.spk.map(s => ({...s})) : []; TR.info = null;
   setTransMode(multi() ? 2 : 1);
+  if (!multi()){  // 影片裡有好幾條聲軌：直接切到多人分軌
+    const p = S.path;
+    api.get("/api/audio_info?path=" + encodeURIComponent(p)).then(d => {
+      if (S.path === p && d.streams.length > 1 && TR.mode === 1 && !$("#mTrans").hidden) setTransMode(2);
+    }).catch(() => {});
+  }
 }
+const KIND = {speech: "有人講話", quiet: "沒有聲音", other: "沒有人講話", mix: "全部混在一起"};
 // 多人分軌的設定：rows 是每個人（path 空字串 = 影片本身；src 還沒選的話是 undefined）
 const TR = {mode: 1, rows: [], info: null, dur: {}};
 const SPK_COLORS = ["#2b7de9", "#f47b20", "#26a547", "#ff5c9d", "#8b5cf6", "#f2b705", "#12a9a0", "#e5383b"];
@@ -1730,8 +1737,15 @@ async function setTransMode(m){
     if (S.path !== p) return;
     TR.rows.forEach(r => r.path && checkDur(r.path));
   }
-  if (!TR.rows.length){  // 影片裡就有分軌的話先幫忙選好。三軌以上時，第一軌通常是全部混在一起的
-    const st = TR.info.streams, use = st.length >= 3 ? st.slice(1) : st.length === 2 ? st : [];
+  const st = TR.info.streams;
+  if (st.length > 1 && !st[0].kind){  // 先聽過每條聲軌，才知道哪幾條有人講話
+    const info = TR.info; info.listening = true; renderRows();
+    try { (await api.get("/api/track_kinds?path=" + encodeURIComponent(p))).kinds.forEach((k, i) => { if (st[i]) st[i].kind = k.kind; }); } catch {}
+    info.listening = false;
+    if (S.path !== p || TR.info !== info) return;
+  }
+  if (!TR.rows.length){  // 影片裡就有分軌的話，先幫忙選好有人講話的
+    const use = st.length > 1 ? st.filter(x => !x.kind || x.kind === "speech") : [];
     for (const x of use.slice(0, MAX_SPK)) TR.rows.push(newRow({path: "", stream: x.index, name: x.title}));
     while (TR.rows.length < 2) TR.rows.push(newRow());
   }
@@ -1745,8 +1759,8 @@ async function checkDur(path){  // 音訊檔的長度和影片差很多，多半
 }
 function renderRows(){
   const st = TR.info ? TR.info.streams : [];
-  $("#spkNote").textContent = st.length > 1
-    ? `這支影片裡有 ${st.length} 條聲軌${st.length > 2 ? "（第 1 條通常是全部混在一起的）" : ""}，可以直接選，也可以加入另外的音訊檔。`
+  $("#spkNote").textContent = TR.info && TR.info.listening ? `這支影片裡有 ${st.length} 條聲軌，正在聽哪幾條有人講話…`
+    : st.length > 1 ? `這支影片裡有 ${st.length} 條聲軌，已經先選好有人講話的。也可以改選，或加入另外的音訊檔。`
     : "這支影片只有一條聲軌，請加入每個人的音訊檔。音訊要從剪輯好的時間軸匯出，時間才會和影片對得上。";
   $("#spkRows").replaceChildren(...TR.rows.map((r, i) => {
     const d = document.createElement("div"); d.className = "spkrow";
@@ -1758,7 +1772,7 @@ function renderRows(){
     const name = d.querySelector(".textin"); name.value = r.name; name.oninput = () => r.name = name.value;
     const sel = d.querySelector("select");
     if (!hasSrc(r)) sel.add(new Option("請選擇聲軌…", "none"));
-    for (const x of st) sel.add(new Option(st.length === 1 ? "影片的聲音" : `影片聲軌 ${x.index + 1}${x.title ? "（" + x.title + "）" : ""}`, "s" + x.index));
+    for (const x of st) sel.add(new Option(st.length === 1 ? "影片的聲音" : `影片聲軌 ${x.index + 1}${x.title ? "（" + x.title + "）" : ""}${x.kind ? "：" + KIND[x.kind] : ""}`, "s" + x.index));
     if (r.path) sel.add(new Option(basename(r.path), "file"));
     sel.add(new Option("選擇音訊檔…", "pick"));
     const cur = !hasSrc(r) ? "none" : r.path ? "file" : "s" + (r.stream ?? 0); sel.value = cur;
@@ -1806,6 +1820,7 @@ document.querySelectorAll("#spkMode button").forEach(b => b.onclick = () => setT
 $("#spkAdd").onclick = () => { TR.rows.push(newRow()); renderRows(); };
 $("#spkFiles").onclick = async () => { if (py()) addFiles(await py().open_audio()); };
 function checkRows(){
+  if (TR.info && TR.info.listening) return "正在聽每條聲軌，請稍等一下";
   if (TR.rows.length < 2) return "多人分軌至少要有兩個人";
   const i = TR.rows.findIndex(r => !hasSrc(r));
   if (i >= 0) return `請選擇「${TR.rows[i].name || "說話者 " + (i + 1)}」的聲軌`;

@@ -190,21 +190,23 @@ def make_thumb(p, ffmpeg):
 
 
 # ---------------- 波形快取 ----------------
-def peaks_cache_file(path):
+def peaks_cache_file(path, streams=1):
     st = os.stat(path)
     key = f"{os.path.normcase(os.path.abspath(path))}|{st.st_size}|{st.st_mtime_ns}"
+    if streams > 1:  # 多條聲軌的波形是全部混在一起算的
+        key += f"|mix{streams}"
     return CACHE_DIR / "peaks" / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".json")
 
 
-def load_peaks(path):
+def load_peaks(path, streams=1):
     try:
-        return json.loads(peaks_cache_file(path).read_text(encoding="utf-8"))
+        return json.loads(peaks_cache_file(path, streams).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
 
-def save_peaks(path, data):
-    f = peaks_cache_file(path)
+def save_peaks(path, data, streams=1):
+    f = peaks_cache_file(path, streams)
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")

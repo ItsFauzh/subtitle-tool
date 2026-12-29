@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -37,16 +38,56 @@ def audio_info(ffprobe, path):
     return {"duration": duration, "streams": streams}
 
 
-def decode(ffmpeg, path, stream=None, offset=0.0):
+def mix_args(n):
+    """影片有好幾條聲軌時，把全部混在一起的 ffmpeg 參數（ffmpeg 預設只會讀其中一條）。"""
+    if n < 2:
+        return []
+    return ["-filter_complex", "".join(f"[0:a:{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0[mix]",
+            "-map", "[mix]"]
+
+
+def analyze(ffmpeg, path, count):
+    """
+    聽過每條聲軌，回傳 [{"kind": ...}]：
+    speech = 有人講話、quiet = 完全沒聲音、other = 有聲音但沒人講話（遊戲聲、音樂）、mix = 其他聲軌混在一起的
+    """
+    from faster_whisper.vad import get_speech_timestamps
+
+    def listen(i):
+        audio = decode(ffmpeg, path, i)
+        step = RATE // 10
+        n = audio.size // step
+        env = np.sqrt((audio[:n * step].reshape(n, step) ** 2).mean(axis=1)) if n else np.zeros(1)
+        if float(np.abs(audio).max()) < 0.002:
+            return "quiet", env
+        voiced = sum(s["end"] - s["start"] for s in get_speech_timestamps(audio))
+        return ("speech" if voiced > max(audio.size * 0.01, RATE) else "other"), env
+
+    with ThreadPoolExecutor(2) as ex:
+        heard = list(ex.map(listen, range(count)))
+    kinds = [k for k, _ in heard]
+    if count >= 3 and kinds[0] == "speech":  # 第一條的音量幾乎等於其他條加起來 → 它是混音
+        n = min(e.size for _, e in heard)
+        rest = np.sqrt(sum(e[:n] ** 2 for _, e in heard[1:]))
+        first = heard[0][1][:n]
+        if n > 10 and rest.std() > 0 and first.std() > 0 and np.corrcoef(first, rest)[0, 1] > 0.9:
+            kinds[0] = "mix"
+    return [{"kind": k} for k in kinds]
+
+
+def decode(ffmpeg, path, stream=None, offset=0.0, mix=0):
     """
     把一條聲軌解成 16 kHz 單聲道。stream：第幾條聲軌（None = 預設那條）。
+    mix：影片有幾條聲軌要混在一起（一般模式用）。
     offset：這條聲軌比影片晚幾秒開始（負的 = 早開始）；回傳的時間已經對齊影片。
     """
-    cmd = [ffmpeg, "-v", "error", "-i", path, "-vn"]
+    cmd = [ffmpeg, "-v", "error", "-i", path, "-vn"] + mix_args(mix)
     if stream is not None:
         cmd += ["-map", f"0:a:{int(stream)}"]
     # first_pts=0：聲軌不是從 0 秒開始的話，前面補靜音，時間才會對
-    cmd += ["-af", f"aresample={RATE}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-"]
+    if mix < 2:
+        cmd += ["-af", f"aresample={RATE}:async=1:first_pts=0"]
+    cmd += ["-ar", str(RATE), "-ac", "1", "-f", "s16le", "-"]
     proc = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
     raw = np.frombuffer(proc.stdout[:len(proc.stdout) // 2 * 2], dtype=np.int16)
     if raw.size == 0:

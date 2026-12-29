@@ -72,19 +72,29 @@ def find_ffmpeg():
     raise RuntimeError("找不到 ffmpeg，無法讀取音訊")
 
 
+def stream_count(path):
+    """影片裡有幾條聲軌（讀不到就當作 1 條）。"""
+    try:
+        return len(tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path)["streams"])
+    except (OSError, ValueError):
+        return 1
+
+
 _peaks_cache = {}
+_kinds_cache = {}  # 每條聲軌是不是有人講話
 
 
 def compute_peaks(path):
     """用 ffmpeg 把音訊解成單聲道，算出每 10 毫秒的音量，給介面畫波形。"""
     if path in _peaks_cache:
         return _peaks_cache[path]
-    cached = projects.load_peaks(path)  # 之前算過就直接用（大影片要算很久）
+    streams = stream_count(path)
+    cached = projects.load_peaks(path, streams)  # 之前算過就直接用（大影片要算很久）
     if cached:
         _peaks_cache[path] = cached
         return cached
     proc = subprocess.run(
-        [find_ffmpeg(), "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000",
+        [find_ffmpeg(), "-v", "error", "-i", path, "-vn", *tracks.mix_args(streams), "-ac", "1", "-ar", "8000",
          "-f", "s16le", "-"],
         capture_output=True, creationflags=NO_WINDOW)
     raw = np.frombuffer(proc.stdout, dtype=np.int16)
@@ -101,7 +111,7 @@ def compute_peaks(path):
     }
     _peaks_cache[path] = result
     try:
-        projects.save_peaks(path, result)
+        projects.save_peaks(path, result, streams)
     except OSError:
         log_error()
     return result
@@ -141,9 +151,10 @@ class Job:
         out, n = Path(path).with_suffix(".srt"), len(speakers)
 
         def save():
-            self.lines.sort(key=lambda x: x["start"])
-            write_srt(out, self.lines)
-            projects.save_speakers(path, speakers, self.lines)
+            # 不能直接改 self.lines 的順序：介面是照「收到第幾句」來拿的，順序一變就會重複或漏掉
+            lines = sorted(self.lines, key=lambda x: x["start"])
+            write_srt(out, lines)
+            projects.save_speakers(path, speakers, lines)
 
         for i, sp in enumerate(speakers):
             self.who = f"{sp['name']}（{i + 1}/{n}）"
@@ -183,7 +194,9 @@ class Job:
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
                 return
             self.message = "正在分析音訊…"
-            duration, gen = self.engine.transcribe_lines(model, path, taiwan, max_chars, vocab)
+            n = stream_count(path)  # 有好幾條聲軌就全部混在一起，不然只會辨識到第一條
+            src = tracks.decode(find_ffmpeg(), path, mix=n) if n > 1 else path
+            duration, gen = self.engine.transcribe_lines(model, src, taiwan, max_chars, vocab)
             self.status = "running"
             self.message = f"辨識中（{self.device}）"
             out = Path(path).with_suffix(".srt")
@@ -287,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"speakers": projects.load_speakers(path, lines),
                                        "lines": lines, "file": str(srt)})
                 return self._json({"lines": [], "speakers": [], "file": None})
+            if url.path == "/api/track_kinds":
+                if path not in _kinds_cache:
+                    _kinds_cache[path] = tracks.analyze(find_ffmpeg(), path, min(stream_count(path), 16))
+                return self._json({"kinds": _kinds_cache[path]})
             if url.path == "/api/audio_info":
                 return self._json(tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path))
             if url.path == "/api/projects":
