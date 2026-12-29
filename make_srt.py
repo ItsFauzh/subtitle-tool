@@ -43,10 +43,19 @@ MODEL_ALIASES = {
 def load_model(name: str):
     """優先用顯示卡；失敗就退回 CPU。回傳 (模型, 裝置名稱)。"""
     name = MODEL_ALIASES.get(name, name)
+    root = model_dir()
     try:
-        return WhisperModel(name, device="cuda", compute_type="float16"), "GPU"
+        return WhisperModel(name, device="cuda", compute_type="float16", download_root=root), "GPU"
     except Exception:  # noqa: BLE001
-        return WhisperModel(name, device="cpu", compute_type="int8"), "CPU"
+        return WhisperModel(name, device="cpu", compute_type="int8", download_root=root), "CPU"
+
+
+def model_dir():
+    try:
+        from paths import MODEL_DIR
+        return MODEL_DIR
+    except ImportError:
+        return None
 
 
 def parse_vocab(vocab):
