@@ -48,10 +48,10 @@ header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;ba
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
 
 /* 時間軸（畫面最下方） */
-#timeline{padding:6px 10px 8px}
+#timeline{position:relative;padding:6px 10px 8px}
 #tlwrap{position:relative;height:170px}
-#tl{position:absolute;left:216px;top:0;width:calc(100% - 216px);height:100%;display:block}
-#heads{position:absolute;left:0;top:0;bottom:0;width:208px;font-size:12px}
+#tl{position:absolute;left:calc(var(--heads,208px) + 8px);top:0;width:calc(100% - var(--heads,208px) - 8px);height:100%;display:block}
+#heads{position:absolute;left:0;top:0;bottom:0;width:var(--heads,208px);font-size:12px}
 #heads .hh{height:22px;display:flex;align-items:center;color:var(--dim);font-size:10px;padding:0 5px}
 #hLanes,#hTracks{position:absolute;left:0;right:0}
 #hTracks{overflow-y:auto;scrollbar-width:none}
@@ -80,7 +80,7 @@ input[type=range]{accent-color:var(--accent);cursor:pointer}
 #zoom{width:140px}
 
 /* 播放工具列 */
-#toolbar{display:flex;align-items:center;gap:4px;padding:0 4px;height:44px;background:transparent;border:0}
+#toolbar{position:relative;display:flex;align-items:center;gap:4px;padding:0 4px;height:44px;background:transparent;border:0}
 #play{width:38px;height:38px;border-radius:12px;border:0;background:var(--accent);color:var(--onaccent);cursor:pointer;display:grid;place-items:center;margin-right:10px}
 #play:hover{background:var(--accent2)}
 #play svg{width:16px;height:16px}
@@ -88,7 +88,19 @@ input[type=range]{accent-color:var(--accent);cursor:pointer}
 #clock span{color:var(--dim)}
 
 /* 主區域：左邊字幕清單、右邊影片 */
-main{display:grid;grid-template-columns:420px minmax(0,1fr);gap:12px;min-height:0}
+main{position:relative;display:grid;grid-template-columns:var(--side,420px) minmax(0,1fr);gap:12px;min-height:0}
+/* 可以拖曳的交界處 */
+.split{position:absolute;z-index:4;touch-action:none}
+.split::after{content:"";position:absolute;border-radius:2px;background:var(--accent);opacity:0;transition:opacity .15s}
+.split:hover::after,.split.on::after{opacity:1}
+.split.v{cursor:col-resize;width:12px;top:0;bottom:0}
+.split.v::after{left:5px;width:3px;top:0;bottom:0}
+.split.h{cursor:row-resize;height:10px;left:0;right:0;top:-10px}
+.split.h::after{top:3px;height:3px;left:0;right:0}
+#spSide{left:var(--side,420px)}
+#spHeads{left:calc(var(--heads,208px) - 2px)}
+body.sizing-v,body.sizing-v *{cursor:col-resize!important}
+body.sizing-h,body.sizing-h *{cursor:row-resize!important}
 #stage{position:relative;background:#000;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line)}
 #vbox{position:relative;flex:1;min-height:0}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
@@ -102,7 +114,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 /* 字幕清單 */
 #side{display:flex;flex-direction:column;min-height:0;gap:8px}
 .searchrow{display:flex;gap:8px}
-.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+.search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
 .search:focus-within{border-color:var(--focus)}
 .search svg{width:15px;height:15px;color:var(--dim);flex:none}
 .search input{flex:1;background:transparent;border:0;outline:0;min-width:0;user-select:text}
@@ -128,7 +140,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 mark{background:#facc15;color:#111;border-radius:2px}
 .fl{background:rgba(248,113,113,.25);border-bottom:2px solid var(--warn);border-radius:2px}
 .placeholder{color:var(--dim);text-align:center;padding:40px 20px;line-height:1.8}
-.foot{display:flex;gap:14px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.foot{white-space:nowrap;overflow:hidden;display:flex;gap:14px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
 .foot b{color:var(--text);font-family:var(--mono);font-weight:500}
 #saveState{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 
@@ -334,10 +346,11 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
         <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
       </div>
     </section>
-
+    <div class="split v" id="spSide" title="左右拖曳調整大小，點兩下恢復預設"></div>
   </main>
 
   <section class="panel" id="toolbar">
+    <div class="split h" data-tl title="上下拖曳調整大小，點兩下恢復預設"></div>
     <button id="play" title="播放／暫停（空白鍵）"></button>
     <div id="clock">0:00.000 <span>/ 0:00</span></div>
     <button class="tb" id="bSpeed" title="播放速度">1×</button>
@@ -356,6 +369,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
   </section>
 
   <section class="panel" id="timeline">
+    <div class="split h" data-tl title="上下拖曳調整大小，點兩下恢復預設"></div>
     <div class="tlinfo">
       <span class="tag">這句</span>
       <span>開始 <b id="iStart">-</b></span>
@@ -376,6 +390,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
         <div id="hLanes"></div><div id="hTracks"></div>
       </div>
       <canvas id="tl"></canvas>
+      <div class="split v" id="spHeads" title="左右拖曳調整大小，點兩下恢復預設"></div>
     </div>
   </section>
 
@@ -473,6 +488,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <kbd>Ctrl+滾輪</kbd><span>在時間軸上縮放</span>
     </div>
     <p class="note">時間軸：點一下跳到該位置；拖曳字幕方塊的左右邊緣可以調整時間；在空白處點兩下新增一句。自己加入的音軌可以左右拖曳對齊；音軌太多時，按住 Shift 滾動滾輪可以上下捲動。</p>
+    <p class="note">字幕清單、預覽畫面、時間軸的交界處都可以拖曳，調整成你要的大小；點兩下恢復預設。</p>
     <div class="actions"><button class="btn primary" data-close>知道了</button></div>
   </div>
 </div>
@@ -1115,14 +1131,57 @@ const tracksH = () => multi() ? S.spk.length * (laneH() + 3) - 3 : TRACK_H;
 const ROW_GAP = 4;
 const capTop = () => RULER + 6;
 const audTop = () => capTop() + tracksH() + 9;
-const rowH = () => { const n = shown().length; return n <= 1 ? 90 : n === 2 ? 58 : 44; };
+// 使用者拉過時間軸的高度（SIZE.tl）的話，音軌會平均分滿；沒拉過就用預設的高度
+const rowH = () => {
+  const n = shown().length;
+  if (SIZE.tl) return clamp((audH() + ROW_GAP) / Math.max(1, n) - ROW_GAP, 40, 400);
+  return n <= 1 ? 90 : n === 2 ? 58 : 44;
+};
 const rowsH = () => { const n = shown().length; return n ? n * (rowH() + ROW_GAP) - ROW_GAP : 44; };
-const audH = () => Math.min(rowsH(), Math.max(92, Math.floor(innerHeight * 0.24)));
+const audH = () => SIZE.tl ? Math.max(44, clamp(SIZE.tl, TL_MIN, tlMax()) - audTop() - 6 - SCROLL_H)
+  : Math.min(rowsH(), Math.max(92, Math.floor(innerHeight * 0.24)));
+const tlHeight = () => audTop() + audH() + 6 + SCROLL_H;
 function layoutTl(){
-  $("#tlwrap").style.height = audTop() + audH() + 6 + SCROLL_H + "px";
+  $("#tlwrap").style.height = tlHeight() + "px";
   renderHeads(); draw();
 }
-window.addEventListener("resize", layoutTl);
+// ---- 調整各區塊的大小（記在這台電腦上） ----
+const SIZE = {side: 0, heads: 0, tl: 0};  // 0 = 預設
+try { const o = JSON.parse(localStorage.paneSize || "{}"); for (const k in SIZE) if (o[k] > 0) SIZE[k] = +o[k]; } catch {}
+const TL_MIN = 120, tlMax = () => Math.max(TL_MIN, innerHeight - 370);  // 上面的影片至少留 180 像素
+const sideMax = () => Math.max(280, innerWidth - 32 - 12 - 360);
+// 視窗變小時只是暫時縮小，記住的大小不變，視窗放大就會回來
+function applySizes(){
+  const css = document.body.style, set = (k, v) => v ? css.setProperty(k, v + "px") : css.removeProperty(k);
+  set("--side", SIZE.side && clamp(SIZE.side, 280, sideMax()));
+  set("--heads", SIZE.heads && clamp(SIZE.heads, 170, 460));
+  layoutTl(); resizeCanvas();
+}
+window.addEventListener("resize", applySizes);
+function splitter(el, key, get, dir){  // dir：滑鼠往右／往下移 1 像素，大小要加還是減
+  const vert = el.classList.contains("v"), cls = vert ? "sizing-v" : "sizing-h";
+  let from = null;
+  el.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+    from = {at: vert ? e.clientX : e.clientY, size: get()}; el.classList.add("on"); document.body.classList.add(cls);
+  });
+  el.addEventListener("pointermove", e => {
+    if (!from) return;
+    const d = (vert ? e.clientX : e.clientY) - from.at; if (!d) return;
+    const [lo, hi] = {side: [280, sideMax()], heads: [170, 460], tl: [TL_MIN, tlMax()]}[key];
+    SIZE[key] = Math.round(clamp(from.size + d * dir, lo, hi)); applySizes();
+  });
+  const end = () => {
+    if (!from) return;
+    from = null; el.classList.remove("on"); document.body.classList.remove(cls); localStorage.paneSize = JSON.stringify(SIZE);
+  };
+  el.addEventListener("pointerup", end); el.addEventListener("lostpointercapture", end);
+  el.addEventListener("dblclick", e => { e.stopPropagation(); SIZE[key] = 0; localStorage.paneSize = JSON.stringify(SIZE); applySizes(); });
+}
+splitter($("#spSide"), "side", () => $("#side").offsetWidth, 1);
+splitter($("#spHeads"), "heads", () => $("#heads").offsetWidth, 1);
+document.querySelectorAll("[data-tl]").forEach(el => splitter(el, "tl", tlHeight, -1));
 const clipColor = l => multi() ? mixColor(colorOf(l), TL.clip, 0.5) : TL.clip;
 // 波形：每 3 像素畫一根圓角細柱。off = 音軌往後移幾秒
 function waveRange(p, off, x0, x1, color, top, h){
@@ -2326,7 +2385,7 @@ document.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; docu
     if (o.max_chars) $("#optMax").value = o.max_chars;
     $("#optTw").checked = !!o.taiwan;
   } catch {}
-  loadStyle(); loadFonts();
+  applySizes(); loadStyle(); loadFonts();
   setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();
   requestAnimationFrame(tick);
   $("#bHome").onclick = goHome; $("#logo").onclick = goHome;

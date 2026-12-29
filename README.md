@@ -44,6 +44,10 @@
 
 建安裝檔：`powershell -ExecutionPolicy Bypass -File installer\build.ps1`（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)），產出在 `dist\`。
 
+### 調整版面
+
+字幕清單、預覽畫面、時間軸的交界處都可以拖曳調整大小，點兩下恢復預設。
+
 ### 音軌
 
 - 影片裡有幾條聲軌，時間軸就顯示幾條，播放時全部聽得到
