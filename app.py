@@ -30,6 +30,7 @@ import webview
 
 import projects
 import render
+import tracks
 import updater
 from srt_io import parse_srt, write_srt
 
@@ -120,21 +121,55 @@ class Job:
         self.message = ""
         self.progress = 0.0
         self.lines = []
+        self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
         self.stop = threading.Event()
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None):
         self.reset()
         self.status = "loading"
         self.message = "正在啟動辨識引擎…"
         self.thread = threading.Thread(
-            target=self._run, args=(path, model_name, taiwan, max_chars, vocab), daemon=True)
+            target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or []), daemon=True)
         self.thread.start()
 
-    def _run(self, path, model_name, taiwan, max_chars, vocab):
+    def _run_tracks(self, path, model, taiwan, max_chars, vocab, speakers):
+        """多人分軌：每條聲軌各自辨識，再依時間合在一起。每句的 spk 是第幾個人。"""
+        out, n = Path(path).with_suffix(".srt"), len(speakers)
+
+        def save():
+            self.lines.sort(key=lambda x: x["start"])
+            write_srt(out, self.lines)
+            projects.save_speakers(path, speakers, self.lines)
+
+        for i, sp in enumerate(speakers):
+            self.who = f"{sp['name']}（{i + 1}/{n}）"
+            self.status, self.message = "loading", f"正在讀取 {sp['name']} 的聲軌…"
+            try:
+                audio = tracks.decode(find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
+            except RuntimeError as e:
+                raise RuntimeError(f"{sp['name']}：{e}") from e
+            if self.stop.is_set():
+                break
+            duration, gen = self.engine.transcribe_lines(model, audio, taiwan, max_chars, vocab)
+            self.status = "running"
+            for line in gen:
+                if self.stop.is_set():
+                    break
+                with self.lock:
+                    self.lines.append({**line, "spk": i})
+                self.progress = (i + min(line["end"] / duration, 1.0)) / n if duration else 0
+            del audio
+            self.progress = (i + 1) / n
+            if self.stop.is_set():
+                break
+        with self.lock:
+            save()
+
+    def _run(self, path, model_name, taiwan, max_chars, vocab, speakers):
         try:
             if self.engine is None:
                 import make_srt
@@ -143,6 +178,10 @@ class Job:
                 self.message = f"正在載入模型 {model_name}（第一次使用要先下載，請稍候）…"
                 self.models[model_name] = self.engine.load_model(model_name)
             model, self.device = self.models[model_name]
+            if speakers:
+                self._run_tracks(path, model, taiwan, max_chars, vocab, speakers)
+                self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
+                return
             self.message = "正在分析音訊…"
             duration, gen = self.engine.transcribe_lines(model, path, taiwan, max_chars, vocab)
             self.status = "running"
@@ -159,6 +198,7 @@ class Job:
                     self.progress = min(line["end"] / duration, 1.0)
             with self.lock:
                 write_srt(out, self.lines)
+                projects.save_speakers(path, [], self.lines)
             if self.stop.is_set():
                 self.status = "stopped"
             else:
@@ -172,6 +212,26 @@ class Job:
 JOB = Job()
 RENDER = render.Render(DATA_DIR / ".cache")  # 輸出有樣式的字幕影片
 UPDATER = updater.Updater()  # 安裝版的自動更新
+
+
+def clean_speakers(items):
+    """檢查介面傳來的說話者資料，只留需要的欄位。"""
+    out = []
+    for i, s in enumerate((items or [])[:tracks.MAX_TRACKS]):
+        color = str(s.get("color", ""))
+        stream = s.get("stream")
+        out.append({
+            "name": str(s.get("name", "")).strip()[:30] or f"說話者 {i + 1}",
+            "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#2b7de9",
+            "path": str(s.get("path") or ""),  # 空的 = 影片本身
+            "stream": None if stream is None else max(0, int(stream)),
+            "offset": max(-36000.0, min(36000.0, float(s.get("offset") or 0))),
+        })
+    return out
+
+
+def safe_name(s):
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .") or "_"
 
 
 # ---------------- 本機伺服器 ----------------
@@ -223,8 +283,12 @@ class Handler(BaseHTTPRequestHandler):
                         text = data.decode("utf-8-sig")
                     except UnicodeDecodeError:
                         text = data.decode("cp950", errors="replace")
-                    return self._json({"lines": parse_srt(text), "file": str(srt)})
-                return self._json({"lines": [], "file": None})
+                    lines = parse_srt(text)
+                    return self._json({"speakers": projects.load_speakers(path, lines),
+                                       "lines": lines, "file": str(srt)})
+                return self._json({"lines": [], "speakers": [], "file": None})
+            if url.path == "/api/audio_info":
+                return self._json(tracks.audio_info(render.find_ffprobe(find_ffmpeg()), path))
             if url.path == "/api/projects":
                 return self._json({"projects": projects.list_projects()})
             if url.path == "/api/thumb":
@@ -253,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                 with JOB.lock:
                     return self._json({
                         "status": JOB.status, "message": JOB.message,
-                        "progress": JOB.progress, "device": JOB.device,
+                        "progress": JOB.progress, "device": JOB.device, "who": JOB.who,
                         "total": len(JOB.lines), "lines": JOB.lines[since:],
                     })
             if url.path == "/api/render/status":
@@ -290,9 +354,13 @@ class Handler(BaseHTTPRequestHandler):
                 model = data.get("model", "breeze")
                 if model not in MODELS:
                     return self._error("不認識的辨識模式")
+                speakers = clean_speakers(data.get("speakers"))
+                for s in speakers:
+                    if s["path"] and not Path(s["path"]).is_file():
+                        return self._error(f"找不到 {s['name']} 的音訊檔")
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
-                          str(data.get("vocab", ""))[:2000])
+                          str(data.get("vocab", ""))[:2000], speakers)
                 return self._json({"ok": True})
             if url.path == "/api/lexicon":
                 import lexicon
@@ -355,7 +423,29 @@ class Handler(BaseHTTPRequestHandler):
                 if not path.lower().endswith(".srt"):
                     return self._error("只能存成 .srt 檔")
                 write_srt(path, data["lines"])
+                if data.get("video"):  # 專案本身的字幕（不是另外匯出的）：也記下每句是誰講的
+                    projects.save_speakers(data["video"], clean_speakers(data.get("speakers")), data["lines"])
                 return self._json({"ok": True, "file": path})
+            if url.path == "/api/export_each":
+                # 每個人各存一個 SRT；已經有同名的檔案就先問，不直接蓋掉
+                folder, used, files = Path(data["dir"]), set(), []
+                if not folder.is_dir():
+                    return self._error("找不到資料夾")
+                for i, s in enumerate(clean_speakers(data["speakers"])):
+                    lines = [x for x in data["lines"] if int(x.get("spk") or 0) == i]
+                    if not lines:
+                        continue
+                    name = safe_name(f"{data['stem']}_{s['name']}")
+                    if name.lower() in used:
+                        name += f"_{i + 1}"
+                    used.add(name.lower())
+                    files.append((folder / f"{name}.srt", lines))
+                exists = [f.name for f, _ in files if f.exists()]
+                if exists and not data.get("overwrite"):
+                    return self._json({"exists": exists})
+                for f, lines in files:
+                    write_srt(f, lines)
+                return self._json({"ok": True, "files": [str(f) for f, _ in files]})
             self._error("not found", 404)
         except Exception as e:  # noqa: BLE001
             log_error()
@@ -409,6 +499,17 @@ class Api:
     def open_file(self):
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, file_types=MEDIA_FILTER)
         return result[0] if result else None
+
+    def open_audio(self):
+        """選一個或多個音訊檔（多人分軌用）。"""
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=MEDIA_FILTER)
+        return list(result) if result else []
+
+    def choose_folder(self, directory=""):
+        result = WINDOW.create_file_dialog(webview.FileDialog.FOLDER, directory=directory or "")
+        if not result:
+            return None
+        return result if isinstance(result, str) else result[0]
 
     SAVE_TYPES = {"srt": ("SRT 字幕 (*.srt)", ".srt"),
                   "mov": ("透明背景字幕影片 (*.mov)", ".mov"),

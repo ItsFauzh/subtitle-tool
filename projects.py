@@ -4,6 +4,7 @@
   projects.json        專案清單
   .cache/peaks/*.json  波形（依影片路徑、大小、修改時間決定，影片換了就會重算）
   .cache/thumbs/*.jpg  專案縮圖
+  speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
 """
 
 import hashlib
@@ -18,6 +19,7 @@ from paths import DATA_DIR
 
 PROJ_FILE = DATA_DIR / "projects.json"
 CACHE_DIR = DATA_DIR / ".cache"
+SPEAKER_DIR = DATA_DIR / "speakers"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 STATE_FIELDS = {"name": str, "pos": float, "pps": float, "view": float,
                 "duration": float, "lines": int, "sel": int}
@@ -115,13 +117,55 @@ def relocate(pid, new_path):
         if p is None:
             return None
         items = [x for x in items if x["id"] not in (pid, new_id)]
+        p_old_video = p["video"]
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
+    old_spk = speaker_file(p_old_video)
+    if old_spk.exists():
+        speaker_file(new_path).write_bytes(old_spk.read_bytes())
     old_thumb = thumb_file(pid)
     if old_thumb.exists():
         old_thumb.unlink()
     return p
+
+
+# ---------------- 多人分軌：每句是誰講的 ----------------
+def speaker_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.json"
+
+
+def _key(line):
+    return (round(float(line["start"]) * 1000), round(float(line["end"]) * 1000), str(line.get("text", "")).strip())
+
+
+def save_speakers(video, speakers, lines):
+    f = speaker_file(video)
+    if not speakers and not f.exists():
+        return
+    f.parent.mkdir(parents=True, exist_ok=True)
+    data = {"speakers": speakers, "lines": [[*_key(x), int(x.get("spk") or 0)] for x in lines] if speakers else []}
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, f)
+
+
+def load_speakers(video, lines):
+    """讀出說話者，並把每句是誰講的（spk）填回從 SRT 讀到的 lines。"""
+    try:
+        data = json.loads(speaker_file(video).read_text(encoding="utf-8"))
+        speakers, saved = data["speakers"], data["lines"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    if not speakers:
+        return []
+    exact = {(s, e, t): k for s, e, t, k in saved}
+    by_start = {s: k for s, e, t, k in saved}  # 在別的軟體改過文字的話，用開始時間對
+    for x in lines:
+        s, e, t = _key(x)
+        k = exact.get((s, e, t), by_start.get(s, 0))
+        x["spk"] = k if 0 <= k < len(speakers) else 0
+    return speakers
 
 
 # ---------------- 縮圖 ----------------

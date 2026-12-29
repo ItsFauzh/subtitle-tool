@@ -80,7 +80,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）
     prompt = "以下是繁體中文的字幕，包含標點符號。"
     segments, info = model.transcribe(
-        str(src),
+        src if hasattr(src, "dtype") else str(src),  # 檔案路徑，或已經解好的聲音（多人分軌）
         language="zh",
         vad_filter=True,  # 自動跳過沒有人聲的片段
         vad_parameters={"min_silence_duration_ms": 500},
