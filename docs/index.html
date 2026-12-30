@@ -119,6 +119,20 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 }
 @media(max-height:640px) and (max-width:559px){.stage{min-height:210px} .says p{font-size:15px;line-height:1.65}}
 
+/* 產生字幕要多久：兩條用同樣的速度跑，字幕那條先到。--w 是佔 20 分鐘的多少 */
+#time{padding-top:130px}
+.bars{display:grid;gap:22px;margin-top:36px}
+.bars p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:calc(var(--w)*100%);min-width:10em;font-weight:700}
+.bars b{font:700 1.5rem/1.4 var(--round)}
+.bars i{display:block;height:44px;margin-top:6px;border-radius:9px;width:calc(var(--w)*100%);background:var(--clip)}
+.bars .go i{background:var(--accent)} .bars .go b{color:var(--accent)}
+.js .bars i{clip-path:inset(0 100% 0 0 round 9px)}
+.js .bars.in i{clip-path:inset(0 0 0 0 round 9px);transition:clip-path calc(var(--w)*3s) linear .5s}
+#time dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:0 40px;margin-top:40px;border-bottom:1px solid var(--line)}
+#time dl div{grid-template-columns:auto 1fr;border:0}
+#time .note{margin-top:14px;color:var(--dim);font-size:15px;max-width:46em}
+@media(max-width:860px){.bars .go p{justify-content:start} #time dl{grid-template-columns:1fr} #time dl div{grid-template-columns:5.5em 1fr} #time dl div+div{border-top:1px solid var(--line)}}
+
 /* 可以做到什麼 */
 #can{padding-top:130px}
 #can,#get,#faq{scroll-margin-top:-70px}
@@ -272,6 +286,20 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
   </div></div>
 </section>
 
+<section id="time" class="wrap">
+  <h2 class="rise"><span class="nb">20 分鐘的影片，</span><span class="nb">大約 4 分 15 秒</span></h2>
+  <div class="bars rise">
+    <div style="--w:1"><p>影片長度 <b>20:00</b></p><i></i></div>
+    <div class="go" style="--w:.2125"><p>產生字幕 <b>4:15</b></p><i></i></div>
+  </div>
+  <dl class="rise">
+    <div><dt>處理器</dt><dd>Intel Core i5-12400F</dd></div>
+    <div><dt>顯示卡</dt><dd>NVIDIA RTX 3060 Ti，<span class="nb">8 GB</span></dd></div>
+    <div><dt>記憶體</dt><dd>32 GB</dd></div>
+  </dl>
+  <p class="note rise">在上面這台電腦實際測的，每台電腦會不一樣，沒有 NVIDIA 顯示卡會慢很多。影片檔有好幾 GB 的話，讀檔可能再多將近一分鐘。第一次下載模型的時間不算在內。</p>
+</section>
+
 <section id="can" class="wrap">
   <h2 class="rise"><span class="nb">改字幕，</span><span class="nb">也在同一個視窗裡</span></h2>
   <div class="grid">
@@ -316,7 +344,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
   <h2 class="rise">常見問題</h2>
   <div class="qs">
     <details><summary>我的影片會被傳到網路上嗎？</summary><p>不會。辨識、斷句、匯出都在你的電腦上執行。程式只有在下載模型、元件和檢查更新時才會連網路。</p></details>
-    <details><summary>產生字幕要多久？</summary><p>看你的顯示卡。開發時用一張 NVIDIA 顯示卡測試，5 分鐘的影片大約花了 74 秒。</p></details>
+    <details><summary>產生字幕要多久？</summary><p>看你的顯示卡。用 RTX 3060 Ti 測試，20 分鐘的影片大約 4 分 15 秒。</p></details>
     <details><summary>辨識會完全正確嗎？</summary><p>不會，匯出前請自己看過一遍。名字和專有名詞可以先加進「我的詞庫」，會比較準。</p></details>
     <details><summary>安裝時 Windows 跳出「已保護您的電腦」？</summary><p>因為這個安裝檔沒有購買數位簽章。確認檔案是從這個網站或 GitHub 下載的，再按「其他資訊」→「仍要執行」。</p></details>
     <details><summary>只能用在 Minecraft 影片嗎？</summary><p>不是，只要是講中文的影片都可以用，不是麥塊影片的話，把「麥塊詞彙優化」關掉就好。</p></details>
