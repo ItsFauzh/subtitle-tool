@@ -1,4 +1,4 @@
-"""可以在字幕樣式裡直接下載的免費字型（都是 SIL Open Font License，影片和商業用途都可以用）。
+"""可以在字幕樣式裡直接下載的免費字型（都是開放授權，影片和商業用途都可以用）。
 
 下載後放在使用者資料夾的 fonts 裡，只有這個軟體會用到，不會裝進 Windows。
 """
@@ -10,6 +10,7 @@ import urllib.request
 from paths import DATA_DIR
 
 GOOGLE = "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/"
+CUBIC = "https://raw.githubusercontent.com/ACh-K/Cubic-11/4c566f7d6cc5c05ee360fe9cff56b5da1fcafd4d/fonts/ttf/"
 GENSEN = "https://raw.githubusercontent.com/ButTaiwan/gensen-font/d347d3fffcb45e08857052433a0b432ed4f7ace8/otf/TW/"
 FONTS = {  # id：(網址, 大小, 檔案指紋)
     "gensen2-h": (GENSEN + "GenSenRounded2TW-H.otf", 15684388,
@@ -22,6 +23,18 @@ FONTS = {  # id：(網址, 大小, 檔案指紋)
                    "864727d210d54f2537bbe23b3a839436c3992af72de9322af5270897246bd44f"),
     "wenkai-b": (GOOGLE + "lxgwwenkaitc/LXGWWenKaiTC-Bold.ttf", 12881104,
                  "5c9feadfd928f3ae3860e7d001ad3d0d0c55b0157fff08cd4d51b51aca677f23"),
+    "cubic11": (CUBIC + "Cubic_11.ttf", 2773732,
+                "0193f5f033612496df6b45ee92ac3b335bc6a5a24ff95da55ca87b33e57dcf62"),
+    "iansui": (GOOGLE + "iansui/Iansui-Regular.ttf", 9420560,
+               "6e6340d80d618a42b48ade9370c34fa37a8210750c6fbc8efe65f23716538a2b"),
+    "marker": (GOOGLE + "lxgwmarkergothic/LXGWMarkerGothic-Regular.ttf", 3187360,
+               "e6a55cfd5f18dc393f92670a164397a69242cb4eabe1d3feb5dc22fc4947a8ba"),
+    "lubrifont": (GOOGLE + "wdxllubrifonttc/WDXLLubrifontTC-Regular.ttf", 10345168,
+                  "acae31588d34ba66a51a6271209bdcbb6105962f0f77a74729e69e3938f96775"),
+    "chocolate": (GOOGLE + "chocolateclassicalsans/ChocolateClassicalSans-Regular.ttf", 12183000,
+                  "e6345f3d92c7a9b7044c31a87d9b61f50220b08c0f1dcc2736e94c2aa587ce03"),
+    "serif-black": (GOOGLE + "notoseriftc/NotoSerifTC%5Bwght%5D.ttf", 16851596,
+                    "0077e18f57c6908f4a000969880940bdb0dad057c0e8d98b49dc364c3d1b09c6"),
 }
 DIR = DATA_DIR / "fonts"
 _lock = threading.Lock()

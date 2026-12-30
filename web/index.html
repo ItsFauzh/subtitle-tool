@@ -53,15 +53,16 @@ header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;ba
 /* 動畫。關起來的東西會先淡出，才真的消失（display 也一起延後），淡出時點不到 */
 button,.search,.textin,.spk{transition:background-color .25s,border-color .25s,color .25s,opacity .25s,box-shadow .25s,scale .25s var(--ease)}
 button:active:not(:disabled){scale:.95}
-.modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow{transition:opacity var(--t) var(--ease),translate var(--t) var(--ease),scale var(--t) var(--ease),height var(--t) var(--ease),margin-top var(--t) var(--ease),display var(--t) allow-discrete}
+.modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow,#fontList{transition:opacity var(--t) var(--ease),translate var(--t) var(--ease),scale var(--t) var(--ease),height var(--t) var(--ease),margin-top var(--t) var(--ease),display var(--t) allow-discrete}
 .modal>.card{transition:translate var(--t) var(--ease),scale var(--t) var(--ease)}
-.modal[hidden],.menu[hidden],.fpanel[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden],#replRow[hidden]{opacity:0;pointer-events:none}
+.modal[hidden],.menu[hidden],.fpanel[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden],#replRow[hidden],#fontList[hidden]{opacity:0;pointer-events:none}
 .menu[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden]{translate:0 -8px}
 .modal[hidden]>.card,.fpanel[hidden]{translate:0 14px;scale:.97}
 #replRow{height:36px;overflow:hidden}
 #replRow[hidden]{height:0;margin-top:-8px}
 @starting-style{
-  .modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow{opacity:0}
+  .modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow,#fontList{opacity:0}
+  #fontList{height:0}
   .menu,#job,#rjob,#bUpd{translate:0 -8px}
   .modal>.card,.fpanel{translate:0 14px;scale:.97}
   #replRow{height:0;margin-top:-8px}
@@ -295,6 +296,21 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 .look.add{background:var(--panel2);border:1px dashed var(--line);color:var(--dim)}
 .look .del{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:18px;text-align:center;display:none}
 .look:hover .del{display:block}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+#stFont{display:flex;align-items:center;justify-content:space-between;gap:8px;width:230px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+#stFont>svg{width:14px;height:14px;flex:none;color:var(--dim);transition:rotate var(--t) var(--ease)}
+#stFont[aria-expanded=true]>svg{rotate:180deg}
+#fontList{height:264px;overflow-y:auto;background:var(--panel2);border-radius:8px}
+#fontList[hidden]{height:0;display:none}
+#fontList::-webkit-scrollbar{width:10px}
+#fontList::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel2)}
+#fontList h5{margin:0;padding:10px 12px 4px;font-size:12px;font-weight:500;color:var(--dim)}
+.fopt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:40px;padding:0 12px;border:0;background:transparent;color:var(--text);cursor:pointer;text-align:left;content-visibility:auto;contain-intrinsic-height:40px}
+.fopt:hover,.fopt:focus-visible{background:var(--hover);outline:0}
+.fopt.on{color:var(--accent)}
+.fopt small{flex:none;color:var(--dim);font-size:12px}
+.fontname{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px;line-height:1.5}
+.fontname svg{display:block;height:20px;width:auto;max-width:100%}
 #stMore{margin:14px 0 4px}
 #stMore summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
 .prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;white-space:nowrap}
@@ -597,7 +613,9 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <div class="looks" id="lkMore"></div>
     <h4>我的樣式</h4>
     <div class="looks" id="lkMine"></div>
-    <label>字型 <select id="stFont"></select></label>
+    <div class="frow">字型
+      <button id="stFont" aria-haspopup="listbox" aria-expanded="false" aria-controls="fontList"><span id="stFontName"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div id="fontList" role="listbox" aria-label="字型" hidden></div>
     <label>大小 <span class="rng"><input type="range" id="stSize" min="2" max="20" step="0.25"><span class="val" id="stSizeV"></span></span></label>
     <label>離底部 <span class="rng"><input type="range" id="stPos" min="0" max="95" step="0.5"><span class="val" id="stPosV"></span></span></label>
     <label>水平位置 <span class="rng"><input type="range" id="stX" min="0" max="100" step="0.5"><span class="val" id="stXV"></span></span></label>
@@ -2116,15 +2134,21 @@ const CAP_COLORS = [["黑", "#111111"], ["橘", "#f47b20"], ["紅", "#e5383b"], 
   ["藍", "#2b7de9"], ["青", "#12a9a0"], ["綠", "#26a547"], ["黃", "#f2b705"]];
 // reg：Windows 字型清單裡的名稱（用來判斷有沒有安裝）；family + weight：瀏覽器裡用的名稱
 const CAP_FONTS = [  // 有安裝的才會出現在選單
-  {id: "gensen2-h", label: "源泉圓體 H（特粗）", family: "GenSenRounded2 TW", weight: 900, reg: "GenSenRounded2 TW H"},
-  {id: "gensen2-b", label: "源泉圓體 B（粗）", family: "GenSenRounded2 TW", weight: 700, reg: "GenSenRounded2 TW B"},
-  {id: "gensen-h", label: "源泉圓體 H（特粗，舊版）", family: "GenSenRounded TW", weight: 900, reg: "GenSenRounded TW H"},
-  {id: "gensen-b", label: "源泉圓體 B（粗，舊版）", family: "GenSenRounded TW", weight: 700, reg: "GenSenRounded TW B"},
+  {id: "gensen2-h", label: "源泉圓體 特粗", family: "GenSenRounded2 TW", weight: 900, reg: "GenSenRounded2 TW H"},
+  {id: "gensen2-b", label: "源泉圓體 粗", family: "GenSenRounded2 TW", weight: 700, reg: "GenSenRounded2 TW B"},
+  {id: "gensen-h", label: "源泉圓體 特粗（舊版）", family: "GenSenRounded TW", weight: 900, reg: "GenSenRounded TW H"},
+  {id: "gensen-b", label: "源泉圓體 粗（舊版）", family: "GenSenRounded TW", weight: 700, reg: "GenSenRounded TW B"},
   {id: "huninn", label: "jf 粉圓", family: "jf-openhuninn-2.0", weight: 400, reg: "jf-openhuninn"},
-  {id: "noto-black", label: "Noto Sans TC Black", family: "Noto Sans TC", weight: 900, reg: "Noto Sans TC"},
-  {id: "shs-heavy", label: "思源黑體 Heavy", family: "Source Han Sans TC", weight: 900, reg: "Source Han Sans TC Heavy"},
-  {id: "wenkai-b", label: "霞鶩文楷（粗）", family: "LXGW WenKai TC", weight: 700, reg: "LXGW WenKai TC Bold"},
-  {id: "jhenghei-b", label: "微軟正黑體（粗）", family: "Microsoft JhengHei", weight: 700, reg: "Microsoft JhengHei Bold"},
+  {id: "noto-black", label: "Noto Sans TC 特粗", family: "Noto Sans TC", weight: 900, variable: true, reg: "Noto Sans TC"},
+  {id: "shs-heavy", label: "思源黑體 特粗", family: "Source Han Sans TC", weight: 900, reg: "Source Han Sans TC Heavy"},
+  {id: "wenkai-b", label: "霞鶩文楷 粗", family: "LXGW WenKai TC", weight: 700, reg: "LXGW WenKai TC Bold"},
+  {id: "cubic11", label: "俐方體 11 號", family: "Cubic 11", weight: 400, reg: "Cubic 11"},
+  {id: "iansui", label: "芫荽", family: "Iansui", weight: 400, reg: "Iansui"},
+  {id: "marker", label: "霞鶩漫黑", family: "LXGW Marker Gothic", weight: 400, reg: "LXGW Marker Gothic"},
+  {id: "lubrifont", label: "滑油字", family: "WDXL Lubrifont TC", weight: 400, reg: "WDXL Lubrifont TC"},
+  {id: "chocolate", label: "朱古力黑體", family: "Chocolate Classical Sans", weight: 400, reg: "Chocolate Classical Sans"},
+  {id: "serif-black", label: "Noto Serif TC 特粗", family: "Noto Serif TC", weight: 900, variable: true, reg: "Noto Serif TC"},
+  {id: "jhenghei-b", label: "微軟正黑體 粗", family: "Microsoft JhengHei", weight: 700, reg: "Microsoft JhengHei Bold"},
 ];
 // 一個樣式的外觀。數字 0 = 沒有；color 是主要顏色（多人字幕時是每個人的顏色），tint 決定它用在哪個部分
 //   stroke 外框、stroke2 第二層外框、solid 立體厚度（null = 跟外框一樣）、shadow 陰影、glow 發光、bar 底色條、gap 字距
@@ -2143,7 +2167,8 @@ const LOOKS = [
   {name: "霓虹發光", fonts: ROUND, color: "#19c8ff", tint: "glow", stroke: 0.45, solid: 0, lineC: "#0b7fd0", glow: 1},
 ];
 const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, ...LOOK0};
-let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], FONT_DL = {have: [], sizes: {}};
+let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], FONT_DL = {have: [], sizes: {}, names: {}};
+let PC_FONTS = [], pcFaces = [];  // 電腦裡其他適合繁體中文的字型
 const partColor = (st, part) => st.tint === part ? st.color : st[part + "C"];
 var styleSpk = 0;  // 樣式面板正在改誰的顏色
 function curColor(){ return multi() ? S.spk[styleSpk].color : CAP.color; }
@@ -2156,7 +2181,7 @@ function setColor(c){
   styleChanged();
 }
 
-const fontOf = id => CAP_FONTS.find(f => f.id === id) || CAP_FONTS.find(f => f.id === "jhenghei-b");
+const fontOf = id => CAP_FONTS.find(f => f.id === id) || PC_FONTS.find(f => f.id === id) || CAP_FONTS.find(f => f.id === "jhenghei-b");
 // 在軟體裡下載的字型用自己的名字（dl-…），才不會蓋掉電腦裡同一家的其他粗細
 const capFont = (st, px) => { const f = fontOf(st.font); return `${f.weight} ${px}px "${FONT_DL.have.includes(f.id) ? "dl-" + f.id : f.family}", "Microsoft JhengHei", sans-serif`; };
 function isDarkColor(hex){
@@ -2354,23 +2379,68 @@ function loadStyle(){
 }
 // 字型選單：先列可以用的，再列可以下載的
 function fillFonts(){
-  const sel = $("#stFont"); sel.replaceChildren();
-  for (const f of CAP_FONTS) if (INSTALLED.includes(f.id)) sel.add(new Option(f.label, f.id));
-  const more = CAP_FONTS.filter(f => !INSTALLED.includes(f.id) && FONT_DL.sizes[f.id]);
-  if (!more.length) return;
-  const g = document.createElement("optgroup"); g.label = "免費下載（選了就會下載）";
-  for (const f of more) g.append(new Option(`${f.label}　${Math.round(FONT_DL.sizes[f.id] / 1048576)} MB`, "get:" + f.id));
-  sel.append(g);
+  const list = $("#fontList"), top = list.scrollTop; list.replaceChildren();
+  const group = (title, fonts, get) => {
+    if (!fonts.length) return;
+    const h = document.createElement("h5"); h.textContent = title; list.append(h);
+    for (const f of fonts){
+      const b = document.createElement("button"); b.className = "fopt"; b.dataset.id = f.id; b.setAttribute("role", "option"); b.title = f.label;
+      b.append(fontName(f));
+      if (get){ const s = document.createElement("small"); s.textContent = `下載 ${Math.round(FONT_DL.sizes[f.id] / 1048576)} MB`; b.append(s); }
+      b.onclick = () => get ? getFont(f.id) : chooseFont(f.id);
+      list.append(b);
+    }
+  };
+  group("可以用的字型", [...CAP_FONTS, ...PC_FONTS].filter(f => INSTALLED.includes(f.id)));
+  group("免費下載（選了就會下載）", CAP_FONTS.filter(f => !INSTALLED.includes(f.id) && FONT_DL.sizes[f.id]), true);
+  list.scrollTop = top; markFont();
+}
+// 字型的名字，用那個字型自己的樣子顯示；還沒下載的用事先畫好的圖
+function fontName(f){
+  const s = document.createElement("span"), pic = FONT_DL.names[f.id]; s.className = "fontname";
+  if (pic) s.innerHTML = `<svg viewBox="0 0 ${pic.w} 112" fill="currentColor" aria-hidden="true"><path d="${pic.d}"/></svg>`;
+  else { s.textContent = f.label; s.style.font = capFont({font: f.id}, 18); }
+  return s;
+}
+function markFont(){
+  document.querySelectorAll(".fopt").forEach(b => { const on = b.dataset.id === CAP.font; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  if ($("#stFont").dataset.id !== CAP.font || !$("#stFontName").firstChild){
+    $("#stFont").dataset.id = CAP.font; $("#stFont").title = fontOf(CAP.font).label; $("#stFontName").replaceChildren(fontName(fontOf(CAP.font)));
+  }
+}
+function openFonts(open){
+  const list = $("#fontList"), was = !list.hidden;
+  list.hidden = !open; $("#stFont").setAttribute("aria-expanded", open);
+  if (open && !was) requestAnimationFrame(() => { const on = list.querySelector(".on"); list.scrollTop = on ? on.offsetTop - list.offsetTop - 100 : 0; });
+}
+async function chooseFont(id){
+  CAP.font = id; await document.fonts.load(capFont(CAP, 40)).catch(() => {}); styleChanged();
+}
+// 電腦裡的字型：後端找出適合繁體中文的，這裡用字型的全名載入，粗細才不會選錯
+function usePcFonts(found){
+  pcFaces.forEach(f => document.fonts.delete(f)); pcFaces = [];
+  const name = w => w <= 200 ? "極細" : w <= 350 ? "細" : w <= 450 ? "一般" : w <= 550 ? "中等" : w <= 650 ? "中粗" : w <= 750 ? "粗" : "特粗";
+  const known = f => CAP_FONTS.some(k => INSTALLED.includes(k.id) && k.weight === f.weight && f.full.toLowerCase().startsWith(k.reg.toLowerCase()));
+  PC_FONTS = found.filter(f => !known(f)).map((f, i) => {
+    const alone = found.filter(x => x.label === f.label).length === 1 && f.weight > 350 && f.weight <= 450;
+    let family = f.family;
+    if (!f.variable){
+      family = "pc-" + i;
+      const face = new FontFace(family, [f.full, f.ps].filter(Boolean).map(n => `local(${JSON.stringify(n)})`).join(", "), {weight: String(f.weight)});
+      document.fonts.add(face); pcFaces.push(face);
+    }
+    return {id: `pc:${f.full}:${f.weight}`, label: f.label + (alone ? "" : " " + name(f.weight)), family, weight: f.weight};
+  });
+  INSTALLED.push(...PC_FONTS.map(f => f.id));
 }
 // 載入在軟體裡下載的字型
 async function useFont(id){
-  const face = new FontFace("dl-" + id, `url("/api/font?id=${id}&t=${encodeURIComponent(TOKEN)}")`, {weight: id === "noto-black" ? "100 900" : String(fontOf(id).weight)});
+  const face = new FontFace("dl-" + id, `url("/api/font?id=${id}&t=${encodeURIComponent(TOKEN)}")`, {weight: fontOf(id).variable ? "100 900" : String(fontOf(id).weight)});
   document.fonts.add(await face.load());
   if (!FONT_DL.have.includes(id)) FONT_DL.have.push(id);
 }
 let fontBusy = "";
 async function getFont(id){
-  $("#stFont").value = CAP.font;
   if (fontBusy) return toast("正在下載另一個字型，請等它完成");
   fontBusy = id;
   const name = fontOf(id).label;
@@ -2394,9 +2464,10 @@ async function getFont(id){
 async function loadFonts(){
   try {
     const got = await api.get("/api/fonts"), names = got.fonts.map(n => n.toLowerCase());
-    FONT_DL = {have: [], sizes: got.sizes};
+    FONT_DL = {have: [], sizes: got.sizes, names: got.names};
     for (const id of got.have) await useFont(id).catch(() => {});
     INSTALLED = CAP_FONTS.filter(f => FONT_DL.have.includes(f.id) || names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
+    usePcFonts(got.pc);
   } catch {}
   if (!INSTALLED.includes("jhenghei-b")) INSTALLED.push("jhenghei-b");
   fillFonts(); loadStyle(); syncStyleForm();
@@ -2427,7 +2498,7 @@ function syncStyleForm(){
     if (p.check) p.check.checked = !!CAP.fill2;
     if (p.dot){ p.input.value = p.get(); p.dot.style.background = p.get(); p.dot.hidden = !!p.check && !CAP.fill2; }
   }
-  $("#stFont").value = CAP.font;
+  markFont();
   $("#stSize").value = CAP.size; $("#stSizeV").textContent = CAP.size + "%";
   $("#stPos").value = CAP.pos; $("#stPosV").textContent = CAP.pos + "%";
   $("#stX").value = CAP.x; $("#stXV").textContent = CAP.x + "%";
@@ -2548,7 +2619,7 @@ function openStyle(){
   $("#bStyle").classList.add("on"); drawCap();
 }
 function closeStyle(){
-  $("#pStyle").hidden = true; $("#bStyle").classList.remove("on"); drawCap();
+  $("#pStyle").hidden = true; $("#bStyle").classList.remove("on"); openFonts(false); drawCap();
 }
 let panelDrag = null;
 $("#pStyleHead").addEventListener("mousedown", e => {
@@ -2570,11 +2641,18 @@ $("#pStyleClose").onclick = closeStyle;
 $("#stDone").onclick = closeStyle;
 (function buildStyleForm(){
   buildParts(); buildLooks();
-  const sel = $("#stFont");
-  sel.onchange = async () => {
-    if (sel.value.startsWith("get:")) return getFont(sel.value.slice(4));
-    CAP.font = sel.value; await document.fonts.load(capFont(CAP, 40)).catch(() => {}); styleChanged();
-  };
+  $("#stFont").onclick = () => openFonts($("#fontList").hidden);
+  // 清單打開時：上下鍵選、Enter 套用、Esc 只關清單
+  $("#pStyle").addEventListener("keydown", e => {
+    const list = $("#fontList"), all = [...list.querySelectorAll(".fopt")];
+    if (list.hidden || !(list.contains(e.target) || e.target === $("#stFont"))) return;
+    if (e.key === "Escape"){ e.stopPropagation(); openFonts(false); $("#stFont").focus(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+      e.preventDefault(); e.stopPropagation();
+      const at = all.indexOf(document.activeElement), from = at < 0 ? all.findIndex(b => b.classList.contains("on")) - (e.key === "ArrowDown" ? 1 : -1) : at;
+      all[clamp(from + (e.key === "ArrowDown" ? 1 : -1), 0, all.length - 1)].focus();
+    } else if (e.key === "Enter" && list.contains(e.target)){ e.preventDefault(); e.stopPropagation(); e.target.click(); }
+  });
   for (const [id, key] of [["#stSize", "size"], ["#stPos", "pos"], ["#stX", "x"]])
     $(id).addEventListener("input", e => { CAP[key] = +e.target.value; styleChanged(); });
   $("#stCenter").onclick = () => { CAP.x = 50; styleChanged(); };

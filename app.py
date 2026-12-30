@@ -33,6 +33,7 @@ import numpy as np
 import webview
 
 import capfonts
+import pcfonts
 import projects
 import render
 import tracks
@@ -416,7 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/render/status":
                 return self._json(RENDER.state())
             if url.path == "/api/fonts":
-                return self._json({"fonts": render.installed_fonts(), **capfonts.state()})
+                return self._json({"fonts": render.installed_fonts(), "pc": pcfonts.scan(), **capfonts.state(),
+                                   "names": json.loads((WEB_DIR / "fontnames.json").read_text(encoding="utf-8"))})
             if url.path == "/api/font":
                 p = capfonts.path(q.get("id", [""])[0])
                 return self._send_file(p) if p else self._error("找不到字型", 404)
