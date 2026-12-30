@@ -19,7 +19,7 @@ button,input,select{font:inherit;color:inherit}
 /* 頂部列 */
 header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;background:var(--panel);box-shadow:0 1px 0 var(--line)}
 .logo{font-weight:800;font-size:16px;display:flex;align-items:center;gap:9px;letter-spacing:1px}
-.logo i{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#3b8bff);display:grid;place-items:center;color:var(--onaccent);font-style:normal;font-size:13px;font-weight:900}
+.logo svg{width:28px;height:28px;flex:none}
 .fname{color:var(--dim);max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spacer{flex:1}
 .btn{height:32px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -302,7 +302,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <body>
 <div id="app">
   <header>
-    <div class="logo" id="logo" title="回到我的專案"><i>字</i>字幕產生器</div>
+    <div class="logo" id="logo" title="回到我的專案"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</div>
     <button class="btn" id="bHome" title="回到我的專案">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>我的專案</button>
     <div class="fname" id="fname"></div>
@@ -508,7 +508,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <kbd>空白鍵</kbd><span>播放／暫停</span>
       <kbd>← →</kbd><span>倒退／前進 1 秒（加 Shift 為 5 秒）</span>
       <kbd>↑ ↓</kbd><span>上一句／下一句</span>
-      <kbd>Enter</kbd><span>編輯這句的文字（編輯中按 Enter 完成，Esc 取消）</span>
+      <kbd>Enter</kbd><span>編輯這句的文字（編輯中按 Enter 完成，Esc 取消；播放中會先暫停，改完從這句繼續播放）</span>
       <kbd>[ ]</kbd><span>把開始／結束時間設成播放位置</span>
       <kbd>N</kbd><span>在播放位置新增一句</span>
       <kbd>S</kbd><span>在播放位置切開這句</span>
@@ -659,7 +659,7 @@ async function openFile(){
 
 async function openPath(p){
   if (S.busy) return toast("辨識中，完成後才能開啟其他影片");
-  await saveNow(); await saveProjState(); await flushTracks();
+  endEdit(); await saveNow(); await saveProjState(); await flushTracks();
   let proj;
   try { proj = (await api.post("/api/projects/open", {path: p})).project; }
   catch (e) { return toast("無法開啟：" + e.message, true); }
@@ -744,7 +744,7 @@ function leaveHome(){
 async function goHome(){
   if (S.busy) return toast("辨識中，完成後才能回到專案列表");
   if (!S.path) return showHome();
-  await saveNow(); await saveProjState(); await flushTracks();
+  endEdit(); await saveNow(); await saveProjState(); await flushTracks();
   const items = await loadProjects();  // 先準備好列表再切換，畫面才不會先空一下
   await switchPage(() => {
     video.pause(); video.removeAttribute("src"); video.load(); showHome(items);
@@ -998,32 +998,45 @@ function lineStats(l){
   const n = countChars(l.text), d = Math.max(0.001, l.end - l.start);
   return {n, d, cps: n / d};
 }
+function makeRow(l, key){
+  const st = lineStats(l), warn = st.cps > 9;
+  const row = document.createElement("div"); row.className = "row"; row.key = key;
+  // 兩行卡片：上面是編號、時間範圍、字數，下面是字幕文字
+  row.innerHTML = `<div class="meta"><span class="idx"></span>` +
+    `<span class="t">${fmtShort(l.start)} → ${fmtShort(l.end)}</span>` +
+    (multi() ? `<button class="spk" title="點一下可以改成別人講的"><i class="dot" style="background:var(--spk${laneOf(l)})"></i>${esc(spkOf(l).name)}</button>` : "") +
+    `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></div>` +
+    `<span class="x">${highlight(l.text)}</span>`;
+  return row;
+}
+// 只重畫內容有變的那幾句：從頭、從尾各比對到不一樣的地方，只換中間那段。整份重畫的話，字幕多的時候每改一句都會卡一下
 function renderList(){
-  const frag = document.createDocumentFragment();
-  let shown = 0;
+  const mode = [S.query, S.showFill, multi()].join("|"), want = [], keys = [];
   S.lines.forEach((l, i) => {
     if (S.query && !l.text.includes(S.query)) return;
-    shown++;
-    const st = lineStats(l);
-    const row = document.createElement("div");
-    row.className = "row" + (i === S.sel ? " sel" : "");
-    row.dataset.i = i;
-    const warn = st.cps > 9;
-    // 兩行卡片：上面是編號、時間範圍、字數，下面是字幕文字
-    row.innerHTML = `<div class="meta"><span class="idx">${i + 1}</span>` +
-      `<span class="t">${fmtShort(l.start)} → ${fmtShort(l.end)}</span>` +
-      (multi() ? `<button class="spk" title="點一下可以改成別人講的"><i class="dot" style="background:var(--spk${laneOf(l)})"></i>${esc(spkOf(l).name)}</button>` : "") +
-      `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></div>` +
-      `<span class="x">${highlight(l.text)}</span>`;
-    frag.appendChild(row);
+    want.push(i); keys.push([mode, l.start, l.end, multi() ? laneOf(l) + spkOf(l).name : "", l.text].join("|"));
   });
-  if (!shown){
+  if (!want.length){
     const ph = document.createElement("div"); ph.className = "placeholder";
     ph.innerHTML = !S.path ? "先開啟一支影片" : S.query ? "找不到「" + esc(S.query) + "」" :
       S.busy ? "辨識中，字幕會陸續出現在這裡…" : "還沒有字幕<br>按右上角「產生字幕」開始";
-    frag.appendChild(ph);
+    list.replaceChildren(ph);
+  } else {
+    if (list.querySelector(":scope > .placeholder")) list.replaceChildren();
+    const old = [...list.children]; let a = 0, b = old.length, e = want.length;
+    while (a < b && a < e && old[a].key === keys[a]) a++;
+    while (b > a && e > a && old[b - 1].key === keys[e - 1]){ b--; e--; }
+    const frag = document.createDocumentFragment(), after = old[b] || null;
+    for (let k = a; k < e; k++) frag.appendChild(makeRow(S.lines[want[k]], keys[k]));
+    if (a === 0 && !after) list.replaceChildren(frag);
+    else { for (let k = a; k < b; k++) old[k].remove(); list.insertBefore(frag, after); }
+    let k = 0;
+    for (const row of list.children){
+      const i = want[k++];
+      if (row.dataset.i !== String(i)){ row.dataset.i = i; row.querySelector(".idx").textContent = i + 1; }
+      row.classList.toggle("sel", i === S.sel);
+    }
   }
-  list.replaceChildren(frag);
   $("#fCount").textContent = S.lines.length;
   updateFillCount(); updateInfo();
 }
@@ -1059,31 +1072,55 @@ list.addEventListener("click", e => {
   const tag = e.target.closest(".spk");
   if (tag){ e.stopPropagation(); return showSpkMenu(+tag.closest(".row").dataset.i, tag); }
   const row = e.target.closest(".row"); if (!row || e.target.isContentEditable) return;
-  select(+row.dataset.i);
+  if (e.detail > 1 && clicked >= 0) return;  // 點兩下的第二下：第一下已經跳過去了，影片不用再跳一次
+  clicked = +row.dataset.i; select(clicked);
 });
+// 點兩下是改第一下點到的那句（第一下可能會讓清單捲動，第二下就會落在別句上）
+let clicked = -1;
+list.addEventListener("mousedown", e => { if (e.detail === 1) clicked = -1; });
 list.addEventListener("dblclick", e => {
-  const row = e.target.closest(".row"); if (row && !e.target.closest(".spk")) startEdit(+row.dataset.i);
+  const row = e.target.closest(".row"); if (row && !e.target.closest(".spk") && !e.target.isContentEditable) startEdit(clicked >= 0 ? clicked : +row.dataset.i);
 });
 
 let editing = null;
+// 播放中開始改字：影片先暫停，改完再從那一句的開頭繼續播放。本來就暫停的話，改完也不會自己播放
+let resume = false, resumeTimer = null;
+function resumePlay(wait){
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    if (drag) return resumePlay(200);  // 正在拖時間軸，放開再播放
+    if (!resume || editing) return;
+    resume = false;
+    if (S.path && !document.querySelector(".modal:not([hidden])")) video.play().catch(() => {});
+  }, wait);
+}
 function startEdit(i){
   if (S.busy) return toast("辨識中，完成後才能編輯");
   const row = list.querySelector(`.row[data-i="${i}"]`); if (!row) return;
   const x = row.querySelector(".x"), l = S.lines[i];
-  editing = {i, x, original: l.text};
+  clearTimeout(resumeTimer);
+  if (!video.paused){ resume = true; video.pause(); }
+  editing = {i, x, original: l.text, start: l.start}; row.key = null;  // key 清掉，改完這一列才會重畫
   x.textContent = l.text; x.contentEditable = "plaintext-only"; x.focus({preventScroll: true}); showRow(row);
   const range = document.createRange(); range.selectNodeContents(x);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
   x.addEventListener("keydown", editKey); x.addEventListener("blur", finishEdit, {once: true});
 }
 function editKey(e){
-  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); editing && editing.x.blur(); }
-  else if (e.key === "Escape"){ e.preventDefault(); if (editing){ editing.cancel = true; editing.x.blur(); } }
+  if (e.isComposing) return;  // 輸入法還在選字，這時的 Enter 和 Esc 是給輸入法用的
+  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); if (editing){ editing.key = true; editing.x.blur(); } }
+  else if (e.key === "Escape"){ e.preventDefault(); if (editing){ editing.key = editing.cancel = true; editing.x.blur(); } }
   e.stopPropagation();
 }
+// 正在改字時要換影片或回到專案列表：先把改到一半的字留下來，也不用再繼續播放
+function endEdit(){ if (editing) editing.x.blur(); resume = false; }
 function finishEdit(){
   if (!editing) return;
-  const {i, x, original, cancel} = editing; editing = null;
+  const {i, x, original, cancel, start, key} = editing; editing = null;
+  if (resume){
+    if (!document.hasFocus()) resume = false;  // 切到別的視窗，就先停著
+    else { seekTo(start + 0.001, true); ensureVisible(start); resumePlay(key ? 0 : 500); }  // 用滑鼠點旁邊的話等一下，可能是要接著改另一句
+  }
   x.removeEventListener("keydown", editKey); x.removeAttribute("contenteditable");
   const text = x.innerText.replace(/\s+/g, " ").trim();
   if (cancel || text === original){ renderList(); return; }
@@ -1208,7 +1245,11 @@ function rowGoal(row, side){
 }
 function showRow(row, jump){  // 捲到看得見這一句；已經看得見就不動
   if (!list.clientHeight) return;
-  if (jump){ scrolls.delete(list); for (let k = 0; k < 3; k++) list.scrollTop = rowGoal(row, 0.5); return; }  // 捲過去才知道真正的高度，所以多對幾次
+  if (jump){  // 捲過去、畫出來之後才知道每句真正的高度，所以接下來幾格再對準幾次
+    scrolls.delete(list); let k = 8;
+    const aim = () => { if (row.isConnected && !scrolls.has(list)){ list.scrollTop = rowGoal(row, 0.5); if (--k) requestAnimationFrame(aim); } };
+    return aim();
+  }
   const s = scrolls.get(list), at = s ? Math.min(s.to, list.scrollHeight - list.clientHeight) : list.scrollTop, a = rowGoal(row, 0), b = rowGoal(row, 1);
   if (a >= at && b <= at) return;
   const side = a < at ? 0 : 1; glideScroll(list, side ? b : a);
@@ -1892,7 +1933,7 @@ function exportAudio(){
 }
 
 // ================= 播放 =================
-function togglePlay(){ if (!S.path) return; video.paused ? video.play() : video.pause(); }
+function togglePlay(){ if (!S.path) return; resume = false; video.paused ? video.play() : video.pause(); }
 function updatePlayIcon(){ const ic = video.paused ? ICON_PLAY : ICON_PAUSE; $("#play").innerHTML = ic; $("#vplay").innerHTML = ic; }
 $("#play").onclick = togglePlay; $("#vplay").onclick = togglePlay;
 $("#vbox").addEventListener("click", e => { if (!e.target.closest("#capBox")) togglePlay(); });
@@ -2591,6 +2632,19 @@ new MutationObserver(all => {
 }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"]});
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".modal").hidden = true);
 
+// 用滑鼠按過的按鈕不要留著焦點，不然接著按空白或 Enter 會變成再按一次那個按鈕（例如又跳出選檔案的視窗）
+document.addEventListener("click", e => {
+  const b = e.detail > 0 && e.target.closest("button");
+  if (b && b === document.activeElement && !b.closest(".modal")) b.blur();
+}, true);
+// 空白鍵只用來播放／暫停。打字的地方、勾選框、下拉選單和跳出來的視窗維持原本的用法
+const ownSpace = el => el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && el.type !== "range") || !!el.closest?.(".modal:not([hidden])");
+for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
+  if ((e.key !== " " && e.code !== "Space") || e.ctrlKey || e.altKey || e.metaKey || ownSpace(e.target)) return;
+  e.preventDefault();
+  if (type === "keydown" && !e.repeat && !holding() && !document.querySelector(".modal:not([hidden])") && !document.body.classList.contains("home")) togglePlay();
+}, true);
+
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName, typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.target.isContentEditable;
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
@@ -2610,7 +2664,6 @@ document.addEventListener("keydown", e => {
   if (ctrl) return;
   const step = e.shiftKey ? 5 : 1;
   switch (k){
-    case " ": e.preventDefault(); togglePlay(); break;
     case "ArrowLeft": e.preventDefault(); seekTo(now() - step, true); ensureVisible(now()); break;
     case "ArrowRight": e.preventDefault(); seekTo(now() + step, true); ensureVisible(now()); break;
     case "ArrowUp": e.preventDefault(); select(Math.max(0, S.sel - 1)); break;

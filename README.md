@@ -9,6 +9,8 @@
 - **聽得懂台灣國語**：使用聯發科針對台灣口音訓練的語音模型
 - **會判斷一句話在哪裡結束**，不是湊滿字數就硬切
 
+**[介紹網站](https://itsfauzh.github.io/subtitle-tool/)**｜**[下載](https://github.com/ItsFauzh/subtitle-tool/releases/latest)**
+
 ![字幕產生器的編輯畫面：左邊是字幕清單，右邊是影片預覽，下面是時間軸](docs/editor.png)
 
 <sub>編輯畫面（圖中是示範用的影片和字幕）</sub>

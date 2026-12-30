@@ -44,7 +44,7 @@ section{scroll-margin-top:24px}
 /* 開頭 */
 header{display:flex;align-items:center;gap:22px;height:72px}
 .logo{display:flex;align-items:center;gap:10px;font-family:var(--round);font-size:18px;color:var(--text);text-decoration:none;margin-right:auto}
-.logo i{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#3b8bff);display:grid;place-items:center;color:var(--onaccent);font-style:normal;font-size:15px}
+.logo svg{width:32px;height:32px;flex:none}
 header a.t{color:var(--dim);text-decoration:none;font-size:15px}
 header a.t:hover{color:var(--text)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 24px;border-radius:12px;font-weight:700;text-decoration:none;white-space:nowrap;
@@ -60,6 +60,7 @@ h1 .l{display:block}
 .lead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 48px;align-items:end;margin:22px 0 38px}
 .lead p{max-width:33em;color:#c3cfdb}
 .cta{display:grid;grid-template-columns:auto auto;justify-content:start;gap:10px 12px}
+[data-count]{display:block;color:var(--text)}
 .cta small{grid-column:1/-1;color:var(--dim);font-size:14px;line-height:1.5}
 @media(max-width:860px){.lead{grid-template-columns:1fr}}
 @media(max-width:400px){.cta{column-gap:8px} .cta .btn{padding:0 13px;gap:6px;font-size:15px}}
@@ -223,7 +224,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 </svg>
 
 <header class="wrap">
-  <a class="logo" href="#hero"><i>字</i>字幕產生器</a>
+  <a class="logo" href="#hero"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</a>
   <a class="t" href="https://github.com/ItsFauzh/subtitle-tool">GitHub</a>
   <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest">下載</a>
 </header>
@@ -236,7 +237,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
     <div class="cta">
       <a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>下載 Windows 版</a>
       <a class="btn" href="#how">看它怎麼運作</a>
-      <small>免費，不用註冊。<span data-ver></span></small>
+      <small>免費，不用註冊。<span data-ver></span><span data-count></span></small>
     </div>
   </div>
 

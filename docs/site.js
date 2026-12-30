@@ -246,9 +246,11 @@ requestAnimationFrame(function loop(ts){
   nav.step(dt); requestAnimationFrame(loop);
 });
 
-// 下載按鈕直接指到最新的安裝檔；查不到的話就維持連到 GitHub 的下載頁
-fetch("https://api.github.com/repos/ItsFauzh/subtitle-tool/releases/latest").then(r => r.ok ? r.json() : null).then(d => {
-  const f = d && d.assets.find(a => a.name.endsWith(".exe")); if (!f) return;
+// 下載按鈕直接指到最新的安裝檔，並顯示下載次數（GitHub 算的，所有版本加起來）；查不到的話就維持連到 GitHub 的下載頁
+fetch("https://api.github.com/repos/ItsFauzh/subtitle-tool/releases?per_page=100").then(r => r.ok ? r.json() : null).then(all => {
+  const exe = r => r.assets.find(a => a.name.endsWith(".exe")), list = (all || []).filter(r => !r.draft && !r.prerelease && exe(r));
+  const d = list[0], f = d && exe(d); if (!f) return;
+  $("[data-count]").textContent = `已下載 ${list.reduce((n, r) => n + exe(r).download_count, 0).toLocaleString("zh-TW")} 次`;
   $$("[data-dl]").forEach(a => a.href = f.browser_download_url);
   $("[data-ver]").textContent = `目前版本 ${d.tag_name.replace(/^v/, "")}，安裝檔 ${Math.round(f.size / 1048576)} MB。`;
 }).catch(() => {});
