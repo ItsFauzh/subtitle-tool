@@ -9,6 +9,7 @@
   --text:#e6eef6; --dim:#8b9aab;
   --accent:#5cc8ff; --accent2:#85d6ff; --onaccent:#032539; --warn:#f87171; --sel:rgba(92,200,255,.12);
   --font:"Microsoft JhengHei UI","Segoe UI",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
+  --t:.35s; --ease:cubic-bezier(.22,.7,.25,1);  /* 動畫：開關視窗和選單的時間、快出慢停 */
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 var(--font);overflow:hidden;user-select:none}
@@ -46,6 +47,31 @@ header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;ba
 @keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+
+/* 動畫。關起來的東西會先淡出，才真的消失（display 也一起延後），淡出時點不到 */
+button,.search,.textin,.spk{transition:background-color .25s,border-color .25s,color .25s,opacity .25s,box-shadow .25s,scale .25s var(--ease)}
+button:active:not(:disabled){scale:.95}
+.modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow{transition:opacity var(--t) var(--ease),translate var(--t) var(--ease),scale var(--t) var(--ease),height var(--t) var(--ease),margin-top var(--t) var(--ease),display var(--t) allow-discrete}
+.modal>.card{transition:translate var(--t) var(--ease),scale var(--t) var(--ease)}
+.modal[hidden],.menu[hidden],.fpanel[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden],#replRow[hidden]{opacity:0;pointer-events:none}
+.menu[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden]{translate:0 -8px}
+.modal[hidden]>.card,.fpanel[hidden]{translate:0 14px;scale:.97}
+#replRow{height:36px;overflow:hidden}
+#replRow[hidden]{height:0;margin-top:-8px}
+@starting-style{
+  .modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow{opacity:0}
+  .menu,#job,#rjob,#bUpd{translate:0 -8px}
+  .modal>.card,.fpanel{translate:0 14px;scale:.97}
+  #replRow{height:0;margin-top:-8px}
+}
+/* 專案列表和編輯畫面互相切換 */
+#home{view-transition-name:home}
+::view-transition{pointer-events:none}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.4s;animation-timing-function:var(--ease)}
+::view-transition-new(home):only-child{animation-name:homeIn}
+::view-transition-old(home):only-child{animation-name:homeOut}
+@keyframes homeIn{from{opacity:0;translate:0 18px}}
+@keyframes homeOut{to{opacity:0;translate:0 18px}}
 
 /* 時間軸（畫面最下方） */
 #timeline{position:relative;padding:6px 10px 8px}
@@ -126,10 +152,13 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 #list{flex:1;overflow-y:auto;padding:8px}
 #list::-webkit-scrollbar{width:10px}
 #list::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel)}
-.row{position:relative;padding:7px 10px 8px 14px;border-radius:8px;cursor:pointer;margin-bottom:2px}
+.row{position:relative;padding:7px 10px 8px 14px;border-radius:8px;cursor:pointer;margin-bottom:2px;transition:background-color var(--t);
+  content-visibility:auto;contain-intrinsic-size:auto 53.4px}  /* 看不到的句子先不排版，字幕很多時才不會卡 */
 .row:hover{background:var(--panel2)}
 .row.sel{background:var(--sel)}
-.row.sel::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent)}
+.row::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent);opacity:0;scale:1 .3;transition:opacity var(--t),scale var(--t) var(--ease)}
+.row.sel::before{opacity:1;scale:1}
+.row .t{transition:color var(--t)}
 .row .meta{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim)}
 .row .idx{min-width:24px;opacity:.7}
 .row.sel .t{color:var(--accent)}
@@ -203,10 +232,11 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 #stSpkRow[hidden]{display:none!important}
 #spkMenu button{display:flex;align-items:center;gap:8px}
 #projGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.pcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}
+.pcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .3s,transform .3s var(--ease)}
 .pcard:hover{border-color:var(--focus);transform:translateY(-2px)}
 .pcard .thumb{position:relative;aspect-ratio:16/9;background:#0a0e13;display:grid;place-items:center}
-.pcard .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pcard .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity var(--t)}
+.pcard .thumb img.in{opacity:1}
 .pcard .ph svg{width:36px;height:36px;color:var(--line)}
 .pcard .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:4px}
 .pcard .miss{position:absolute;left:8px;top:8px;background:#dc2626;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px}
@@ -263,8 +293,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 .card input[type=range]{width:200px}
 .card .val{font-family:var(--mono);color:var(--dim);font-size:12px;min-width:38px;text-align:right}
 .rng{display:flex;align-items:center;gap:8px}
-#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);padding:10px 18px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none;z-index:60;max-width:70vw;display:flex;align-items:center;gap:12px}
-#toast.show.act{pointer-events:auto;padding:8px 8px 8px 18px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);padding:10px 18px;border-radius:20px;opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease);pointer-events:none;z-index:60;max-width:70vw;display:flex;align-items:center;gap:12px}
+#toast.act{padding:8px 8px 8px 18px} #toast.show.act{pointer-events:auto}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #toast.err{border-color:var(--warn);color:#fecaca}
 </style>
@@ -574,12 +604,12 @@ function toast(msg, err = false, actions = []){
   const span = document.createElement("span"); span.textContent = msg; el.append(span);
   for (const a of actions){
     const b = document.createElement("button"); b.className = "btn small primary"; b.textContent = a.label;
-    b.onclick = () => { el.className = ""; a.fn(); };
+    b.onclick = () => { el.classList.remove("show"); a.fn(); };
     el.append(b);
   }
   el.className = "show" + (err ? " err" : "") + (actions.length ? " act" : "");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.className = "", actions.length ? 10000 : err ? 6000 : 3000);
+  toastTimer = setTimeout(() => el.classList.remove("show"), actions.length ? 10000 : err ? 6000 : 3000);
 }
 
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
@@ -634,11 +664,11 @@ async function openPath(p){
   try { proj = (await api.post("/api/projects/open", {path: p})).project; }
   catch (e) { return toast("無法開啟：" + e.message, true); }
   p = proj.video;
-  leaveHome();
+  const ready = leaveHome();
   S.proj = proj;
   S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0;
   resetTracks(); setSpeakers([]);
-  if (proj.pps) setPps(proj.pps);
+  stopMotion(); if (proj.pps) setPps(proj.pps);
   S.view = proj.view || 0; S.restorePos = proj.pos || 0;
   $("#fname").textContent = proj.name; $("#fname").title = p;
   $("#vmsg").textContent = "";
@@ -647,11 +677,12 @@ async function openPath(p){
   renderList(); updateUndo(); draw(); setSave("");
   try {
     const d = await api.get("/api/srt?path=" + encodeURIComponent(p));
+    await ready;  // 編輯畫面出現之後，清單才捲得到上次那一句
     if (S.path !== p) return;
     S.lines = d.lines; setSpeakers(d.speakers);
     if (proj.sel >= 0 && proj.sel < S.lines.length) S.sel = proj.sel;  // 上次選到的那一句
     if (d.file) setSave("已載入 " + basename(d.file));
-    renderList(); markSel(); updateInfo(); draw();
+    renderList(); markSel(true, true); updateInfo(); draw();
     if (S.lines.length !== proj.lines) saveProjState();
   } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
   if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
@@ -699,29 +730,45 @@ function ago(ts){
   const d = new Date(ts * 1000);
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
-function leaveHome(){ document.body.classList.remove("home"); }
+// 專案列表和編輯畫面之間淡入淡出。fn：換畫面；回傳的 Promise 等到換好才完成
+function switchPage(fn){
+  if (!document.startViewTransition){ fn(); return Promise.resolve(); }
+  const vt = document.startViewTransition(fn);
+  vt.ready.catch(() => {}); vt.finished.catch(() => {});  // 連續切換時，前一個動畫會被取消，沒關係
+  return vt.updateCallbackDone;
+}
+function leaveHome(){
+  if (!document.body.classList.contains("home")) return Promise.resolve();
+  return switchPage(() => document.body.classList.remove("home"));
+}
 async function goHome(){
   if (S.busy) return toast("辨識中，完成後才能回到專案列表");
-  if (S.path){
-    await saveNow(); await saveProjState(); await flushTracks();
-    video.pause(); video.removeAttribute("src"); video.load();
-  }
-  S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.duration = 0; S.undo = []; S.redo = [];
+  if (!S.path) return showHome();
+  await saveNow(); await saveProjState(); await flushTracks();
+  const items = await loadProjects();  // 先準備好列表再切換，畫面才不會先空一下
+  await switchPage(() => {
+    video.pause(); video.removeAttribute("src"); video.load(); showHome(items);
+  });
+}
+function showHome(items){
+  stopMotion(); S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.duration = 0; S.undo = []; S.redo = [];
   resetTracks(); setSpeakers([]);
   $("#bTrans").disabled = true; $("#bExport").disabled = true;
   $("#fname").textContent = ""; $("#fname").title = "";
   lastCap = null; closeStyle(); setSave("");
   renderList(); updateUndo(); updateInfo(); draw();
   document.body.classList.add("home");
-  renderHome();
+  renderHome(items);
 }
 const ICON_FILM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>';
 const ICON_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
-async function renderHome(){
-  let items = [];
-  try { items = (await api.get("/api/projects")).projects; }
-  catch (e) { toast("讀取專案失敗：" + e.message, true); }
+async function loadProjects(){
+  try { return (await api.get("/api/projects")).projects; }
+  catch (e) { toast("讀取專案失敗：" + e.message, true); return []; }
+}
+async function renderHome(items){
+  if (!items) items = await loadProjects();
   const grid = $("#projGrid"); grid.replaceChildren();
   const add = document.createElement("div"); add.className = "pcard new";
   add.innerHTML = `<div class="thumb">${ICON_PLUS}</div><div class="pinfo"><div class="pname">開啟新影片</div><div class="pmeta">或直接把影片拖進視窗</div></div>`;
@@ -737,7 +784,7 @@ async function renderHome(){
       `<button class="ib more" title="更多選項">${ICON_MORE}</button>`;
     c.querySelector(".pname").textContent = p.name;
     c.querySelector(".pmeta").textContent = `${p.lines || 0} 句字幕 · ${ago(p.edited || p.opened)}`;
-    const img = c.querySelector("img"); if (img) img.onerror = () => img.remove();
+    const img = c.querySelector("img"); if (img){ img.onload = () => img.classList.add("in"); img.onerror = () => img.remove(); }
     c.onclick = e => {
       if (e.target.closest(".more")) return;
       p.exists ? openPath(p.video) : relocateProject(p);
@@ -980,15 +1027,15 @@ function renderList(){
   $("#fCount").textContent = S.lines.length;
   updateFillCount(); updateInfo();
 }
-function markSel(scroll = true){
+function markSel(scroll = true, jump = false){
   list.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
   const row = list.querySelector(`.row[data-i="${S.sel}"]`);
-  if (row){ row.classList.add("sel"); if (scroll) row.scrollIntoView({block: "nearest"}); }
+  if (row){ row.classList.add("sel"); if (scroll) showRow(row, jump); }
 }
 function select(i, seek = true){
   if (i < 0 || i >= S.lines.length) return;
   S.sel = i; markSel(); updateInfo();
-  if (seek){ video.currentTime = S.lines[i].start + 0.001; ensureVisible(S.lines[i].start, S.lines[i].end); }
+  if (seek){ seekTo(S.lines[i].start + 0.001, true); ensureVisible(S.lines[i].start, S.lines[i].end); }
   draw();
 }
 // 改這句是誰講的
@@ -1024,7 +1071,7 @@ function startEdit(i){
   const row = list.querySelector(`.row[data-i="${i}"]`); if (!row) return;
   const x = row.querySelector(".x"), l = S.lines[i];
   editing = {i, x, original: l.text};
-  x.textContent = l.text; x.contentEditable = "plaintext-only"; x.focus();
+  x.textContent = l.text; x.contentEditable = "plaintext-only"; x.focus({preventScroll: true}); showRow(row);
   const range = document.createRange(); range.selectNodeContents(x);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
   x.addEventListener("keydown", editKey); x.addEventListener("blur", finishEdit, {once: true});
@@ -1105,10 +1152,118 @@ function resizeCanvas(){
   ctx.setTransform(d, 0, 0, d, 0, 0); clampView(); draw();
 }
 new ResizeObserver(resizeCanvas).observe($("#tlwrap"));
-function clampView(){ S.view = clamp(S.view, 0, Math.max(0, dur() - viewSpan() * 0.9)); projDirty(); }
+function clampView(){
+  if (!dur()) return;  // 還不知道影片多長（剛開啟）：先保留上次的位置
+  S.view = clamp(S.view, 0, Math.max(0, dur() - viewSpan() * 0.9)); projDirty();
+}
 function ensureVisible(a, b = a){
-  const span = viewSpan();
-  if (a < S.view || b > S.view + span){ S.view = Math.max(0, a - span * 0.15); clampView(); draw(); }
+  const v = goalView(), span = W / goalPps();
+  if (a < v || b > v + span) glideTo(a - span * 0.15);
+}
+
+// ---- 滑動的動畫 ----
+// S.view、S.pps 永遠是現在畫面上的樣子，每一格往目標靠近一點，所以滑到一半去點、去拖也都是準的
+// 用彈簧的算法（慢慢起步、慢慢停、不會晃）：中途換目標時速度是連續的，連按也不會一頓一頓。w 越大越快
+const SLIDE = 9.5, QUICK = 20;  // 滑到別的地方（約 0.7 秒）；跟著滾輪、捲軸（約 0.3 秒）
+const glide = {on: false, x: 0, v: 0, to: 0, w: SLIDE};           // 左右捲動（秒）
+const zooming = {on: false, x: 0, v: 0, to: 0, t: 0, at: 0};      // 縮放（pps 的對數）；時間 t 固定在畫面的 at 像素
+const head = {x: 0, v: 0};                                        // 播放線畫的位置比真正的位置差幾秒，會慢慢變成 0
+const scrolls = new Map();                                        // 正在上下捲動的清單
+let frameDt = 0, mouseX = 0;
+function spring(s, to, w, dt){
+  const d = s.x - to, k = (s.v + w * d) * dt, e = Math.exp(-w * dt);
+  s.v = (s.v - w * k) * e; s.x = to + (d + k) * e;
+}
+const goalPps = () => zooming.on ? Math.exp(zooming.to) : S.pps;
+const goalView = () => glide.on ? glide.to : zooming.on ? zooming.t - zooming.at / goalPps() : S.view;
+const clampGoal = v => clamp(v, 0, Math.max(0, dur() - W / goalPps() * 0.9));
+function glideTo(view, w = SLIDE){
+  if (!glide.on) glide.v = 0;
+  glide.on = true; glide.w = w; glide.to = clampGoal(view);
+  const far = viewSpan() * 2.5, d = S.view - glide.to;  // 很遠的話，只滑最後一段
+  if (Math.abs(d) > far) S.view = glide.to + Math.sign(d) * far;
+  draw();
+}
+function zoomTo(pps, t, at){  // 縮放時，時間 t 固定在畫面的 at 像素
+  if (!zooming.on){ zooming.x = Math.log(S.pps); zooming.v = 0; }
+  glide.on = false; zooming.on = true; zooming.t = t; zooming.at = at;
+  zooming.to = Math.log(clamp(pps, PPS_MIN, PPS_MAX)); showPps(Math.exp(zooming.to)); draw();
+}
+function holdView(){  // 停在現在的樣子（要開始點或拖的時候）
+  glide.on = false; if (zooming.on){ zooming.on = false; setPps(S.pps); }
+}
+function stopMotion(){ holdView(); head.x = head.v = 0; scrolls.clear(); }
+const headT = () => now() + head.x;  // 播放線畫在哪裡
+function glideScroll(el, to, w = 12){
+  let s = scrolls.get(el); if (!s) scrolls.set(el, s = {x: el.scrollTop, v: 0});
+  const max = el.scrollHeight - el.clientHeight;
+  s.row = null; s.end = to >= max; s.to = clamp(to, 0, max); s.w = w;  // end：要到最底，內容變長也跟著
+  const far = el.clientHeight * 3, d = s.x - s.to;
+  if (Math.abs(d) > far) el.scrollTop = s.x = s.to + Math.sign(d) * far;
+}
+// 要捲到哪裡，這一句才會在清單的最上面（side = 0）、中間（0.5）或最下面（1）
+function rowGoal(row, side){
+  const r = row.getBoundingClientRect(), top = r.top - list.getBoundingClientRect().top + list.scrollTop;
+  return top - 8 - (list.clientHeight - r.height - 16) * side;
+}
+function showRow(row, jump){  // 捲到看得見這一句；已經看得見就不動
+  if (!list.clientHeight) return;
+  if (jump){ scrolls.delete(list); for (let k = 0; k < 3; k++) list.scrollTop = rowGoal(row, 0.5); return; }  // 捲過去才知道真正的高度，所以多對幾次
+  const s = scrolls.get(list), at = s ? Math.min(s.to, list.scrollHeight - list.clientHeight) : list.scrollTop, a = rowGoal(row, 0), b = rowGoal(row, 1);
+  if (a >= at && b <= at) return;
+  const side = a < at ? 0 : 1; glideScroll(list, side ? b : a);
+  Object.assign(scrolls.get(list), {row, side});
+}
+for (const id of ["#list", "#hTracks"]) for (const ev of ["wheel", "pointerdown"])  // 自己捲的時候，動畫就讓開
+  $(id).addEventListener(ev, () => scrolls.delete($(id)), {passive: true});
+function motion(dt){
+  if (zooming.on){
+    spring(zooming, zooming.to, QUICK, dt);
+    if (Math.abs(zooming.to - zooming.x) < 0.0005 && Math.abs(zooming.v) < 0.01){ zooming.x = zooming.to; zooming.on = false; }
+    S.pps = Math.exp(zooming.x); if (!glide.on) S.view = zooming.t - zooming.at / S.pps;
+  }
+  if (glide.on){
+    glide.to = clampGoal(glide.to); glide.x = S.view; spring(glide, glide.to, glide.w, dt);
+    if (Math.abs(glide.to - glide.x) * S.pps < 0.3 && Math.abs(glide.v) * S.pps < 8){ glide.x = glide.to; glide.on = false; }
+    S.view = glide.x;
+  }
+  if (glide.on || zooming.on || motion.was){  // was：最後停下來的那一格也要畫
+    motion.was = glide.on || zooming.on; clampView(); needDraw = true;
+    if (holding() && drag.moved) dragLine(mouseX);  // 拖著字幕時捲動，字幕要留在滑鼠下面
+  }
+  if (head.x){
+    spring(head, 0, 14, dt); needDraw = true;
+    if (Math.abs(head.x) * S.pps < 0.5 && Math.abs(head.v) * S.pps < 8) head.x = head.v = 0;
+    if (!seeking && dur()) $("#vseek").value = headT() / dur() * 1000;
+  }
+  for (const [el, s] of scrolls){
+    if (Math.abs(el.scrollTop - s.x) > 2) s.x = el.scrollTop;  // 內容換過，從現在的位置繼續
+    if (s.row && s.row.isConnected) s.to = rowGoal(s.row, s.side); else if (s.end) s.to = 1e9;  // 還沒捲到的句子高度是估計的，邊捲邊修正
+    const to = clamp(s.to, 0, el.scrollHeight - el.clientHeight);
+    spring(s, to, s.w, dt);
+    if (Math.abs(to - s.x) < 0.5 && Math.abs(s.v) < 10){ s.x = to; scrolls.delete(el); }
+    el.scrollTop = s.x;
+    if (el.id === "hTracks"){ S.vs = el.scrollTop; needDraw = true; }
+  }
+}
+// 選到別句時，方塊的顏色慢慢變：fading 裡是正在變的，1 = 選到的顏色，0 = 平常的顏色
+const fading = new Map();
+let litLine = null;
+const litOf = l => fading.get(l) ?? (l === litLine ? 1 : 0);
+function stepLit(){
+  const sl = S.lines[S.sel] || null;
+  if (sl !== litLine){
+    if (!litLine || S.lines.includes(litLine)){  // 復原會整批換掉字幕，那時直接換顏色
+      if (litLine) fading.set(litLine, litOf(litLine));
+      if (sl) fading.set(sl, litOf(sl));
+    }
+    litLine = sl;
+  }
+  for (const [l, k] of fading){
+    const to = l === sl ? 1 : 0, next = k + (to - k) * (1 - Math.exp(-frameDt * 11));
+    if (Math.abs(to - next) < 0.02 || !S.lines.includes(l)) fading.delete(l);
+    else { fading.set(l, next); needDraw = true; }
+  }
 }
 
 function pickStep(){
@@ -1186,11 +1341,13 @@ splitter($("#spHeads"), "heads", () => $("#heads").offsetWidth, 1);
 document.querySelectorAll("[data-tl]").forEach(el => splitter(el, "tl", tlHeight, -1));
 const clipColor = l => multi() ? mixColor(colorOf(l), TL.clip, 0.5) : TL.clip;
 // 波形：每 3 像素畫一根圓角細柱。off = 音軌往後移幾秒
+// 第 k 根柱子固定代表同一段時間，捲動時整片一起移動，不會原地閃爍
 function waveRange(p, off, x0, x1, color, top, h){
   const mid = top + h / 2, amp = h / 2 - 2, step = 3;
   ctx.fillStyle = color; ctx.beginPath();
-  for (let x = Math.max(0, Math.floor(x0 / step) * step); x < Math.min(W, x1); x += step){
-    const b0 = Math.floor((tOf(x) - off) * p.rate), b1 = Math.max(b0 + 1, Math.floor((tOf(x + step) - off) * p.rate));
+  const shift = S.view * S.pps, end = Math.min(W, x1);
+  for (let k = Math.floor((Math.max(0, x0) + shift) / step), x; (x = k * step - shift) < end; k++){
+    const b0 = Math.floor((k * step / S.pps - off) * p.rate), b1 = Math.max(b0 + 1, Math.floor(((k + 1) * step / S.pps - off) * p.rate));
     let v = 0;
     for (let b = Math.max(0, b0); b < b1 && b < p.peaks.length; b++) if (p.peaks[b] > v) v = p.peaks[b];
     const hh = Math.max(0.5, v / 100 * amp);
@@ -1199,7 +1356,7 @@ function waveRange(p, off, x0, x1, color, top, h){
   ctx.fill();
 }
 function drawTracks(font){
-  const top = audTop(), h = audH(), rh = rowH(), list = shown(), sl = S.lines[S.sel];
+  const top = audTop(), h = audH(), rh = rowH(), list = shown(), lit = new Set([litLine, ...fading.keys()].filter(Boolean));
   const note = (txt, y) => { ctx.fillStyle = TL.label; ctx.font = "12px " + font; ctx.textBaseline = "middle"; ctx.fillText(txt, 12, y); };
   if (!list.length){
     if (S.path && S.loaded) note(S.tracks.length ? "音軌都隱藏了，按右上角「隱藏的音軌」可以叫回來" : "這支影片沒有聲音，可以把聲音檔拖進來", top + h / 2);
@@ -1218,14 +1375,23 @@ function drawTracks(font){
     if (!p) note("正在產生波形…", y + rh / 2);
     else {
       waveRange(p, off, x0, x1, mixColor(t.color, "#ffffff", 0.3), y, rh);
-      if (sl && (!multi() || tkey(spkOf(sl)) === tkey(t)))  // 選到的那句：波形亮起來
-        waveRange(p, off, Math.max(x0, xOf(sl.start)), Math.min(x1, xOf(sl.end)), TL.waveSel, y, rh);
+      const base = ctx.globalAlpha;
+      for (const l of lit) if (!multi() || tkey(spkOf(l)) === tkey(t)){  // 選到的那句：波形亮起來
+        ctx.globalAlpha = base * litOf(l);
+        waveRange(p, off, Math.max(x0, xOf(l.start)), Math.min(x1, xOf(l.end)), TL.waveSel, y, rh);
+      }
     }
     ctx.globalAlpha = 1;
   });
   ctx.restore();
 }
 function drawNow(){
+  // 畫的時候對齊螢幕的像素，捲動時整個畫面一起移動，線條才不會糊掉或抖動
+  const view = S.view, px = S.pps * (devicePixelRatio || 1);
+  S.view = Math.round(view * px) / px;
+  try { stepLit(); paint(); } finally { S.view = view; }
+}
+function paint(){
   ctx.clearRect(0, 0, W, H);
   const d = dur();
   const font = getComputedStyle(document.body).fontFamily;
@@ -1249,17 +1415,21 @@ function drawNow(){
   // 影片結束之後的區域
   if (d && xOf(d) < W){ ctx.globalAlpha = 0.7; ctx.fillStyle = TL.past; ctx.fillRect(Math.max(0, xOf(d)), top, W, bottom - top); ctx.globalAlpha = 1; }
   // 選到的那句：整段淡淡的底色
-  const sl = S.lines[S.sel], t0 = S.view, t1 = S.view + viewSpan();
-  if (sl){ ctx.fillStyle = TL.selTint; ctx.fillRect(xOf(sl.start), top, xOf(sl.end) - xOf(sl.start), bottom - top); }
+  const t0 = S.view, t1 = S.view + viewSpan();
+  ctx.fillStyle = TL.selTint;
+  for (const l of new Set([litLine, ...fading.keys()])) if (l){
+    ctx.globalAlpha = litOf(l); ctx.fillRect(xOf(l.start), top, xOf(l.end) - xOf(l.start), bottom - top);
+  }
+  ctx.globalAlpha = 1;
   ctx.font = "12px " + font; ctx.textBaseline = "middle";
-  S.lines.forEach((l, i) => {
+  S.lines.forEach(l => {
     if (l.end < t0 || l.start > t1) return;
-    const x1 = xOf(l.start) + 1, w = Math.max(2, xOf(l.end) - xOf(l.start) - 2), sel = i === S.sel;
+    const x1 = xOf(l.start) + 1, w = Math.max(2, xOf(l.end) - xOf(l.start) - 2), lit = litOf(l);
     const y = ct + laneOf(l) * (lh + 3);
-    ctx.fillStyle = sel ? TL.accent : clipColor(l); roundRect(x1, y, w, lh, 6);
+    ctx.fillStyle = lit ? mixColor(clipColor(l), TL.accent, lit) : clipColor(l); roundRect(x1, y, w, lh, 6);
     if (w > 16){
       ctx.save(); ctx.beginPath(); ctx.rect(x1 + 6, y, w - 12, lh); ctx.clip();
-      ctx.fillStyle = sel ? TL.onAccent : TL.clipText; ctx.fillText(l.text, x1 + 8, y + lh / 2 + 1);
+      ctx.fillStyle = lit ? mixColor(TL.clipText, TL.onAccent, lit) : TL.clipText; ctx.fillText(l.text, x1 + 8, y + lh / 2 + 1);
       ctx.restore();
     }
   });
@@ -1273,7 +1443,7 @@ function drawNow(){
   }
   // 播放位置：一條線，上面一個向下的三角形
   if (d){
-    const x = Math.round(xOf(now())) + .5;
+    const at = xOf(headT()), x = video.paused ? Math.round(at) + .5 : at;  // 播放時不取整數，慢慢走才不會一格一格跳
     if (x >= 0 && x <= W){
       ctx.strokeStyle = TL.accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, RULER - 2); ctx.lineTo(x, bottom); ctx.stroke();
       ctx.fillStyle = TL.accent; ctx.beginPath(); ctx.moveTo(x - 6, RULER - 10); ctx.lineTo(x + 6, RULER - 10); ctx.lineTo(x, RULER - 2); ctx.fill();
@@ -1283,7 +1453,7 @@ function drawNow(){
     ctx.fillStyle = TL.scroll; roundRect(0, sy, W, SCROLL_H, 3);
     const sx = S.view / d * W, sw = Math.max(24, viewSpan() / d * W);
     ctx.fillStyle = TL.thumb; roundRect(sx, sy + 1, Math.min(sw, W - sx), SCROLL_H - 2, 3);
-    ctx.fillStyle = TL.accent; ctx.fillRect(now() / d * W - 1, sy, 2, SCROLL_H);
+    ctx.fillStyle = TL.accent; ctx.fillRect(headT() / d * W - 1, sy, 2, SCROLL_H);
   }
 }
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
@@ -1387,6 +1557,7 @@ cv.addEventListener("mousedown", e => {
   // 正在改字的話先完成，再開始拖：復原才會一步一步來，不會連改好的字一起不見
   if (document.activeElement !== document.body) document.activeElement?.blur();
   const x = localX(e), y = e.offsetY;
+  holdView(); mouseX = x;
   if (y >= H - SCROLL_H - 2){ drag = {type: "scroll"}; scrollTo(x); return; }
   const hit = y > RULER ? hitTest(x, y) : null;
   if (hit && !S.busy && (hit.edge || laneAt(y) >= 0)){  // 字幕的邊緣，或字幕條中間
@@ -1396,7 +1567,7 @@ cv.addEventListener("mousedown", e => {
     const t = clipAt(x, y); drag = {type: "clip", t, x, off: t.offset || 0, hit, before: snap(), moved: false};
   } else {
     if (hit) select(hit.i, false);
-    drag = {type: "seek"}; seekTo(tOf(x));
+    drag = {type: "seek"}; seekTo(tOf(x), true);
   }
 });
 window.addEventListener("mousemove", e => {
@@ -1408,7 +1579,7 @@ window.addEventListener("mousemove", e => {
     cv.style.cursor = nh ? "ew-resize" : (h && !S.busy && laneAt(e.offsetY) >= 0) || clipAt(localX(e), e.offsetY) ? "grab" : "pointer";
     return;
   }
-  const x = clamp(localX(e), 0, W);
+  const x = mouseX = clamp(localX(e), 0, W);
   if (drag.type === "seek") seekTo(tOf(x));
   else if (drag.type === "scroll") scrollTo(x);
   else if (drag.type === "clip"){
@@ -1423,12 +1594,12 @@ window.addEventListener("mousemove", e => {
 window.addEventListener("mouseup", () => {
   if (holding()){
     if (drag.moved){ S.undo.push(drag.before); if (S.undo.length > 300) S.undo.shift(); S.redo = []; afterChange(); }
-    else if (drag.type === "move") seekTo(tOf(drag.x));  // 只是點一下：跳到那個時間
+    else if (drag.type === "move") seekTo(tOf(drag.x), true);  // 只是點一下：跳到那個時間
     cv.style.cursor = "";
   }
   if (drag && drag.type === "clip"){
     if (drag.moved) clipMoved(drag.t, drag.off, drag.before);
-    else { if (drag.hit) select(drag.hit.i, false); seekTo(tOf(drag.x)); }
+    else { if (drag.hit) select(drag.hit.i, false); seekTo(tOf(drag.x), true); }
   }
   drag = null;
 });
@@ -1439,28 +1610,37 @@ cv.addEventListener("dblclick", e => {
 });
 cv.addEventListener("wheel", e => {
   if (!S.path) return; e.preventDefault();
-  if (e.shiftKey && !e.ctrlKey){ $("#hTracks").scrollTop += e.deltaY || e.deltaX; return; }
+  if (e.shiftKey && !e.ctrlKey){
+    const el = $("#hTracks"), s = scrolls.get(el);
+    return glideScroll(el, (s ? Math.min(s.to, el.scrollHeight - el.clientHeight) : el.scrollTop) + (e.deltaY || e.deltaX), QUICK);
+  }
   if (e.ctrlKey){
-    const x = localX(e), tm = tOf(x);
-    setPps(S.pps * Math.exp(-e.deltaY * 0.0015)); S.view = tm - x / S.pps; clampView(); draw();
+    const x = localX(e);
+    zoomTo(goalPps() * Math.exp(-e.deltaY * 0.0015), tOf(x), x);
   } else {
-    S.view += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / S.pps; clampView(); draw();
+    glideTo(goalView() + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / goalPps(), QUICK);
   }
 }, {passive: false});
-function scrollTo(x){ S.view = x / W * dur() - viewSpan() / 2; clampView(); draw(); }
-function seekTo(t){ video.currentTime = clamp(t, 0, dur()); updateClock(); draw(); }
+function scrollTo(x){ glideTo(x / W * dur() - viewSpan() / 2, QUICK * 1.5); }
+function seekTo(t, soft){  // soft：播放線滑過去（影片還是馬上到）；拖曳時不用，才會緊跟著滑鼠
+  const from = headT(); video.currentTime = clamp(t, 0, dur());
+  if (soft){
+    const d = from - now(), far = viewSpan() * 2.5;
+    if (Math.abs(d) * S.pps < 12) head.x = head.v = 0; else head.x = clamp(d, -far, far);  // 移動一點點就直接到
+  }
+  updateClock(); draw();
+}
 
 // 縮放：滑桿 0~100 對應每秒 8~600 像素
 const PPS_MIN = 8, PPS_MAX = 600;
 const sliderToPps = v => PPS_MIN * Math.pow(PPS_MAX / PPS_MIN, v / 100);
 const ppsToSlider = p => Math.log(p / PPS_MIN) / Math.log(PPS_MAX / PPS_MIN) * 100;
 function setPps(p){
-  S.pps = clamp(p, PPS_MIN, PPS_MAX);
-  $("#zoom").value = ppsToSlider(S.pps); $("#zoomPct").textContent = Math.round(S.pps / 120 * 100) + "%";
+  S.pps = clamp(p, PPS_MIN, PPS_MAX); showPps(S.pps);
 }
+function showPps(p){ $("#zoom").value = ppsToSlider(p); $("#zoomPct").textContent = Math.round(p / 120 * 100) + "%"; }
 $("#zoom").addEventListener("input", e => {
-  const center = S.view + viewSpan() / 2;
-  setPps(sliderToPps(+e.target.value)); S.view = center - viewSpan() / 2; clampView(); draw();
+  zoomTo(sliderToPps(+e.target.value), tOf(W / 2), W / 2);
 });
 
 // ================= 音軌 =================
@@ -1693,7 +1873,7 @@ async function addTracks(files){
     }
   }
   if (!added.length) return;
-  trackChanged(); $("#hTracks").scrollTop = 1e6;
+  trackChanged(); glideScroll($("#hTracks"), 1e6);
   toast(added.length > 1 ? `已加入 ${added.length} 條音軌` : `已加入「${added[0].name}」`);
   await prepTracks(p, added);
 }
@@ -1730,7 +1910,7 @@ function updateClock(){
   const t = now(), d = dur();
   $("#clock").innerHTML = `${fmtClock(t)} <span>/ ${fmtDur(d)}</span>`;
   $("#vt").textContent = fmtDur(t); $("#vd").textContent = fmtDur(d);
-  if (!seeking && d) $("#vseek").value = t / d * 1000;
+  if (!seeking && d) $("#vseek").value = headT() / d * 1000;
 }
 function updateInfo(){
   const l = S.lines[S.sel];
@@ -1742,8 +1922,10 @@ function updateInfo(){
   $("#fChars").textContent = st ? st.n : "-";
   $("#fCps").textContent = st ? st.cps.toFixed(1) : "-";
 }
-let lastT = -1, lastCap = null, capLines = [];  // capLines：現在要顯示的字幕（多人時可能不只一句）
-function tick(){
+let lastFrame = 0, lastT = -1, lastCap = null, capLines = [];  // capLines：現在要顯示的字幕（多人時可能不只一句）
+function tick(ts){
+  frameDt = clamp((ts - lastFrame) / 1000, 0, 0.05); lastFrame = ts;
+  motion(frameDt);
   const t = now();
   if (t !== lastT){
     lastT = t; updateClock(); needDraw = true;
@@ -1753,8 +1935,9 @@ function tick(){
     if (key !== lastCap){ lastCap = key; drawCap(); }
     if (!video.paused){
       if (i >= 0 && i !== S.sel && !editing){ S.sel = i; markSel(); updateInfo(); }
-      const span = viewSpan();
-      if (t > S.view + span * 0.92 || t < S.view){ S.view = t - span * 0.08; clampView(); }
+      // 快到右邊時滑到下一段；正在拖東西時先不要動
+      const v = goalView(), span = W / goalPps();
+      if (!drag && (t > v + span * 0.92 || t < v) && clampGoal(t - span * 0.08) !== v) glideTo(t - span * 0.08);
     }
   }
   if (needDraw){ needDraw = false; drawNow(); }
@@ -2020,8 +2203,8 @@ let panelDrag = null;
 $("#pStyleHead").addEventListener("mousedown", e => {
   if (e.button !== 0 || e.target.closest("button")) return;
   e.preventDefault();
-  const r = $("#pStyle").getBoundingClientRect();
-  panelDrag = {dx: e.clientX - r.left, dy: e.clientY - r.top};
+  const p = $("#pStyle");  // 用 offset 而不是畫面上的位置：開啟動畫播到一半時也準
+  panelDrag = {dx: e.clientX - p.offsetLeft, dy: e.clientY - p.offsetTop};
   document.body.classList.add("panelmoving");
 });
 window.addEventListener("mousemove", e => { if (panelDrag) placeStylePanel(e.clientX - panelDrag.dx, e.clientY - panelDrag.dy); });
@@ -2223,8 +2406,8 @@ async function poll(){
     S.lines.push(...d.lines);
     if (S.spk.length) S.lines.sort((a, b) => a.start - b.start);  // 第二個人開始，字幕會插在前面的字幕中間
     renderList(); draw();
-    if (!multi()) list.scrollTop = list.scrollHeight;
-    else { const k = S.lines.indexOf(d.lines[d.lines.length - 1]), row = list.querySelector(`.row[data-i="${k}"]`); if (row) row.scrollIntoView({block: "nearest"}); }
+    if (!multi()) glideScroll(list, 1e9);
+    else { const k = S.lines.indexOf(d.lines[d.lines.length - 1]), row = list.querySelector(`.row[data-i="${k}"]`); if (row) showRow(row); }
   }
   const bar = $("#jobBar");
   if (d.status === "running"){
@@ -2402,6 +2585,10 @@ $("#bAdd").onclick = () => addLine(now());
 $("#bSplit").onclick = splitLine; $("#bMerge").onclick = mergeLine; $("#bDel").onclick = deleteLine;
 $("#bSetStart").onclick = () => setEdge("start"); $("#bSetEnd").onclick = () => setEdge("end");
 $("#bKeys").onclick = () => $("#mKeys").hidden = false;
+// 視窗、選單關起來時會淡出一下子才消失，這段時間不能再收到按鍵（例如連按兩次 Enter）
+new MutationObserver(all => {
+  for (const {target: el} of all) if (el.hidden && el.contains(document.activeElement)) document.activeElement.blur();
+}).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"]});
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".modal").hidden = true);
 
 document.addEventListener("keydown", e => {
@@ -2424,8 +2611,8 @@ document.addEventListener("keydown", e => {
   const step = e.shiftKey ? 5 : 1;
   switch (k){
     case " ": e.preventDefault(); togglePlay(); break;
-    case "ArrowLeft": e.preventDefault(); seekTo(now() - step); ensureVisible(now()); break;
-    case "ArrowRight": e.preventDefault(); seekTo(now() + step); ensureVisible(now()); break;
+    case "ArrowLeft": e.preventDefault(); seekTo(now() - step, true); ensureVisible(now()); break;
+    case "ArrowRight": e.preventDefault(); seekTo(now() + step, true); ensureVisible(now()); break;
     case "ArrowUp": e.preventDefault(); select(Math.max(0, S.sel - 1)); break;
     case "ArrowDown": e.preventDefault(); select(Math.min(S.lines.length - 1, S.sel + 1)); break;
     case "Enter": case "F2": if (S.sel >= 0){ e.preventDefault(); startEdit(S.sel); } break;
