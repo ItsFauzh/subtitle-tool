@@ -46,7 +46,7 @@ const hero = (() => {
   const root = $("#app"), LINES = [[.6, 2, "哈囉大家好"], [2.2, 4.4, "今天要來蓋一棟新的房子"], [4.7, 6.6, "先去森林砍一點木頭"], [6.8, 8.5, "等一下，天快黑了"],
     [8.7, 10.6, "我們是不是還沒做床？"], [10.9, 12.4, "完蛋了快跑！"], [12.7, 15, "好險前面剛好有一個山洞"], [15.3, 17.2, "那今天就先住這裡吧"]];
   const DUR = 18, PLAY = 6.2, END = PLAY + DUR, amp = voice(LINES.map(([a, b, s]) => [a, b, s.replace(/[，？！]/g, "").length]));
-  const ol = $("ol", root), cap = $(".cap", root), job = $(".job", root), scene = $(".sc", root), drop = $(".drop", root), file = $(".file", root), cur = $(".cur", root), cv = canvas($("canvas", root));
+  const ol = $("ol", root), cap = $(".cap", root), job = $(".job", root), scene = $(".sc", root), drop = $(".drop", root), pane = $(".view", root), file = $(".file", root), cur = $(".cur", root), cv = canvas($("canvas", root));
   const t2 = t => `00:${String(Math.floor(t)).padStart(2, "0")}`;
   ol.innerHTML = LINES.map(([a, b, s]) => `<li><b>${t2(a)} → ${t2(b)}</b>${s}</li>`).join("");
   const rows = [...ol.children], lit = LINES.map(() => 0);
@@ -56,7 +56,7 @@ const hero = (() => {
     if (c > END + .7){ c = 0; view = scroll = 0; lit.fill(0); }
     const W = root.clientWidth, H = root.clientHeight, t = clamp(c - PLAY, 0, DUR), playing = c >= PLAY, fade = 1 - part(c, END, END + .6);
     // 拖進來
-    const m = ease(part(c, .5, 1.7)), gone = part(c, 1.9, 2.2), fx = lerp(W * .86, W * .52, m), fy = lerp(H * .95, H * .3, m);
+    const m = ease(part(c, .5, 1.7)), gone = part(c, 1.9, 2.2), fx = lerp(W * .86, pane.offsetLeft + (pane.offsetWidth - file.offsetWidth) / 2 - 10, m), fy = lerp(H * .95, H * .3, m);
     place(file, fx + 10, fy + 14, 1 - .25 * gone); show(file, part(c, .3, .6) * (1 - gone));
     place(cur, fx, fy); show(cur, part(c, .3, .6) * (1 - part(c, 2.3, 2.7)));
     show(drop, 1 - part(c, 1.7, 1.9)); show(scene, out(part(c, 1.9, 2.7)) * fade); scene.style.transform = `scale(1.16) translateX(${(6 - t * .66).toFixed(3)}%)`; show(job, part(c, 2.4, 2.7) * (1 - part(c, 5.7, 6)));

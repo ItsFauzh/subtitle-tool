@@ -29,6 +29,27 @@ def write_srt(path, lines):
     os.replace(tmp, path)  # 先寫到暫存檔再換掉，存到一半當掉也不會弄壞原本的字幕
 
 
+def read_text(path):
+    """讀出字幕檔的文字。大多是 UTF-8，也可能是記事本存的 UTF-16 或舊的繁體中文編碼（Big5）。"""
+    data = Path(path).read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp950", errors="replace")
+
+
+def import_srt(path):
+    """讀別的軟體做的字幕檔：拿掉 <i>、{\\an8} 這類格式標記，結束時間不對的補到至少 0.1 秒。"""
+    lines = []
+    for x in parse_srt(read_text(path)):
+        text = re.sub(r"</?(?:i|b|u|s|font)\b[^>]*>|\{\\[^}]*\}", "", x["text"], flags=re.I).strip()
+        if text:
+            lines.append({"start": x["start"], "end": max(x["end"], round(x["start"] + .1, 3)), "text": text})
+    return lines
+
+
 SRT_TIME = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
 
 

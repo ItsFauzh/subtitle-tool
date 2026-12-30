@@ -36,7 +36,7 @@ import projects
 import render
 import tracks
 import updater
-from srt_io import parse_srt, write_srt
+from srt_io import import_srt, parse_srt, read_text, write_srt
 
 from paths import APP_DIR, DATA_DIR  # noqa: E402
 
@@ -360,16 +360,17 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/srt":
                 srt = Path(path).with_suffix(".srt")
                 if srt.exists():
-                    data = srt.read_bytes()
-                    try:
-                        text = data.decode("utf-8-sig")
-                    except UnicodeDecodeError:
-                        text = data.decode("cp950", errors="replace")
-                    lines = parse_srt(text)
+                    lines = parse_srt(read_text(srt))
                     projects.load_fixed(path, lines)
                     return self._json({"speakers": projects.load_speakers(path, lines),
                                        "lines": lines, "file": str(srt)})
                 return self._json({"lines": [], "speakers": [], "file": None})
+            if url.path == "/api/read_srt":  # 匯入別的字幕檔（只讀，不會改到那個檔案）
+                if not path.lower().endswith(".srt"):
+                    return self._error("只能匯入 .srt 檔")
+                if not Path(path).is_file():
+                    return self._error("找不到檔案", 404)
+                return self._json({"lines": import_srt(path)})
             if url.path == "/api/track_kinds":
                 n = min(len(probe_audio(path)["streams"]), tracks.MAX_TRACKS)
                 return self._json({"kinds": tracks.analyze(find_ffmpeg(), path, range(n))})
@@ -604,6 +605,11 @@ AUDIO_FILTER = ("聲音檔 (*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.wma;*.
 class Api:
     def open_file(self):
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, file_types=MEDIA_FILTER)
+        return result[0] if result else None
+
+    def open_srt(self, directory=""):
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, directory=directory or "",
+                                           file_types=("SRT 字幕 (*.srt)",))
         return result[0] if result else None
 
     def open_audio(self):
