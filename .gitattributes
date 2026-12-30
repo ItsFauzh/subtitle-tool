@@ -4,3 +4,5 @@
 *.isl text eol=crlf
 *.ico binary
 *.png binary
+# README 的圖片不用放進安裝檔和更新檔
+docs export-ignore
