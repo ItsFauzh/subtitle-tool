@@ -1384,6 +1384,8 @@ function dragLine(x){
 const localX = e => e.clientX - cv.getBoundingClientRect().left;
 cv.addEventListener("mousedown", e => {
   if (!S.path || e.button !== 0) return;
+  // 正在改字的話先完成，再開始拖：復原才會一步一步來，不會連改好的字一起不見
+  if (document.activeElement !== document.body) document.activeElement?.blur();
   const x = localX(e), y = e.offsetY;
   if (y >= H - SCROLL_H - 2){ drag = {type: "scroll"}; scrollTo(x); return; }
   const hit = y > RULER ? hitTest(x, y) : null;
@@ -2413,7 +2415,9 @@ document.addEventListener("keydown", e => {
   if (ctrl && k.toLowerCase() === "f"){ e.preventDefault(); $("#q").focus(); $("#q").select(); return; }
   if (ctrl && k.toLowerCase() === "o"){ e.preventDefault(); openFile(); return; }
   if (ctrl && k.toLowerCase() === "s"){ e.preventDefault(); if (S.path && !S.busy) forceSave(); return; }
-  if (typing || holding() || document.querySelector(".modal:not([hidden])") || document.body.classList.contains("home")) return;
+  // 焦點還在滑桿或下拉選單上時，Ctrl+Z、Ctrl+Y 也要有用（文字框裡的留給文字自己復原）
+  const control = tag === "SELECT" || (tag === "INPUT" && /^(range|checkbox|color)$/.test(e.target.type));
+  if ((typing && !(ctrl && control)) || holding() || document.querySelector(".modal:not([hidden])") || document.body.classList.contains("home")) return;
   if (ctrl && k.toLowerCase() === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k.toLowerCase() === "y"){ e.preventDefault(); redo(); return; }
   if (ctrl) return;
