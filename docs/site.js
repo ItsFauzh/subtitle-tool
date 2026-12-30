@@ -4,8 +4,8 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, k)
 const part = (p, a, b) => clamp((p - a) / (b - a));                         // p 在 a~b 之間走了多少
 const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, out = k => 1 - Math.pow(1 - k, 3);
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const C = {accent: "#5cc8ff", on: "#032539", clip: "#2d3a4a", text: "#e6eef6", dim: "#7f8ea0", tick: "#3a4756", track: "#151c25",
-  wave: "#6f93bd", waveBg: "#1b3a63", lit: "#a8e2ff", orange: "#f47b20", blue: "#2b7de9"};
+const C = {accent: "#5cc8ff", on: "#032539", clip: "#36383d", text: "#e4e5e8", dim: "#8b8d94", tick: "#3a3c41", track: "#232428",
+  wave: "#7d7f86", orange: "#f47b20", blue: "#2b7de9"};
 const BODY = getComputedStyle(document.body).fontFamily;
 const hash = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -46,9 +46,9 @@ const hero = (() => {
   const root = $("#app"), LINES = [[.6, 2, "哈囉大家好"], [2.2, 4.4, "今天要來蓋一棟新的房子"], [4.7, 6.6, "先去森林砍一點木頭"], [6.8, 8.5, "等一下，天快黑了"],
     [8.7, 10.6, "我們是不是還沒做床？"], [10.9, 12.4, "完蛋了快跑！"], [12.7, 15, "好險前面剛好有一個山洞"], [15.3, 17.2, "那今天就先住這裡吧"]];
   const DUR = 18, PLAY = 6.2, END = PLAY + DUR, amp = voice(LINES.map(([a, b, s]) => [a, b, s.replace(/[，？！]/g, "").length]));
-  const ol = $("ol", root), cap = $(".cap", root), job = $(".job", root), scene = $(".sc", root), drop = $(".drop", root), pane = $(".view", root), file = $(".file", root), cur = $(".cur", root), cv = canvas($("canvas", root));
-  const t2 = t => `00:${String(Math.floor(t)).padStart(2, "0")}`;
-  ol.innerHTML = LINES.map(([a, b, s]) => `<li><b>${t2(a)} → ${t2(b)}</b>${s}</li>`).join("");
+  const ol = $("ol", root), cap = $(".cap", root), job = $(".job", root), scene = $(".sc", root), drop = $(".drop", root), dusk = $(".dusk", root), pane = $(".view", root), file = $(".file", root), cur = $(".cur", root), cv = canvas($("canvas", root));
+  const t2 = t => `0:${String(Math.floor(t)).padStart(2, "0")}`, ROW = 36;  // ROW：清單一列的高度
+  ol.innerHTML = LINES.map(([a, , s]) => `<li><b>${t2(a)}</b>${s}</li>`).join("");
   const rows = [...ol.children], lit = LINES.map(() => 0);
   let c = still ? PLAY + 9.4 : 0, view = 0, scroll = 0, capText = null;
   return {root, step(dt){
@@ -60,12 +60,12 @@ const hero = (() => {
     place(file, fx + 10, fy + 14, 1 - .25 * gone); show(file, part(c, .3, .6) * (1 - gone));
     place(cur, fx, fy); show(cur, part(c, .3, .6) * (1 - part(c, 2.3, 2.7)));
     show(drop, 1 - part(c, 1.7, 1.9)); show(scene, out(part(c, 1.9, 2.7)) * fade); scene.style.transform = `scale(1.16) translateX(${(6 - t * .66).toFixed(3)}%)`; show(job, part(c, 2.4, 2.7) * (1 - part(c, 5.7, 6)));
-    job.style.setProperty("--p", part(c, 2.7, 5.6));
+    job.style.setProperty("--p", part(c, 2.7, 5.6)); show(dusk, ease(part(t, 6.4, 11)) * .92 * fade);  // 講到「天快黑了」，天就慢慢變暗
     // 字幕一句一句出現
     const born = LINES.map((_, i) => out(part(c, 2.9 + i * .33, 3.4 + i * .33))), made = born.filter(k => k > 0).length;
     const sel = playing ? LINES.findIndex(([a, b]) => t >= a && t < b) : -1, near = playing ? Math.max(0, LINES.findLastIndex(([a]) => t >= a)) : made - 1;
     rows.forEach((r, i) => { r.style.opacity = (born[i] * fade).toFixed(3); r.classList.toggle("on", i === sel); });
-    const lh = ol.parentElement.clientHeight, max = Math.max(0, rows.length * 56 + 16 - lh), aim = playing ? clamp(near * 56 - 72, 0, max) : clamp(made * 56 + 16 - lh, 0, max);
+    const lh = ol.parentElement.clientHeight, max = Math.max(0, rows.length * ROW - lh), aim = playing ? clamp((near - 2) * ROW, 0, max) : clamp(made * ROW - lh, 0, max);
     scroll += (aim - scroll) * (1 - Math.exp(-dt * 6)); ol.style.transform = `translateY(${-scroll.toFixed(2)}px)`;
     const txt = sel >= 0 ? LINES[sel][2] : ""; if (txt !== capText) cap.textContent = capText = txt; show(cap, fade);
     // 時間軸
@@ -76,17 +76,14 @@ const hero = (() => {
     const x = s => (s - view) * pps, up = out(part(c, 2, 3)) * fade;
     g.font = "11px Consolas,monospace"; g.textBaseline = "top"; g.fillStyle = C.dim;
     for (let s = Math.ceil(view); s < view + span; s++){ g.fillRect(Math.round(x(s)), 14, 1, 7); g.fillText(`0:${String(s).padStart(2, "0")}`, x(s) + 4, 6); }
-    box(g, 8, 76, w - 16, h - 84, 6, C.track);
-    if (up > 0){
-      g.globalAlpha = up; box(g, 8, 76, w - 16, h - 84, 6, C.waveBg);
-      wave(g, 8, w - 8, pps, view, s => amp(s) * up, 76 + (h - 84) / 2, h - 92, C.wave); g.globalAlpha = 1;
-    }
+    const mid = 76 + (h - 76) / 2; box(g, 0, 76, w, h - 76, 8, C.track);
+    if (up > 0){ g.globalAlpha = up; wave(g, 0, w, pps, view, s => amp(s) * up, mid, h - 92, C.wave); g.globalAlpha = 1; }
     g.font = `13px ${BODY}`; g.textBaseline = "middle";
     LINES.forEach(([a, b, s], i) => {
       lit[i] += ((i === sel ? 1 : 0) - lit[i]) * (1 - Math.exp(-dt * 11)); const k = born[i] * fade; if (k <= 0 || b < view || a > view + span) return;
       const X = x(a) + 1, w2 = (b - a) * pps - 2; g.globalAlpha = k;
       box(g, X, 28 + (1 - k) * 10, w2, 40, 7, mix(C.clip, C.accent, lit[i]));
-      if (lit[i] > .02){ g.globalAlpha = lit[i] * k; wave(g, Math.max(8, X), Math.min(w - 8, X + w2), pps, view, amp, 76 + (h - 84) / 2, h - 92, C.lit); g.globalAlpha = k; }
+      if (lit[i] > .02){ g.globalAlpha = lit[i] * k; wave(g, Math.max(0, X), Math.min(w, X + w2), pps, view, amp, mid, h - 92, C.accent); g.globalAlpha = k; }
       g.save(); g.beginPath(); g.rect(X + 8, 28, w2 - 14, 40); g.clip(); g.fillStyle = mix(C.text, C.on, lit[i]); g.fillText(s, X + 9, 49 + (1 - k) * 10); g.restore(); g.globalAlpha = 1;
     });
     if (playing){ g.globalAlpha = fade; g.fillStyle = C.accent; const X = x(t); g.fillRect(X - 1, 18, 2, h - 26); g.beginPath(); g.moveTo(X - 6, 12); g.lineTo(X + 6, 12); g.lineTo(X, 20); g.fill(); g.globalAlpha = 1; }
@@ -166,7 +163,7 @@ const FEATURES = {
     return p => {
       const {g, w, h} = cv; if (!w) return;
       const mv = ease(part(p, .3, .6)), ex = ease(part(p, .74, .92)), b0 = lerp(.3, .4, mv), b1 = b0 + .26, d0 = Math.max(.58, b1), d1 = lerp(.88, .965, ex);
-      g.clearRect(0, 0, w, h); wave(g, 0, w, w, 0, amp, h - 72, 104, C.wave); wave(g, b0 * w, b1 * w, w, 0, amp, h - 72, 104, C.lit);
+      g.clearRect(0, 0, w, h); wave(g, 0, w, w, 0, amp, h - 72, 104, C.wave); wave(g, b0 * w, b1 * w, w, 0, amp, h - 72, 104, C.accent);
       [[A, .025, .275], [B, b0, b1], [D, d0, d1]].forEach(([c, a, b]) => { c.style.cssText = `left:${a * w + 1}px;width:${(b - a) * w - 2}px;top:54px`; });
       ph.style.left = .4 * w - 1 + "px";
       const to1 = ease(part(p, .08, .28)), to2 = ease(part(p, .62, .74)), x1 = lerp(.7, .43, to1) + (mv * .1);
@@ -180,8 +177,8 @@ const FEATURES = {
     const caps = V.map(([, , s, k]) => { const d = document.createElement("div"); d.className = "cap"; d.textContent = s; d.style.setProperty("--c", col[k]); duo.append(d); return d; });
     return p => {
       const {g, w, h} = cv; if (!w) return; const t = lerp(.02, .99, part(p, .08, .95)); g.clearRect(0, 0, w, h);
-      [0, 1].forEach(k => { const y = 122 + k * 48; box(g, 10, y, w - 20, 42, 7, k ? "#3a2a20" : C.waveBg);
-        g.globalAlpha = .55; wave(g, 10, w - 10, w, 0, amps[k], y + 21, 38, col[k]); g.globalAlpha = 1; wave(g, 10, t * w, w, 0, amps[k], y + 21, 38, k ? "#ffb27a" : "#8fbcf7"); });
+      [0, 1].forEach(k => { const y = 122 + k * 48; box(g, 16, y, w - 32, 42, 8, C.track);
+        g.globalAlpha = .55; wave(g, 16, w - 16, w, 0, amps[k], y + 21, 38, col[k]); g.globalAlpha = 1; wave(g, 16, Math.min(w - 16, t * w), w, 0, amps[k], y + 21, 38, k ? "#ffb27a" : "#8fbcf7"); });
       ph.style.left = t * w - 1 + "px";
       V.forEach(([a, b], i) => caps[i].style.display = t >= a && t < b ? "" : "none");
     };

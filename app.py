@@ -739,7 +739,7 @@ def main():
         updater.refresh_icon()
     WINDOW = webview.create_window(
         "字幕產生器", url, js_api=Api(),
-        width=1440, height=900, min_size=(1000, 680), background_color="#11161c",
+        width=1440, height=900, min_size=(1000, 680), background_color="#131416",
         maximized=True, text_select=True)
     WINDOW.events.loaded += bind_drop
     WINDOW.events.before_show += block_key_menu

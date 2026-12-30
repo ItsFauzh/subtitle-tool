@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>字幕產生器：把影片拖進來，自動變成繁體中文字幕</title>
 <meta name="description" content="免費的 Windows 桌面程式。聽得懂台灣國語，自動打成字幕、對好時間、切成一句一句。全部在自己的電腦上執行，影片不會上傳。">
-<meta name="theme-color" content="#11161c">
+<meta name="theme-color" content="#131416">
 <meta property="og:type" content="website">
 <meta property="og:title" content="字幕產生器">
 <meta property="og:description" content="把影片拖進來，自動變成繁體中文字幕。免費，影片不會上傳。">
@@ -17,8 +17,10 @@
 <style>
 @font-face{font-family:"Caption Round";src:url(fonts/caption.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{
-  --bg:#11161c; --panel:#18202a; --panel2:#212b37; --line:#2b3644; --track:#151c25; --clip:#2d3a4a;
-  --text:#e6eef6; --dim:#9aa9ba; --accent:#5cc8ff; --accent2:#85d6ff; --onaccent:#032539; --cap:#2b7de9;
+  color-scheme:dark;
+  --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --clip:#36383d; --groove:#3a3c41; --line:rgba(237,238,240,.09);
+  --text:#ededf0; --sub:#b9bbc1; --dim:#94969d; --solid:#e9eaed; --onsolid:#17181a;
+  --accent:#5cc8ff; --onaccent:#032539; --cap:#2b7de9;  /* 亮藍色只用來標「現在這裡」 */
   --round:"Caption Round","Microsoft JhengHei UI","PingFang TC","Noto Sans TC",sans-serif;
   --body:"Microsoft JhengHei UI","PingFang TC","Noto Sans TC",system-ui,sans-serif;
   --mono:"Cascadia Mono",Consolas,Menlo,monospace;
@@ -31,87 +33,90 @@ h1,h2,h3{font-family:var(--round);font-weight:700;line-height:1.3;margin:0;text-
 h2{font-size:clamp(1.75rem,4.2vw,2.9rem)}
 h3{font-size:1.3rem}
 p{margin:0;text-wrap:pretty}
-a{color:var(--accent)}
+a{color:var(--text);text-underline-offset:4px;text-decoration-color:rgba(237,238,240,.35)}
 .nb{display:inline-block}
-.wrap{max-width:1120px;margin:0 auto;padding-inline:20px}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:20px}
 section{scroll-margin-top:24px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
-.dim{color:var(--dim)}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px;border-radius:6px}
 /* 軟體裡的字幕樣式：白字、彩色外框、往右下的立體陰影 */
 .cap{font-family:var(--round);font-weight:700;color:#fff;-webkit-text-stroke:.16em var(--c,var(--cap));paint-order:stroke fill;
   text-shadow:.03em .03em 0 var(--c,var(--cap)),.06em .06em 0 var(--c,var(--cap));line-height:1.25}
 
-/* 開頭 */
-header{display:flex;align-items:center;gap:22px;height:72px}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--round);font-size:18px;color:var(--text);text-decoration:none;margin-right:auto}
-.logo svg{width:32px;height:32px;flex:none}
+/* 開頭：標題在左，說明和下載在右 */
+header{display:flex;align-items:center;gap:24px;height:64px}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--round);font-size:18px;color:var(--text);text-decoration:none;margin-right:auto}
+.logo svg{width:28px;height:28px;flex:none}
 header a.t{color:var(--dim);text-decoration:none;font-size:15px}
 header a.t:hover{color:var(--text)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 24px;border-radius:12px;font-weight:700;text-decoration:none;white-space:nowrap;
-  border:1px solid var(--line);background:var(--panel2);color:var(--text);transition:background-color .25s,border-color .25s,scale .25s var(--ease)}
-.btn:hover{background:#283442}
-.btn:active{scale:.96}
-.btn.go{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
-.btn.go:hover{background:var(--accent2)}
-.btn svg{width:19px;height:19px;flex:none}
-#hero{padding-top:clamp(20px,4vw,48px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:10px;font-weight:700;text-decoration:none;white-space:nowrap;
+  border:1px solid transparent;background:var(--panel2);color:var(--text);transition:background-color .25s,color .25s,scale .25s var(--ease)}
+.btn:hover{background:#2d2f33}
+.btn:active{scale:.98}
+.btn.go{background:var(--solid);color:var(--onsolid)}
+.btn.go:hover{background:#fff}
+.btn svg{width:18px;height:18px;flex:none;stroke-width:2.2}
+header .btn{min-height:36px;padding:0 16px;border-radius:8px;font-size:15px}
+#hero{padding-top:clamp(24px,4.4vw,56px)}
 h1{font-size:clamp(2.15rem,6.3vw,4.6rem);line-height:1.22}
 h1 .l{display:block}
-.lead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 48px;align-items:end;margin:22px 0 38px}
-.lead p{max-width:33em;color:#c3cfdb}
-.cta{display:grid;grid-template-columns:auto auto;justify-content:start;gap:10px 12px}
-[data-count]{display:block;color:var(--text)}
-.cta small{grid-column:1/-1;color:var(--dim);font-size:14px;line-height:1.5}
-@media(max-width:860px){.lead{grid-template-columns:1fr}}
-@media(max-width:400px){.cta{column-gap:8px} .cta .btn{padding:0 13px;gap:6px;font-size:15px}}
+.top{display:grid;grid-template-columns:auto minmax(300px,1fr);gap:24px 64px;align-items:end;margin-bottom:40px}
+.lead p{max-width:30em;color:var(--sub);font-size:16px}
+.cta{display:grid;grid-template-columns:auto auto;justify-content:start;gap:12px 4px;margin-top:20px}
+.cta .btn:not(.go){background:transparent;color:var(--sub);padding:0 16px}
+.cta .btn:not(.go):hover{background:var(--panel2);color:var(--text)}
+.cta small{grid-column:1/-1;color:var(--dim);font-size:13px;line-height:20px}
+[data-count]{display:inline-block;color:var(--sub)}
+@media(max-width:1080px){.top{grid-template-columns:1fr} .lead p{max-width:34em}}
+@media(max-width:400px){.cta .btn{padding:0 13px;gap:6px;font-size:15px}}
 
-/* 會動的示範視窗 */
-.app{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden}
-.app .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,290px);gap:12px}
-.list{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
-.list ol{list-style:none;margin:0;padding:8px;position:absolute;inset:0 0 auto;will-change:transform}
-.list li{height:56px;padding:6px 10px 0 16px;border-radius:8px;position:relative;font-size:15px;line-height:1.5;transition:background-color .35s}
-.list li::before{content:"";position:absolute;left:5px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--accent);opacity:0;scale:1 .3;transition:opacity .35s,scale .35s var(--ease)}
-.list li b{display:block;font:12px/1.5 var(--mono);color:var(--dim);transition:color .35s}
-.list li.on{background:rgba(92,200,255,.12)} .list li.on::before{opacity:1;scale:1} .list li.on b{color:var(--accent)}
-.view{position:relative;aspect-ratio:16/8.4;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.view svg.sc{position:absolute;inset:0;width:100%;height:100%}
+/* 會動的示範視窗：長得跟軟體一樣 */
+.app{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;position:relative;overflow:hidden}
+.app .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:12px}
+.list{overflow:hidden;position:relative}
+.list ol{list-style:none;margin:0;padding:0;position:absolute;inset:0 0 auto;will-change:transform}
+.list li{height:36px;padding:0 12px;display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:center;white-space:nowrap;border-radius:8px;position:relative;font-size:15px;line-height:1.5;transition:background-color .35s}
+.list li::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent);opacity:0;scale:1 .3;transition:opacity .35s,scale .35s var(--ease)}
+.list li b{font:12px/1.5 var(--mono);color:var(--dim);text-align:right}
+.list li.on{background:rgba(92,200,255,.12)} .list li.on::before{opacity:1;scale:1}
+.view{position:relative;aspect-ratio:16/8.4;background:#0c0d0e;border-radius:8px;overflow:hidden}
+.sc{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dusk{position:absolute;inset:0;opacity:0;mix-blend-mode:multiply;background:linear-gradient(#0d1740,#26306e 45%,#7a4a63 85%)}
 .view .cap{position:absolute;left:4%;right:4%;bottom:8%;text-align:center;font-size:clamp(1.1rem,3.7vw,2.5rem)}
 .drop{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:16px}
-.job{position:absolute;left:14px;top:12px;background:rgba(17,22,28,.86);border-radius:8px;padding:5px 12px;font-size:14px;display:flex;align-items:center;gap:10px}
-.job i{width:92px;height:5px;border-radius:3px;background:var(--line);overflow:hidden} .job i::after{content:"";display:block;height:100%;width:calc(var(--p,0)*100%);background:var(--accent)}
-.app canvas{display:block;width:100%;height:132px;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-.file{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid #4b5d72;border-radius:10px;padding:8px 14px;font-size:15px;box-shadow:0 12px 30px rgba(0,0,0,.5);opacity:0;will-change:transform}
-.file svg{width:20px;height:20px;color:var(--accent)}
+.job{position:absolute;left:12px;top:12px;background:rgba(19,20,22,.86);border-radius:8px;padding:4px 12px;font-size:14px;display:flex;align-items:center;gap:12px}
+.job i{width:96px;height:4px;border-radius:2px;background:var(--groove);overflow:hidden} .job i::after{content:"";display:block;height:100%;width:calc(var(--p,0)*100%);background:var(--solid)}
+.app canvas{display:block;width:100%;height:132px;margin-top:12px}
+.file{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:10px;padding:8px 16px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;will-change:transform}
+.file svg{width:20px;height:20px;color:var(--sub)}
 .cur{position:absolute;left:0;top:0;width:22px;height:22px;opacity:0;will-change:transform;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));z-index:3;pointer-events:none}
-.points{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 40px;margin:44px 0 0;padding:0;list-style:none}
-.points li{border-top:1px solid var(--line);padding-top:14px;color:var(--dim)}
-.points b{display:block;color:var(--text);font-size:18px}
+.points{display:grid;grid-template-columns:repeat(3,1fr);gap:32px 48px;margin:40px 0 0;padding:0;list-style:none}
+.points li{color:var(--dim);font-size:16px}
+.points b{display:block;margin-bottom:4px;color:var(--text);font-size:18px}
 @media(max-width:720px){
   .app .main{grid-template-columns:1fr} .list{display:none}
-  .points{grid-template-columns:1fr;gap:18px}
+  .points{grid-template-columns:1fr;gap:24px}
 }
 
 /* 運作原理：往下滑時固定在畫面上 */
-#how{margin-top:130px;scroll-margin-top:0}
+#how{margin-top:128px;scroll-margin-top:0}
 .js #how{height:560vh}
 .pin{display:flex;flex-direction:column;justify-content:center;gap:clamp(14px,2.6vh,28px);padding-block:14px}
 .js .pin{position:sticky;top:0;height:calc(100svh - var(--nav));overflow:hidden}
 html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
-.rail{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.rail button{all:unset;cursor:pointer;padding-top:12px;border-top:3px solid var(--line);position:relative;color:var(--dim);font-weight:700;transition:color .3s}
-.rail button::before{content:"";position:absolute;left:0;top:-3px;height:3px;width:calc(var(--p,0)*100%);background:var(--accent)}
-.rail button.on{color:var(--text)}
-.rail button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.rail{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.rail button{all:unset;cursor:pointer;padding-top:12px;border-top:2px solid var(--line);position:relative;color:var(--dim);font-weight:700;transition:color .3s}
+.rail button::before{content:"";position:absolute;left:0;top:-2px;height:2px;width:calc(var(--p,0)*100%);background:#6d6f76}
+.rail button.on{color:var(--text)} .rail button.on::before{background:var(--accent)}
+.rail button:focus-visible{outline:2px solid var(--text);outline-offset:3px}
 .says{display:grid;min-height:5.4em}
 .js .says p{grid-area:1/1}
-.says p{max-width:40em;font-size:clamp(1rem,1.7vw,1.15rem);transition:opacity .35s,translate .35s var(--ease)}
+.says p{max-width:40em;color:var(--sub);font-size:clamp(1rem,1.7vw,1.15rem);transition:opacity .35s,translate .35s var(--ease)}
 .js .says p:not(.on){opacity:0;translate:0 10px;visibility:hidden;transition:opacity .2s,translate .2s,visibility 0s .2s}
-.stage{position:relative;height:min(46vh,400px);min-height:270px;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.stage{position:relative;height:min(46vh,400px);min-height:270px;background:var(--panel);border-radius:16px;overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .ch{position:absolute;left:0;top:0;font-family:var(--round);font-weight:700;line-height:1;opacity:0;will-change:transform;transform-origin:0 0;white-space:pre}
-.rowbox{position:absolute;left:0;top:0;background:var(--clip);border-radius:9px;opacity:0;font:13px/1 var(--mono);color:var(--dim);display:flex;align-items:center;padding-left:14px}
-.lexchip{position:absolute;left:50%;bottom:16px;translate:-50% 0;background:var(--accent);color:var(--onaccent);font-weight:700;font-size:14px;line-height:1.5;border-radius:8px;padding:4px 12px;opacity:0;white-space:nowrap}
+.rowbox{position:absolute;left:0;top:0;background:var(--clip);border-radius:8px;opacity:0;font:13px/1 var(--mono);color:var(--dim);display:flex;align-items:center;padding-left:14px}
+.lexchip{position:absolute;left:50%;bottom:16px;translate:-50% 0;background:var(--solid);color:var(--onsolid);font-weight:700;font-size:14px;line-height:1.5;border-radius:8px;padding:4px 12px;opacity:0;white-space:nowrap}
 
 @media(max-height:480px) and (min-width:560px){  /* 手機橫著拿：左邊文字、右邊動畫 */
   .js .pin .wrap{grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;column-gap:24px} .pin h2{font-size:1.25rem} .says p{font-size:15px;line-height:1.6}
@@ -120,87 +125,91 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 @media(max-height:640px) and (max-width:559px){.stage{min-height:210px} .says p{font-size:15px;line-height:1.65}}
 
 /* 產生字幕要多久：兩條用同樣的速度跑，字幕那條先到。--w 是佔 20 分鐘的多少 */
-#time{padding-top:130px}
-.bars{display:grid;gap:22px;margin-top:36px}
+#time,#can,#get{padding-top:128px}
+.bars{display:grid;gap:24px;margin-top:40px}
 .bars p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:calc(var(--w)*100%);min-width:10em;font-weight:700}
 .bars b{font:700 1.5rem/1.4 var(--round)}
-.bars i{display:block;height:44px;margin-top:6px;border-radius:9px;width:calc(var(--w)*100%);background:var(--clip)}
+.bars i{display:block;height:40px;margin-top:6px;border-radius:8px;width:calc(var(--w)*100%);background:var(--clip)}
 .bars .go i{background:var(--accent)} .bars .go b{color:var(--accent)}
-.js .bars i{clip-path:inset(0 100% 0 0 round 9px)}
-.js .bars.in i{clip-path:inset(0 0 0 0 round 9px);transition:clip-path calc(var(--w)*3s) linear .5s}
+.js .bars i{clip-path:inset(0 100% 0 0 round 8px)}
+.js .bars.in i{clip-path:inset(0 0 0 0 round 8px);transition:clip-path calc(var(--w)*3s) linear .5s}
 #time dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:0 40px;margin-top:40px;border-bottom:1px solid var(--line)}
 #time dl div{grid-template-columns:auto 1fr;border:0}
 #time .note{margin-top:14px;color:var(--dim);font-size:15px;max-width:46em}
 @media(max-width:860px){.bars .go p{justify-content:start} #time dl{grid-template-columns:1fr} #time dl div{grid-template-columns:5.5em 1fr} #time dl div+div{border-top:1px solid var(--line)}}
 
-/* 可以做到什麼 */
-#can{padding-top:130px}
+/* 可以做到什麼：示範畫面自己站著，文字放下面 */
 #can,#get,#faq{scroll-margin-top:-70px}
-.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;margin-top:40px}
-.f{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
-.f .txt{padding:22px 24px 24px;order:2}
-.f .txt p{color:var(--dim);margin-top:6px;font-size:16px}
-.f .demo{position:relative;height:230px;background:var(--track);overflow:hidden}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:56px 24px;margin-top:40px}
+.f{display:flex;flex-direction:column}
+.f .txt{padding:20px 0 0;order:2}
+.f .txt p{color:var(--dim);margin-top:4px;font-size:16px;max-width:36em}
+.f .demo{position:relative;height:248px;background:var(--panel);border-radius:16px;overflow:hidden}
 .f1{grid-column:1/-1} .f2{grid-column:span 7} .f3{grid-column:span 5} .f4{grid-column:span 5} .f5{grid-column:span 7}
-.f1{flex-direction:row} .f1 .txt{order:0;flex:0 0 34%;align-self:center} .f1 .demo{flex:1;height:250px}
+.f1{flex-direction:row;align-items:center;gap:48px} .f1 .txt{flex:0 0 30%;padding:0} .f1 .demo{flex:1}
 .demo canvas{position:absolute;inset:0;width:100%;height:100%}
-.cl{position:absolute;height:38px;border-radius:7px;background:var(--clip);font-size:15px;line-height:38px;padding:0 10px;white-space:nowrap;overflow:hidden}
+.cl{position:absolute;height:40px;border-radius:8px;background:var(--clip);font-size:15px;line-height:40px;padding:0 10px;white-space:nowrap;overflow:hidden}
 .cl.on{background:var(--accent);color:var(--onaccent)}
 .ph{position:absolute;width:2px;background:var(--accent);top:26px;bottom:20px}
 .ph::before{content:"";position:absolute;left:-5px;top:-8px;border:6px solid transparent;border-top:8px solid var(--accent);border-bottom:0}
 .duo{position:absolute;left:0;right:0;top:14px;height:82px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
 .duo .cap{font-size:clamp(1.15rem,2.4vw,1.6rem)}
-.who{position:absolute;left:14px;font-size:14px;color:var(--dim)}
-.lexrow{position:absolute;left:24px;right:24px;top:30px;background:var(--panel2);border-radius:9px;padding:10px 16px;font-size:18px}
-.lexrow b{display:block;font:12px/1.5 var(--mono);color:var(--dim)}
-.toast{position:absolute;left:24px;right:24px;bottom:28px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:9px 9px 9px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;line-height:1.5}
-.toast span{background:var(--accent);color:var(--onaccent);border-radius:8px;padding:5px 14px;font-weight:700;white-space:nowrap}
+.lexrow{position:absolute;left:24px;right:24px;top:30px;background:var(--panel2);border-radius:8px;padding:12px 16px;font-size:18px}
+.lexrow b{display:block;font:12px/20px var(--mono);color:var(--dim)}
+.toast{position:absolute;left:24px;right:24px;bottom:28px;background:var(--panel2);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;line-height:1.5}
+.toast span{background:var(--solid);color:var(--onsolid);border-radius:8px;padding:5px 14px;font-weight:700;white-space:nowrap}
 .sty{display:grid;place-items:center;align-content:center;gap:22px}
 .sty .cap{font-size:2.2rem;height:66px;display:grid;place-items:center;white-space:nowrap}
 .sws{display:flex;gap:6px}
 .sws button{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
-.sws button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--k);border:2px solid var(--line);transition:scale .25s var(--ease)}
-.sws button[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--track),0 0 0 4px var(--accent)}
+.sws button::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--k);transition:scale .25s var(--ease)}
+.sws button[aria-pressed=true]::before{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--text)}
 .sws button:hover::before{scale:1.1}
-.sws button:focus-visible{outline:2px solid var(--accent)}
+.sws button:focus-visible{outline:2px solid var(--text)}
 .sty label{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--dim)}
-input[type=range]{accent-color:var(--accent);width:170px;height:28px;cursor:pointer}
-.out{--w:min(30%,190px);position:absolute;left:50%;top:50%;width:var(--w);height:150px;margin:-75px 0 0 calc(var(--w)/-2);border-radius:12px;border:1px solid #3b4959;overflow:hidden;background:var(--panel2);box-shadow:0 14px 34px rgba(0,0,0,.45);will-change:transform}
-.out pre{margin:0;padding:12px;font:clamp(9px,.95vw,10px)/1.7 var(--mono);color:#c3cfdb;white-space:pre-wrap}
+/* 滑桿和軟體裡的一樣：一條細線，左邊亮、右邊暗 */
+input[type=range]{width:170px;height:28px;margin:0;cursor:pointer;accent-color:var(--solid)}
+@supports selector(::-webkit-slider-thumb){
+  input[type=range]{appearance:none;background:none;overflow:hidden;--c:#c9cbd1}
+  input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:16px;background:radial-gradient(circle at center,var(--c) 5.5px,transparent 6px);
+    border-image:linear-gradient(90deg,var(--c) 50%,var(--groove) 0) 0 1/calc(50% - 1.5px) 100vw/0 calc(100vw + 4px);
+    clip-path:polygon(0 calc(50% + 1.5px),-100vw calc(50% + 1.5px),-100vw calc(50% - 1.5px),0 calc(50% - 1.5px),0 0,100% 0,100% calc(50% - 1.5px),100vw calc(50% - 1.5px),100vw calc(50% + 1.5px),100% calc(50% + 1.5px),100% 100%,0 100%)}
+}
+.out{--w:min(30%,190px);position:absolute;left:50%;top:50%;width:var(--w);height:150px;margin:-75px 0 0 calc(var(--w)/-2);border-radius:12px;border:1px solid transparent;overflow:hidden;background:var(--panel2);box-shadow:0 8px 24px rgba(0,0,0,.35);will-change:transform}
+.out pre{margin:0;padding:12px;font:clamp(9px,.95vw,10px)/1.7 var(--mono);color:var(--sub);white-space:pre-wrap}
 .out .cap{position:absolute;inset:auto 0 34px;text-align:center;font-size:clamp(.78rem,2.6vw,1.05rem)}
-.out em{position:absolute;left:0;right:0;bottom:0;background:rgba(17,22,28,.9);font-style:normal;font-size:13px;line-height:26px;text-align:center}
-.out.mov{background:repeating-conic-gradient(#2a3543 0 25%,#354253 0 50%) 0 0/22px 22px}
-.out svg.sc{position:absolute;inset:0;width:100%;height:100%}
+.out em{position:absolute;left:0;right:0;bottom:0;background:rgba(19,20,22,.92);color:var(--sub);font-style:normal;font-size:13px;line-height:28px;text-align:center}
+.out.mov{background:repeating-conic-gradient(#2a2c30 0 25%,#35373c 0 50%) 0 0/24px 24px}
 @media(max-width:860px){
-  .f1,.f2,.f3,.f4,.f5{grid-column:1/-1}
-  .f1{flex-direction:column} .f1 .txt{order:2;align-self:auto} .f1 .demo{flex:none;height:220px}
+  .grid{gap:40px 12px} .f1,.f2,.f3,.f4,.f5{grid-column:1/-1}
+  .f1{flex-direction:column;align-items:stretch;gap:0} .f1 .txt{flex:none;padding:20px 0 0} .f1 .demo{flex:none;height:220px}
   .cl{font-size:13px;padding:0 7px}
 }
 
 /* 安裝 */
-#get{padding-top:130px}
-.getgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 64px;margin-top:36px;align-items:start}
-.steps{list-style:none;margin:0;padding:0;counter-reset:s}
-.steps li{counter-increment:s;padding:0 0 26px 58px;position:relative}
-.steps li::before{content:counter(s);position:absolute;left:0;top:2px;width:36px;height:36px;border-radius:50%;background:var(--panel2);color:var(--accent);font:700 17px/36px var(--round);text-align:center}
-.steps li:not(:last-child)::after{content:"";position:absolute;left:17px;top:46px;bottom:4px;width:2px;background:var(--line)}
+.getgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px 80px;margin-top:32px;align-items:start}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;border-top:1px solid var(--line)}
+.steps li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;padding:20px 0;border-bottom:1px solid var(--line)}
+.steps li::before{content:counter(s);grid-row:1/3;color:var(--dim);font:700 22px/30px var(--round)}
+.steps li>*{grid-column:2}
 .steps b{font-size:18px}
 .steps p{color:var(--dim);font-size:16px}
 dl{margin:0;border-top:1px solid var(--line)}
-dl div{display:grid;grid-template-columns:5.5em 1fr;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:5.5em 1fr;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
 dt{color:var(--dim)} dd{margin:0}
 .getgrid .cta{margin-top:24px}
 @media(max-width:860px){.getgrid{grid-template-columns:1fr}}
 
-/* 常見問題 */
-#faq{padding-block:130px 90px;min-height:70svh}
+/* 常見問題：標題在左，問題在右 */
+#faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:32px 48px;align-content:start;padding-block:128px 96px;min-height:70svh}
+@media(max-width:860px){#faq{grid-template-columns:1fr}}
+.qs{border-top:1px solid var(--line)}
 details{border-bottom:1px solid var(--line);interpolate-size:allow-keywords}
-#faq .qs{margin-top:30px;border-top:1px solid var(--line)}
-summary{cursor:pointer;list-style:none;padding:18px 44px 18px 0;font-weight:700;font-size:18px;position:relative}
+summary{cursor:pointer;list-style:none;padding:20px 40px 20px 0;font-weight:700;font-size:17px;position:relative}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"";position:absolute;right:10px;top:50%;width:10px;height:10px;margin-top:-8px;border:solid var(--accent);border-width:0 2.5px 2.5px 0;rotate:45deg;transition:rotate .35s var(--ease),margin .35s}
+summary::after{content:"";position:absolute;right:10px;top:50%;width:8px;height:8px;margin-top:-8px;border:solid var(--dim);border-width:0 2px 2px 0;rotate:45deg;transition:rotate .35s var(--ease),margin .35s}
 details[open] summary::after{rotate:225deg;margin-top:-2px}
-details p{padding:0 44px 22px 0;color:#c3cfdb;max-width:44em}
+details p{padding:0 40px 24px 0;color:var(--sub);font-size:16px;max-width:44em}
 details::details-content{height:0;overflow:clip;transition:height .35s var(--ease),content-visibility .35s allow-discrete}
 details[open]::details-content{height:auto}
 footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:15px}
@@ -208,13 +217,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 
 /* 整頁的時間軸 */
 .tl{position:fixed;inset:auto 0 0;height:var(--nav);background:var(--panel);border-top:1px solid var(--line);z-index:20}
-.tl .in{position:relative;height:100%;max-width:1120px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:9px 20px 9px}
-.tl a{background:var(--clip);color:var(--text);border-radius:7px;font-size:14px;line-height:34px;text-align:center;text-decoration:none;overflow:hidden;white-space:nowrap;transition:background-color .35s,color .35s}
-.tl a:hover{background:#38485b}
+.tl .in{position:relative;height:100%;max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:9px 20px 9px}
+.tl a{background:#2b2d31;color:var(--sub);border-radius:8px;font-size:14px;line-height:34px;text-align:center;text-decoration:none;overflow:hidden;white-space:nowrap;transition:background-color .35s,color .35s}
+.tl a:hover{background:var(--clip);color:var(--text)}
 .tl a.on{background:var(--accent);color:var(--onaccent);font-weight:700}
 .tl .ph{top:4px;bottom:0;left:20px;background:#fff;pointer-events:none;will-change:transform}
 .tl .ph::before{top:-4px;border-top-color:#fff}
-@media(max-width:560px){.tl .in{padding-inline:8px;gap:3px} .tl a{font-size:12px} .tl .ph{left:8px} header a.t{display:none} header .btn{min-height:44px;padding:0 16px}}
+@media(max-width:560px){.tl .in{padding-inline:8px;gap:3px} .tl a{font-size:12px} .tl .ph{left:8px} header a.t{display:none} header .btn{min-height:44px}}
 
 /* 進場 */
 @media(prefers-reduced-motion:no-preference){
@@ -225,17 +234,6 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 </head>
 <body>
 <script>document.documentElement.classList.add("js")</script>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14263a"/><stop offset=".55" stop-color="#2d5a7c"/><stop offset="1" stop-color="#7fb4cf"/></linearGradient></defs>
-  <symbol id="scene" viewBox="0 0 640 336" preserveAspectRatio="xMidYMid slice">
-    <rect width="640" height="336" fill="url(#sky)"/>
-    <g fill="#dff1fb"><circle cx="92" cy="52" r="1.6"/><circle cx="188" cy="30" r="1.2"/><circle cx="258" cy="74" r="1.5"/><circle cx="352" cy="36" r="1.2"/><circle cx="416" cy="82" r="1.4"/><circle cx="580" cy="46" r="1.5"/><circle cx="36" cy="104" r="1.1"/></g>
-    <circle cx="492" cy="88" r="30" fill="#e9f6ff"/><circle cx="492" cy="88" r="46" fill="#e9f6ff" opacity=".14"/>
-    <path fill="#3f7291" d="M-40 230 60 150l54 44 70-72 92 92 64-50 88 74 76-62 84 66 92-54v140H-40Z"/>
-    <path fill="#27506c" d="M-40 262c70-52 130-56 206-18s128 22 196-10 132-26 190 8 90 24 128 4v100H-40Z"/>
-    <path fill="#132c3f" d="M-40 300c90-34 176-36 268-12s180 14 256-10 130-14 196 6v60H-40Z"/>
-  </symbol>
-</svg>
 
 <header class="wrap">
   <a class="logo" href="#hero"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</a>
@@ -245,6 +243,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 
 <main>
 <section id="hero" class="wrap">
+  <div class="top">
   <h1><span class="l rise">把影片拖進來，</span><span class="l rise" style="--d:.12s"><span class="nb">自動變成</span><span class="nb cap">繁體中文字幕</span></span></h1>
   <div class="lead rise" style="--d:.24s">
     <p>字幕產生器會聽影片裡的人在講什麼，打成字幕、對好時間，再切成一句一句。你只要檢查、改一改，就能匯出。</p>
@@ -254,15 +253,16 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
       <small>免費，不用註冊。<span data-ver></span><span data-count></span></small>
     </div>
   </div>
+  </div>
 
   <div class="app rise" id="app" style="--d:.36s" role="img" aria-label="示範：把影片拖進字幕產生器，字幕一句一句出現，然後跟著影片播放">
     <div class="main">
-      <div class="view"><div class="drop">把影片拖進來</div><svg class="sc"><use href="#scene"/></svg><div class="job">辨識中 <i></i></div><div class="cap"></div></div>
+      <div class="view"><div class="drop">把影片拖進來</div><img class="sc" src="scene.png" alt=""><div class="dusk"></div><div class="job">辨識中 <i></i></div><div class="cap"></div></div>
       <div class="list"><ol></ol></div>
     </div>
     <canvas></canvas>
     <div class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>我的影片.mp4</div>
-    <svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#11161c" stroke-width="1.5"/></svg>
+    <svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg>
   </div>
 
   <ul class="points">
@@ -303,11 +303,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 <section id="can" class="wrap">
   <h2 class="rise"><span class="nb">改字幕，</span><span class="nb">也在同一個視窗裡</span></h2>
   <div class="grid">
-    <article class="f f1" data-f="drag"><div class="demo" aria-hidden="true"><canvas></canvas><div class="ph"></div><div class="cl">先去森林砍一點木頭</div><div class="cl on">等一下，天快黑了</div><div class="cl">我們是不是還沒做床？</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#11161c" stroke-width="1.5"/></svg></div>
+    <article class="f f1" data-f="drag"><div class="demo" aria-hidden="true"><canvas></canvas><div class="ph"></div><div class="cl">先去森林砍一點木頭</div><div class="cl on">等一下，天快黑了</div><div class="cl">我們是不是還沒做床？</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
       <div class="txt"><h3>看著波形，拖一下就對準</h3><p>按住字幕可以左右移動，拉兩邊可以變長或變短。碰到隔壁那句，它會自動讓位。</p></div></article>
     <article class="f f2" data-f="duo"><div class="demo" aria-hidden="true"><canvas></canvas><div class="duo"></div><div class="ph" style="top:112px"></div></div>
       <div class="txt"><h3>多人一起錄，各有各的字幕</h3><p>每個人的聲音是分開的音軌時，可以分開辨識。每個人有自己的顏色，同時講話時字幕會疊起來。</p></div></article>
-    <article class="f f3" data-f="lex"><div class="demo" aria-hidden="true"><div class="lexrow"><b>00:12 → 00:14</b><span></span></div><div class="toast">把「苦利怕 → 苦力怕」記到詞庫？<span>記住</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#11161c" stroke-width="1.5"/></svg></div>
+    <article class="f f3" data-f="lex"><div class="demo" aria-hidden="true"><div class="lexrow"><b>0:12</b><span></span></div><div class="toast">把「苦利怕 → 苦力怕」記到詞庫？<span>記住</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
       <div class="txt"><h3>改過一次，它就記住</h3><p>改錯字時會問你要不要記到詞庫，下次自動修正。內建約 2,000 個麥塊名詞，聽錯會自動換成正確的詞。</p></div></article>
     <article class="f f4" data-f="sty"><div class="demo sty"><div class="cap" aria-hidden="true">完蛋了快跑！</div><div class="sws" role="group" aria-label="字幕顏色"></div><label>大小 <input type="range" min="1.3" max="2.9" step=".05" value="2.2"></label></div>
       <div class="txt"><h3>字幕長什麼樣，你決定</h3><p>顏色、字型、大小、邊框都能調，位置直接在影片上拖。上面這個可以按按看。</p></div></article>
@@ -315,7 +315,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
       <div class="out"><pre>1
 00:00:10,900 --&gt; 00:00:12,400
 完蛋了快跑！</pre><em>SRT 字幕檔</em></div>
-      <div class="out mp4"><svg class="sc"><use href="#scene"/></svg><div class="cap">完蛋了快跑！</div><em>燒進影片</em></div>
+      <div class="out mp4"><img class="sc" src="scene.png" alt="" loading="lazy"><div class="cap">完蛋了快跑！</div><em>燒進影片</em></div>
       <div class="out mov"><div class="cap">完蛋了快跑！</div><em>透明背景字幕</em></div></div>
       <div class="txt"><h3>三種匯出，看你要怎麼剪</h3><p>SRT 可以匯入 Premiere 或上傳 YouTube。透明背景的字幕影片可以直接疊在剪輯軟體裡。也可以直接做出一支有字幕的影片。</p></div></article>
   </div>

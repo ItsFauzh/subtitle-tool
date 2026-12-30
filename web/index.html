@@ -5,50 +5,63 @@
 <title>字幕產生器</title>
 <style>
 :root{
-  --bg:#11161c; --panel:#18202a; --panel2:#212b37; --line:#2b3644; --hover:#283442; --focus:#4b5d72;
-  --text:#e6eef6; --dim:#8b9aab;
-  --accent:#5cc8ff; --accent2:#85d6ff; --onaccent:#032539; --warn:#f87171; --sel:rgba(92,200,255,.12);
+  color-scheme:dark;
+  --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --hover:#2d2f33; --groove:#3a3c41; --line:rgba(237,238,240,.09); --focus:rgba(237,238,240,.32);
+  --text:#ededf0; --sub:#a9abb1; --dim:#8b8d94; --solid:#e9eaed; --onsolid:#17181a; --warn:#f87171;
+  --accent:#5cc8ff; --sel:rgba(92,200,255,.12);  /* 亮藍色只用來標「現在這句」和播放位置 */
   --font:"Microsoft JhengHei UI","Segoe UI",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
   --t:.35s; --ease:cubic-bezier(.22,.7,.25,1);  /* 動畫：開關視窗和選單的時間、快出慢停 */
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 var(--font);overflow:hidden;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 var(--font);overflow:hidden;user-select:none}
 button,input,select{font:inherit;color:inherit}
-#app{display:grid;grid-template-rows:56px minmax(0,1fr) auto auto;height:100%;gap:10px;padding:0 16px 14px}
+::placeholder{color:var(--dim)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{margin-block:4px}
+::-webkit-scrollbar-thumb{background:var(--groove) padding-box;border:2px solid transparent;border-radius:5px}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto auto;height:100%;gap:12px;padding:0 16px 16px}
 
 /* 頂部列 */
-header{display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;background:var(--panel);box-shadow:0 1px 0 var(--line)}
-.logo{flex:none;white-space:nowrap;font-weight:800;font-size:16px;display:flex;align-items:center;gap:9px;letter-spacing:1px}
-.logo svg{width:28px;height:28px;flex:none}
-.fname{color:var(--dim);max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{display:flex;align-items:center;gap:4px;margin:0 -16px;padding:0 16px;box-shadow:0 1px 0 var(--line)}
+.logo{flex:none;display:flex;align-items:center;gap:8px;margin-right:12px;font-size:16px;font-weight:700;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+.logo svg{width:24px;height:24px;flex:none}
+.fname{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fname:not(:empty)::before{content:"/";color:var(--dim);margin:0 12px 0 4px}
 .spacer{flex:1}
-.btn{height:32px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* 按鈕：primary 一個畫面一個，quiet 平常沒有底色 */
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid transparent;background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .btn:hover:not(:disabled){background:var(--hover)}
 .btn:disabled{opacity:.4;cursor:default}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:700}
-.btn.primary:hover:not(:disabled){background:var(--accent2)}
-.btn.small{height:26px;padding:0 10px;border-radius:6px;font-size:12px}
+.btn.quiet{background:transparent;color:var(--sub)}
+.btn.quiet:hover:not(:disabled){background:var(--panel2);color:var(--text)}
+.btn.primary,body.home #bOpen{background:var(--solid);color:var(--onsolid);font-weight:600}
+.btn.primary:hover:not(:disabled),body.home #bOpen:hover{background:#fff;color:var(--onsolid)}
+.btn.small{height:28px;border-radius:6px;font-size:12px}
 .ib{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--dim);cursor:pointer;display:inline-grid;place-items:center;flex:none}
 .ib:hover:not(:disabled){background:var(--panel2);color:var(--text)}
 .ib:disabled{opacity:.3;cursor:default}
-.ib svg,.btn svg{width:16px;height:16px}
-.tb{height:30px;padding:0 10px;border-radius:7px;border:0;background:transparent;color:var(--text);cursor:pointer;white-space:nowrap}
-.tb:hover:not(:disabled){background:var(--panel2)}
-.tb:disabled{opacity:.35;cursor:default}
-.sep{width:1px;height:18px;background:var(--line);margin:0 6px;flex:none}
+.ib svg,.btn svg,.tb svg{width:16px;height:16px;stroke-width:1.75}
+.tb{height:32px;padding:0 12px;border-radius:8px;border:0;background:transparent;color:var(--sub);cursor:pointer;white-space:nowrap}
+.tb:hover:not(:disabled){background:var(--panel2);color:var(--text)}
+.tb:disabled{opacity:.35;color:var(--text);cursor:default}
+.sep{width:1px;height:16px;background:var(--line);margin:0 8px;flex:none}
+#bTrans,body.home #bOpen{margin-left:8px} #bExport{margin-left:4px}
+body.home :is(#bImport,#bTrans,#bExport){display:none}
 
 /* 辨識進度 */
-#job,#rjob{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;height:32px;padding:0 4px 0 12px}
+#job,#rjob{display:flex;align-items:center;gap:12px;height:32px;margin-left:12px;padding:0 4px 0 12px;background:var(--panel2);border-radius:8px}
 #job[hidden],#rjob[hidden]{display:none}
 #jobText,#rjobText{font-size:12px;white-space:nowrap}
-.jbar{width:160px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
-.jbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+:is(#job,#rjob) .btn{height:24px;padding:0 8px;border-radius:4px;background:var(--groove)}
+.jbar{width:160px;height:4px;border-radius:2px;background:var(--groove);overflow:hidden}
+.jbar i{display:block;height:100%;width:0;background:var(--solid);transition:width .3s}
 .jbar.indet i{width:30%;animation:indet 1.2s infinite ease-in-out}
 /* 視窗不寬、又正在辨識或輸出：上面的按鈕只留圖示，才放得下 */
-@media(max-width:1320px){body:has(#job:not([hidden]),#rjob:not([hidden])) header{& .btn:not(.small,#bExport){font-size:0;gap:0} & .jbar{width:80px}}}
+@media(max-width:1320px){body:has(#job:not([hidden]),#rjob:not([hidden])) header{& .btn:not(.small,#bExport){font-size:0;gap:0} & .jbar{width:80px}} body:has(#job:not([hidden])):has(#rjob:not([hidden])) .jbar{display:none}}
 @keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
 
 /* 動畫。關起來的東西會先淡出，才真的消失（display 也一起延後），淡出時點不到 */
 button,.search,.textin,.spk{transition:background-color .25s,border-color .25s,color .25s,opacity .25s,box-shadow .25s,scale .25s var(--ease)}
@@ -77,41 +90,50 @@ button:active:not(:disabled){scale:.95}
 @keyframes homeOut{to{opacity:0;translate:0 18px}}
 
 /* 時間軸（畫面最下方） */
-#timeline{position:relative;padding:6px 10px 8px}
+#timeline{position:relative;padding:4px 12px 8px}
 #tlwrap{position:relative;height:170px}
 #tl{position:absolute;left:calc(var(--heads,208px) + 8px);top:0;width:calc(100% - var(--heads,208px) - 8px);height:100%;display:block}
 #heads{position:absolute;left:0;top:0;bottom:0;width:var(--heads,208px);font-size:12px}
-#heads .hh{height:22px;display:flex;align-items:center;color:var(--dim);font-size:10px;padding:0 5px}
+#heads .hh{height:22px;display:flex;align-items:center;color:var(--dim);font-size:11px;padding:0 4px 0 8px}
 #hLanes,#hTracks{position:absolute;left:0;right:0}
 #hTracks{overflow-y:auto;scrollbar-width:none}
-.lh{display:flex;align-items:center;gap:7px;padding:0 9px;margin-bottom:3px;background:var(--panel2);border-radius:6px}
+.lh{display:flex;align-items:center;gap:8px;padding:0 8px;margin-bottom:3px;color:var(--sub)}
 .lh span,.th .nm b,.th .nm i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.th{display:flex;align-items:center;gap:3px;padding:0 5px;margin-bottom:4px;background:var(--panel2);border-radius:6px}
-.th .nm{flex:1;min-width:0;display:flex;align-items:center;gap:7px;border:0;background:transparent;text-align:left;cursor:pointer;padding:3px 5px;border-radius:5px;height:100%}
-.th .nm:hover{background:var(--hover)}
+.th{display:flex;align-items:center;margin-bottom:4px}
+.th .nm{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;cursor:pointer;padding:4px 8px;border-radius:6px;height:100%}
+.th .nm:hover{background:var(--panel2)}
 .th .nm div{min-width:0;display:flex;flex-direction:column}
 .th .nm b{font-weight:500} .th .nm i{font-style:normal;font-size:10px;color:var(--dim)}
 .th.off .nm{opacity:.45}
-.tg{width:20px;height:20px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--dim);cursor:pointer;font-size:10px;font-weight:700;padding:0;display:grid;place-items:center;flex:none}
+.tg{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer;font-size:11px;font-weight:600;padding:0;display:grid;place-items:center;flex:none}
 .tg:hover{background:var(--hover);color:var(--text)}
-.tg svg{width:13px;height:13px}
-.tg.rec.on{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.tg svg{width:14px;height:14px}
+.tg.rec{position:relative;width:16px;height:16px;margin-left:8px;border-radius:4px;background:var(--groove)}
+.tg.rec::after{content:"";position:absolute;inset:-8px}  /* 勾選框小，旁邊一點也點得到 */
+.tg.rec svg{width:12px;height:12px}
+.tg.rec.on{background:#c9cbd1;color:var(--onsolid)}
 .tg.rec:not(.on) svg{visibility:hidden}
-.tg.m.on{background:#26a547;border-color:#26a547;color:#fff}
-.tg.s.on{background:#f2b705;border-color:#f2b705;color:#111}
+.tg.m.on{background:#2f9e55;color:#fff}
+.tg.s.on{background:#e0ac1c;color:#111}
 body.dragging:not(.home) #timeline{border-color:var(--accent)}
 #bHid[hidden]{display:none}
-.tlinfo{display:flex;align-items:center;gap:14px;color:var(--dim);font-size:12px;height:30px}
-.tlinfo b{color:var(--text);font-family:var(--mono);font-weight:500}
-.tlinfo .ib{width:26px;height:26px}
-.tlinfo .tag{background:var(--sel);color:var(--accent);border-radius:5px;padding:2px 8px;font-weight:700}
-input[type=range]{accent-color:var(--accent);cursor:pointer}
+.tlinfo{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:12px;height:32px}
+.tlinfo b{color:var(--text);font-family:var(--mono);font-weight:400}
+.tlinfo .ib{width:28px;height:28px;margin-left:-8px}
+.tlinfo .tag{position:relative;padding-left:12px;color:var(--text);font-weight:600}
+.tlinfo .tag::before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:3px;border-radius:2px;background:var(--accent)}
+/* 滑桿：一條細線，左邊亮、右邊暗，圓點左右各留一點空隙 */
+input[type=range]{appearance:none;height:16px;margin:0;background:none;overflow:hidden;cursor:pointer;--c:#c9cbd1}
+input[type=range]:hover{--c:#fff}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:16px;background:radial-gradient(circle at center,var(--c) 5.5px,transparent 6px);
+  border-image:linear-gradient(90deg,var(--c) 50%,var(--groove) 0) 0 1/calc(50% - 1.5px) 100vw/0 calc(100vw + 4px);
+  clip-path:polygon(0 calc(50% + 1.5px),-100vw calc(50% + 1.5px),-100vw calc(50% - 1.5px),0 calc(50% - 1.5px),0 0,100% 0,100% calc(50% - 1.5px),100vw calc(50% - 1.5px),100vw calc(50% + 1.5px),100% calc(50% + 1.5px),100% 100%,0 100%)}
 #zoom{width:140px}
 
 /* 播放工具列 */
-#toolbar{position:relative;display:flex;align-items:center;gap:4px;padding:0 4px;height:44px;background:transparent;border:0}
-#play{width:38px;height:38px;border-radius:12px;border:0;background:var(--accent);color:var(--onaccent);cursor:pointer;display:grid;place-items:center;margin-right:10px}
-#play:hover{background:var(--accent2)}
+#toolbar{position:relative;display:flex;align-items:center;gap:4px;height:40px}
+#play{width:40px;height:40px;margin-right:12px;border-radius:50%;border:0;background:var(--panel2);cursor:pointer;display:grid;place-items:center}
+#play:hover{background:var(--hover)}
 #play svg{width:16px;height:16px}
 #clock{font-family:var(--mono);font-size:15px;min-width:190px}
 #clock span{color:var(--dim)}
@@ -120,232 +142,245 @@ input[type=range]{accent-color:var(--accent);cursor:pointer}
 main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) var(--side,420px);gap:12px;min-height:0}
 /* 可以拖曳的交界處 */
 .split{position:absolute;z-index:4;touch-action:none}
-.split::after{content:"";position:absolute;border-radius:2px;background:var(--accent);opacity:0;transition:opacity .15s}
+.split::after{content:"";position:absolute;border-radius:2px;background:var(--focus);opacity:0;transition:opacity .15s}
 .split:hover::after,.split.on::after{opacity:1}
 .split.v{cursor:col-resize;width:12px;top:0;bottom:0}
 .split.v::after{left:5px;width:3px;top:0;bottom:0}
-.split.h{cursor:row-resize;height:10px;left:0;right:0;top:-10px}
-.split.h::after{top:3px;height:3px;left:0;right:0}
+.split.h{cursor:row-resize;height:12px;left:0;right:0;top:-12px}
+.split.h::after{top:5px;height:3px;left:0;right:0}
 #spSide{right:var(--side,420px)}
 #spHeads{left:calc(var(--heads,208px) - 2px)}
 body.sizing-v,body.sizing-v *{cursor:col-resize!important}
 body.sizing-h,body.sizing-h *{cursor:row-resize!important}
-#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line)}
+#stage{position:relative;background:#000;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line)}
 #vbox{position:relative;flex:1;min-height:0}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #cap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #vmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);text-align:center;pointer-events:none}
-#vbar{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#0a0e13;font-family:var(--mono);font-size:12px;color:var(--dim)}
-#vbar .ib{width:26px;height:26px}
-#vseek{flex:1}
+#vbar{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;background:var(--panel);font-family:var(--mono);font-size:12px;color:var(--dim)}
+#vbar .ib{width:28px;height:28px}
+#vbar>svg{width:16px;height:16px;flex:none;stroke-width:1.75}
+#vseek{flex:1;min-width:0}
 #vol{width:80px}
 
 /* 字幕清單 */
 #side{display:flex;flex-direction:column;min-height:0;gap:8px}
-.searchrow{display:flex;gap:8px}
-.search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+.searchrow{display:flex;gap:8px;container-type:inline-size}
+.search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid transparent;border-radius:8px;padding:0 12px;height:36px}
 .search:focus-within{border-color:var(--focus)}
-.search svg{width:15px;height:15px;color:var(--dim);flex:none}
+.search svg{width:16px;height:16px;color:var(--dim);flex:none;stroke-width:1.75}
 .search input{flex:1;background:transparent;border:0;outline:0;min-width:0;user-select:text}
-.chip{height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;white-space:nowrap}
-.chip:hover{background:var(--panel2)} .chip.on{border-color:var(--accent);color:var(--accent)}
-.chip b{margin-left:4px}
+.search kbd{border-width:1px;background:transparent;color:var(--dim);font-size:11px;padding:0 4px}
+.search input:not(:placeholder-shown)~kbd{display:none}
+@container(max-width:340px){.search kbd{display:none}}
+.chip{height:36px;padding:0 12px;border-radius:8px;border:1px solid transparent;background:var(--panel);color:var(--sub);cursor:pointer;white-space:nowrap}
+.chip:hover{background:var(--panel2);color:var(--text)} .chip.on{border-color:var(--focus);color:var(--text)}
+.chip b{margin-left:4px;font-weight:500;color:var(--text)}
 #replRow[hidden]{display:none}
-#listbox{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-#list{flex:1;overflow-y:auto;padding:8px}
-#list::-webkit-scrollbar{width:10px}
-#list::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel)}
-.row{position:relative;padding:7px 10px 8px 14px;border-radius:8px;cursor:pointer;margin-bottom:2px;transition:background-color var(--t);
-  content-visibility:auto;contain-intrinsic-size:auto 53.4px}  /* 看不到的句子先不排版，字幕很多時才不會卡 */
+#listbox{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#list{flex:1;overflow-y:auto;padding:8px;container-type:inline-size}
+/* 一句一行：編號、開始時間、字幕、旁邊的標記和字數 */
+.row{position:relative;display:grid;grid-template-columns:var(--wn,20px) var(--wt,36px) minmax(0,1fr) auto;column-gap:12px;align-items:baseline;min-height:36px;padding:6px 12px 6px 8px;border-radius:8px;cursor:pointer;transition:background-color var(--t);
+  content-visibility:auto;contain-intrinsic-size:auto 24px}  /* 看不到的句子先不排版，字幕很多時才不會卡（24 = 一行字，不含上下留白） */
 .row:hover{background:var(--panel2)}
 .row.sel{background:var(--sel)}
-.row::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent);opacity:0;scale:1 .3;transition:opacity var(--t),scale var(--t) var(--ease)}
+.row::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--accent);opacity:0;scale:1 .3;transition:opacity var(--t),scale var(--t) var(--ease)}
 .row.sel::before{opacity:1;scale:1}
-.row .t{transition:color var(--t)}
-.row .meta{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim)}
-.row .idx{min-width:24px;opacity:.7}
-.row.sel .t{color:var(--accent)}
-.row .x{display:block;margin-top:2px;font-size:15px;word-break:break-word;outline:0;border-radius:4px}
-.row .x[contenteditable]{background:var(--bg);box-shadow:0 0 0 1px var(--accent);padding:2px 6px;user-select:text;cursor:text}
-.row .n{margin-left:auto}
-.fx{border:0;border-radius:5px;background:var(--panel2);color:var(--dim);padding:1px 7px;cursor:pointer;font:11px var(--font);white-space:nowrap}
-.row:hover .fx,.row.sel .fx{background:var(--panel)}
-.row .fx:hover{background:var(--hover);color:var(--text)}
+.row .idx,.row .t{font-family:var(--mono);text-align:right;color:var(--dim)}
+.row .idx{font-size:11px} .row .t{font-size:12px}
+.row .x{font-size:15px;line-height:24px;word-break:break-word;outline:0;border-radius:4px}
+.row .x[contenteditable]{margin:-2px 0 -2px -8px;padding:2px 8px;background:var(--bg);box-shadow:0 0 0 1px var(--accent);user-select:text;cursor:text}
+.row .end{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);white-space:nowrap}
 .row .n.warn{color:var(--warn)}
+.fx,.spk{border:0;border-radius:6px;background:var(--panel2);padding:0 8px;cursor:pointer;font:11px/20px var(--font);white-space:nowrap}
+.fx{color:var(--sub)}
+.row:hover :is(.fx,.spk),.row.sel :is(.fx,.spk){background:var(--panel)}
+.row :is(.fx,.spk):hover{background:var(--hover);color:var(--text)}
+.row .spk{max-width:96px}
+@container(max-width:380px){  /* 清單拉得很窄：名字只留顏色的圓點，字幕才有位置 */
+  .row{column-gap:8px} .row .spk{padding:0 6px} .row .spk span{display:none} .row .spk~.n:not(.warn){display:none}
+}
 mark{background:#facc15;color:#111;border-radius:2px}
 .fl{background:rgba(248,113,113,.25);border-bottom:2px solid var(--warn);border-radius:2px}
 .placeholder{color:var(--dim);text-align:center;padding:40px 20px;line-height:1.8}
-.foot{white-space:nowrap;overflow:hidden;display:flex;gap:14px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
-.foot b{color:var(--text);font-family:var(--mono);font-weight:500}
+.foot{white-space:nowrap;overflow:hidden;display:flex;gap:16px;align-items:center;padding:8px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.foot b{color:var(--sub);font-family:var(--mono);font-weight:400}
 #saveState{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 
 /* 彈出視窗 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:50}
 .modal[hidden]{display:none}
-#impWhoRow[hidden],#impAdd[hidden]{display:none}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 24px;width:420px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.card h3{margin:0 0 16px;font-size:17px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;width:420px;max-height:calc(100vh - 32px);overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.45)}
+.card h3{margin:0 0 12px;font-size:18px;font-weight:600}
 .card label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
-.card select,.card input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:7px;height:32px;padding:0 8px;width:200px}
 .card label.chk{justify-content:flex-start}
-.lexsum{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel2);border-radius:8px;padding:8px 10px;margin:12px 0;font-size:12px;color:var(--dim)}
-.lexsec{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.lexh{font-weight:700;margin-bottom:4px}
-.lexh span{color:var(--dim);font-size:12px;font-weight:400;margin-left:6px}
-.card a{color:var(--accent);margin-left:8px;text-decoration:none}
-.lexsum>span:has(b){line-height:1.6}
-.lexsum b{display:block;color:var(--text);font-size:13px;font-weight:500}
-.swt{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:var(--line);position:relative;cursor:pointer;transition:background-color .2s}
-.swt::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:translate .2s var(--ease)}
-.swt:checked{background:var(--accent)}
-.swt:checked::before{translate:16px;background:#fff}
-.mclist{background:var(--panel2);border-radius:7px;padding:8px 10px;font-size:12px;color:var(--dim);max-height:90px;overflow:auto;line-height:1.7}
-.fixes{max-height:200px;overflow-y:auto;margin:6px 0 8px}
-.fixrow{display:flex;align-items:center;gap:8px;margin:4px 0}
-.fixrow input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:6px;height:30px;padding:0 8px;user-select:text;outline:0;min-width:0}
-.fixrow input:focus{border-color:var(--focus)}
+.card input[type=checkbox]:not(.swt){flex:none;width:16px;height:16px;margin:0;accent-color:#c9cbd1}
+.card select,.card input[type=number]{width:200px;height:36px;padding:0 12px;border:1px solid transparent;border-radius:8px;background-color:var(--panel2)}
+.card select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b8d94' stroke-width='1.75'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.card :is(select,input[type=number]):hover{background-color:var(--hover)}
+.card a{color:var(--text);margin-left:8px;text-underline-offset:4px;text-decoration-color:var(--focus)}
+.card .note{color:var(--dim);font-size:12px;margin:12px 0 0}
+.card .note.warn{color:#e3b04b;text-wrap:balance}
+.actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:24px}
+.actions .btn{height:36px;padding:0 16px}
+/* 設定的每一列：左邊名稱和說明，右邊開關或選單 */
+.card .set{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:56px;margin:0;padding:8px 0;border-top:1px solid var(--line)}
+#trkBox[hidden]+.set{border-top-color:transparent}
+.set b{display:block;font-size:14px;font-weight:400;line-height:20px} .set small{display:block;font-size:12px;line-height:20px;color:var(--dim)}
+.card .set select{width:232px;flex:none} .card .set input[type=number]{width:72px;text-align:center}
+#mTrans .card{padding-bottom:0}
+#mTrans .actions{position:sticky;bottom:0;margin-top:16px;padding:16px 0 24px;background:var(--panel);border-top:1px solid var(--line)}
+#mTrans .actions .note{margin:0 auto 0 0;line-height:20px}
+.swt{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:#45474d;position:relative;cursor:pointer;transition:background-color .2s}
+.swt::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .2s var(--ease),background-color .2s}
+.swt:checked{background:var(--solid)}
+.swt:checked::before{translate:16px;background:var(--onsolid)}
+#impWhoRow[hidden],#impAdd[hidden]{display:none}
+/* 我的詞庫 */
+.lexsec{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.lexh{font-weight:600;margin-bottom:8px}
+.lexh span{color:var(--dim);font-size:12px;font-weight:400;margin-left:8px}
+.mclist{background:var(--panel2);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--dim);max-height:96px;overflow:auto;line-height:1.7}
+.fixes{max-height:200px;overflow-y:auto;margin:0 0 8px}
+.fixrow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .fixrow span{color:var(--dim)}
-.fixrow .ib{width:28px;height:28px}
-.fixempty{color:var(--dim);font-size:12px;padding:6px 0}
-.card textarea{width:100%;margin-top:6px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical;font:inherit;color:inherit;user-select:text;outline:0}
-.card textarea:focus{border-color:var(--focus)}
-.card .note{color:var(--dim);font-size:12px;margin:14px 0 0}
-.card .note.warn{color:#fbbf24}
-.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13px}
-kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px;white-space:nowrap}
-/* 我的專案 */
-.logo{cursor:pointer}
-#home{display:none;grid-row:2/5;overflow-y:auto;padding:14px 2px 20px;min-height:0}
+.fixempty{color:var(--dim);font-size:12px;padding:4px 0 8px}
+.fixrow input,.card textarea,.textin{background:var(--panel2);border:1px solid transparent;border-radius:8px;outline:0;user-select:text}
+.fixrow input{flex:1;min-width:0;height:32px;padding:0 12px}
+.card textarea{display:block;width:100%;padding:8px 12px;resize:vertical;font:inherit;color:inherit}
+.textin{width:100%;height:36px;padding:0 12px}
+:is(.fixrow input,.card textarea,.textin):focus{border-color:var(--focus)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
+.keys kbd{place-self:start}
+kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 6px;font-size:12px;white-space:nowrap}
+
+/* 我的專案：縮圖自己說話，不包外框 */
+#home{display:none;grid-row:2/5;overflow-y:auto;margin-right:-16px;padding:24px 24px 32px 8px;min-height:0}
 body.home #home{display:block}
-body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:none}
-.homehead{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
-.homehead h2{margin:0;font-size:20px}
+body.home :is(#timeline,#toolbar,main,#bHome){display:none}
+.homehead{display:flex;align-items:baseline;gap:12px;margin-bottom:24px}
+.homehead h2{margin:0;font-size:20px;font-weight:600}
 .homehead span{color:var(--dim)}
 #bUpd{position:relative}
 #bUpd[hidden]{display:none}
-#bUpd.new::after{content:"";position:absolute;right:-4px;top:-4px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+#bUpd.new::after{content:"";position:absolute;right:2px;top:2px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 @media(max-width:1240px){#bUpd span{display:none}}
-/* 音軌 */
-#trkPick{max-height:230px;overflow-y:auto;background:var(--panel2);border-radius:8px;padding:4px 10px;margin:12px 0 0}
-.card #trkPick label{justify-content:flex-start;margin:7px 0;gap:8px;cursor:pointer}
-#trkPick span{color:var(--dim);font-size:12px;margin-left:auto}
-#trkBox[hidden]{display:none}
-#trkMenu{width:236px;padding:12px}
-#trkMenu .swatches{justify-content:flex-start;margin:10px 0}
-#trkMenu button.sw{display:inline-block;width:28px;padding:0;border-radius:50%;border:2px solid var(--line)}
-#trkMenu .ofs{display:flex;align-items:center;gap:8px;color:var(--dim);margin-bottom:6px}
-#trkMenu .ofs input{width:96px;height:30px}
-.spk{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:5px;background:var(--panel2);padding:1px 7px;cursor:pointer;font:11px var(--font);max-width:120px;overflow:hidden;white-space:nowrap}
-.spk:hover{background:var(--hover)}
-.dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
-#stSpk{display:flex;flex-wrap:wrap;gap:6px}
-#stSpk .spk{font-size:12px;padding:4px 10px;border:1px solid transparent}
-#stSpk .spk.on{border-color:var(--accent)}
-#stSpkRow[hidden]{display:none!important}
-#spkMenu button{display:flex;align-items:center;gap:8px}
-#projGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.pcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .3s,transform .3s var(--ease)}
-.pcard:hover{border-color:var(--focus);transform:translateY(-2px)}
-.pcard .thumb{position:relative;aspect-ratio:16/9;background:#0a0e13;display:grid;place-items:center}
+#projGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(256px,1fr));gap:32px 20px}
+.pcard{position:relative;cursor:pointer}
+.pcard .thumb{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--line);transition:box-shadow .3s,background-color .3s}
+.pcard:hover .thumb{box-shadow:0 0 0 2px var(--focus)}
 .pcard .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity var(--t)}
 .pcard .thumb img.in{opacity:1}
-.pcard .ph svg{width:36px;height:36px;color:var(--line)}
-.pcard .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.75);font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:4px}
-.pcard .miss{position:absolute;left:8px;top:8px;background:#dc2626;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px}
+.pcard .ph svg{width:36px;height:36px;color:var(--groove)}
+.pcard .dur,.pcard .miss{position:absolute;border-radius:6px;padding:0 6px;font-size:11px;line-height:20px}
+.pcard .dur{right:8px;bottom:8px;background:rgba(19,20,22,.82);font-family:var(--mono)}
+.pcard .miss{left:8px;top:8px;background:#dc2626;color:#fff}
 .pcard.missing .thumb > :not(.miss){opacity:.4}
-.pinfo{padding:10px 42px 12px 12px}
-.pname{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pmeta{color:var(--dim);font-size:12px;margin-top:3px}
-.pcard .more{position:absolute;right:6px;bottom:9px}
-.pcard.new{border-style:dashed;background:transparent}
-.pcard.new .thumb{background:transparent}
-.pcard.new .thumb svg{color:var(--accent);width:40px;height:40px}
-.pcard.new:hover,body.dragging .pcard.new{border-color:var(--accent)}
+.pinfo{padding:12px 40px 0 0}
+.pname{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmeta{color:var(--dim);font-size:12px;margin-top:4px}
+.pcard .more{position:absolute;right:0;bottom:8px}
+.pcard.new .thumb{box-shadow:none;outline:1px dashed rgba(237,238,240,.2);outline-offset:-1px}
+.pcard.new .thumb svg{color:var(--sub);width:28px;height:28px}
+.pcard.new:hover .thumb{background:var(--panel2)}
+body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 #homeEmpty{color:var(--dim);margin-top:24px}
-.textin{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;height:34px;padding:0 10px;user-select:text;outline:0}
-.textin:focus{border-color:var(--focus)}
-.menu{position:fixed;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.4);min-width:200px}
-.menu[hidden],.menu button[hidden]{display:none}
-.menu button{display:block;width:100%;text-align:left;background:transparent;border:0;padding:8px 10px;border-radius:5px;cursor:pointer}
-.menu button:hover{background:var(--hover)}
-.menu .hint{color:var(--dim);font-size:12px;padding:6px 10px 4px}
+
+/* 音軌 */
+#trkBox[hidden]{display:none}
+#trkPick{max-height:230px;overflow-y:auto;background:var(--panel2);border-radius:8px;padding:4px 12px;margin:0 0 8px}
+.card #trkPick label{justify-content:flex-start;margin:0;gap:8px;min-height:32px;cursor:pointer}
+#trkPick span{color:var(--dim);font-size:12px;margin-left:auto}
+#trkBox .note{margin:0 0 8px}
+#trkMenu{width:236px;padding:12px}
+#trkMenu .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#trkMenu .ofs{display:flex;align-items:center;gap:8px;color:var(--dim);margin-bottom:8px}
+#trkMenu .ofs input{width:96px}
+.spk{display:inline-flex;align-items:center;gap:6px;max-width:120px;overflow:hidden}
+.spk:hover{background:var(--hover)}
+.spk span{overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+#stSpk{display:flex;flex-wrap:wrap;gap:8px}
+#stSpk .spk{font-size:12px;padding:3px 12px;border:1px solid transparent}
+#stSpk .spk.on{border-color:var(--solid)}
+#stSpkRow[hidden]{display:none!important}
+#spkMenu button,#hidMenu button{display:flex;align-items:center;gap:8px}
+.menu{position:fixed;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:4px;z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.4);min-width:200px}
+.menu[hidden]{display:none}
+.menu button:not(.sw){display:block;width:100%;text-align:left;background:transparent;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+.menu button:not(.sw):hover{background:var(--hover)}
+.menu button:not(.sw)[hidden]{display:none}
+.menu .hint{color:var(--dim);font-size:12px;padding:8px 12px 4px}
 .menu .sub{color:var(--dim);font-size:12px;margin-top:2px}
+.menu .textin{background:var(--bg)}
 #exportMenu{min-width:300px}
+
 /* 字幕樣式 */
-.fpanel{position:fixed;z-index:45;width:400px;padding:0;overflow:hidden}
+.fpanel{position:fixed;z-index:45;width:400px;max-height:none;padding:0;overflow:hidden}
 .fpanel[hidden]{display:none}
-.fhead{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;cursor:move;border-bottom:1px solid var(--line);background:var(--panel2)}
+.fhead{display:flex;align-items:center;gap:8px;height:48px;padding:0 8px 0 16px;cursor:move;border-bottom:1px solid var(--line)}
 .fhead .grip{width:14px;height:14px;color:var(--dim)}
-.fhead b{font-size:14px}
-.fbody{padding:4px 16px 0;max-height:calc(100vh - 190px);overflow-y:auto;scrollbar-gutter:stable;padding-right:6px}
-.fbody::-webkit-scrollbar{width:10px}
-.fbody::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel)}
+.fhead b{font-size:14px;font-weight:600}
+.fbody{padding:4px 8px 8px 16px;max-height:calc(100vh - 190px);overflow-y:auto;scrollbar-gutter:stable}
 .fpanel>.actions{margin:0;padding:12px 16px;border-top:1px solid var(--line)}
-.fbody h4{margin:14px 0 8px;font-size:13px;font-weight:600}
+.fbody h4{margin:16px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
 .looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .looks.five{grid-template-columns:repeat(5,1fr)}
-.look{position:relative;padding:0;border:0;border-radius:8px;background:#5d6675;cursor:pointer;height:44px;overflow:hidden;color:var(--text);font-size:12px}
+.look{position:relative;padding:0;border:0;border-radius:8px;background:#565a62;cursor:pointer;height:44px;overflow:hidden;color:var(--text);font-size:12px}
 .five .look{height:36px}
 .look canvas{display:block;width:100%;height:100%}
 .look:hover{filter:brightness(1.12)}
-.look.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent);overflow:visible}
+.look.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--solid);overflow:visible}
 .look.on canvas{border-radius:8px}
 .look.custom{background:conic-gradient(#f44,#fb3,#4c4,#3bf,#86f,#f4c,#f44)}
 .look.custom input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);opacity:0;cursor:pointer}
-.look.add{background:var(--panel2);border:1px dashed var(--line);color:var(--dim)}
+.look.add{background:var(--panel2);border:1px dashed var(--groove);color:var(--sub)}
 .look .del{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:18px;text-align:center;display:none}
 .look:hover .del{display:block}
-.frow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
-#stFont{display:flex;align-items:center;justify-content:space-between;gap:8px;width:230px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
-#stFont>svg{width:14px;height:14px;flex:none;color:var(--dim);transition:rotate var(--t) var(--ease)}
+.frow,.card .lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+#stFont{display:flex;align-items:center;justify-content:space-between;gap:8px;width:230px;height:36px;padding:0 12px;border-radius:8px;border:0;background:var(--panel2);color:var(--text);cursor:pointer}
+#stFont:hover{background:var(--hover)}
+#stFont>svg{width:16px;height:16px;flex:none;color:var(--dim);stroke-width:1.75;transition:rotate var(--t) var(--ease)}
 #stFont[aria-expanded=true]>svg{rotate:180deg}
 #fontList{height:264px;overflow-y:auto;background:var(--panel2);border-radius:8px}
 #fontList[hidden]{height:0;display:none}
-#fontList::-webkit-scrollbar{width:10px}
-#fontList::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel2)}
-#fontList h5{margin:0;padding:10px 12px 4px;font-size:12px;font-weight:500;color:var(--dim)}
-.fopt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:40px;padding:0 12px;border:0;background:transparent;color:var(--text);cursor:pointer;text-align:left;content-visibility:auto;contain-intrinsic-height:40px}
-.fopt:hover,.fopt:focus-visible{background:var(--hover);outline:0}
-.fopt.on{color:var(--accent)}
+#fontList h5{margin:0;padding:12px 12px 4px;font-size:12px;font-weight:400;color:var(--dim)}
+.fopt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:40px;padding:0 12px;border:0;background:transparent;color:var(--sub);cursor:pointer;text-align:left;content-visibility:auto;contain-intrinsic-height:40px}
+.fopt:hover,.fopt:focus-visible,.fopt.on{background:var(--hover);color:var(--text);outline:0}
 .fopt small{flex:none;color:var(--dim);font-size:12px}
 .fontname{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px;line-height:1.5}
 .fontname svg{display:block;height:20px;width:auto;max-width:100%}
-#stMore{margin:14px 0 4px}
-#stMore summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
-.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;white-space:nowrap}
+#stMore{margin:12px 0 4px}
+#stMore summary{cursor:pointer;color:var(--sub);padding:8px 0}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;white-space:nowrap}
+.rng{display:flex;align-items:center;gap:8px}
+.card .val{font-family:var(--mono);color:var(--dim);font-size:12px;min-width:38px;text-align:right}
+.fpanel input[type=range]{width:200px}
 .fpanel .prow input[type=range]{width:150px}
 .prow .val:last-child{margin-right:30px}
+.fpanel .dotc{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--groove);position:relative;overflow:hidden}
 .fpanel .dotc[hidden]{display:none}
-.fpanel .dotc{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--line);position:relative;overflow:hidden}
 .fpanel .dotc input{position:absolute;inset:-8px;width:40px;height:40px;opacity:0;cursor:pointer}
 .fbody .note{margin-top:8px}
-.fpanel input[type=range]{width:170px}
 .card.fpanel .lrow{flex-direction:column;align-items:flex-start;gap:8px}
 body.panelmoving,body.panelmoving *{cursor:move!important;user-select:none}
-#bSnap{display:inline-flex;align-items:center;gap:6px} #bSnap svg{width:15px;height:15px}
-#bStyle.on,#bSnap.on{background:var(--sel);color:var(--accent)}
+#bStyle,#bSnap{display:inline-flex;align-items:center;gap:8px}
+#bStyle.on,#bSnap.on{background:var(--panel2);color:var(--text)}
+#styleDot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--focus)}
 /* 影片上可以拖曳的字幕框 */
 #capBox{position:absolute;z-index:3;border:1.5px dashed transparent;border-radius:8px;cursor:move}
 #capBox[hidden]{display:none}
 #capBox:hover,#capBox.active{border-color:rgba(255,255,255,.75);background:rgba(255,255,255,.04)}
-#capBox .rs{position:absolute;right:-7px;bottom:-7px;width:13px;height:13px;border-radius:4px;background:var(--accent);border:2px solid #fff;cursor:nwse-resize;display:none}
+#capBox .rs{position:absolute;right:-7px;bottom:-7px;width:13px;height:13px;border-radius:4px;background:#fff;border:2px solid var(--onsolid);cursor:nwse-resize;display:none}
 #capBox:hover .rs,#capBox.active .rs{display:block}
 body.capmoving,body.capmoving *{cursor:move!important}
 body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 #capGuide{position:absolute;z-index:2;width:0;border-left:1.5px dashed var(--accent);pointer-events:none}
 #capGuide[hidden]{display:none}
-.card .lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
-.swatches{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0;position:relative}
-.sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
-.sw.custom{background:conic-gradient(#f44,#fb3,#4c4,#3bf,#86f,#f4c,#f44);overflow:hidden}
-.sw.custom input{position:absolute;inset:-8px;opacity:0;cursor:pointer;width:44px;height:44px}
-.card input[type=range]{width:200px}
-.card .val{font-family:var(--mono);color:var(--dim);font-size:12px;min-width:38px;text-align:right}
-.rng{display:flex;align-items:center;gap:8px}
-#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);padding:10px 18px;border-radius:20px;opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease);pointer-events:none;z-index:60;max-width:70vw;display:flex;align-items:center;gap:12px}
-#toast.act{padding:8px 8px 8px 18px} #toast.show.act{pointer-events:auto}
+.sw{width:28px;height:28px;border-radius:50%;border:0;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px var(--focus)}
+.sw.on{box-shadow:0 0 0 2px var(--panel2),0 0 0 4px var(--solid)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid transparent;padding:12px 16px;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.4);opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease);pointer-events:none;z-index:60;max-width:70vw;display:flex;align-items:center;gap:12px}
+#toast.act{padding:8px 8px 8px 16px} #toast.show.act{pointer-events:auto}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #toast.err{border-color:var(--warn);color:#fecaca}
 </style>
@@ -354,7 +389,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <div id="app">
   <header>
     <div class="logo" id="logo" title="回到我的專案"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</div>
-    <button class="btn" id="bHome" title="回到我的專案">
+    <button class="btn quiet" id="bHome" title="回到我的專案">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>我的專案</button>
     <div class="fname" id="fname"></div>
     <div id="job" hidden>
@@ -368,13 +403,13 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <button class="btn small" id="rjobStop">停止</button>
     </div>
     <div class="spacer"></div>
-    <button class="btn" id="bUpd" hidden title="檢查有沒有新版本">
+    <button class="btn quiet" id="bUpd" hidden title="檢查有沒有新版本">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 10-2.3 6.3M20 4v7h-7"/></svg><span>檢查更新</span></button>
-    <button class="btn" id="bLex" title="常用詞彙和自動修正">
+    <button class="btn quiet" id="bLex" title="常用詞彙和自動修正">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5"/></svg>我的詞庫</button>
-    <button class="btn" id="bOpen" title="開啟影片（Ctrl+O）">
+    <button class="btn quiet" id="bOpen" title="開啟影片（Ctrl+O）">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>開啟影片</button>
-    <button class="btn" id="bImport" disabled title="匯入 SRT 字幕檔（也可以直接把 .srt 拖進視窗）">
+    <button class="btn quiet" id="bImport" disabled title="匯入 SRT 字幕檔（也可以直接把 .srt 拖進視窗）">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>匯入字幕</button>
     <button class="btn" id="bTrans" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>產生字幕</button>
@@ -402,7 +437,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
         <span id="vt">0:00</span>
         <input type="range" id="vseek" min="0" max="1000" value="0">
         <span id="vd">0:00</span>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7"/></svg>
         <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
       </div>
     </section>
@@ -410,7 +445,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <div class="searchrow">
         <div class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input id="q" placeholder="搜尋字幕（Ctrl+F）">
+          <input id="q" placeholder="搜尋字幕"><kbd>Ctrl+F</kbd>
         </div>
         <button class="chip" id="bRepl" title="搜尋並取代">取代</button>
         <button class="chip" id="bFill" title="嗯、呃、欸這類語助詞">語助詞<b id="fillN">0</b></button>
@@ -433,7 +468,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <div class="split v" id="spSide" title="左右拖曳調整大小，點兩下恢復預設"></div>
   </main>
 
-  <section class="panel" id="toolbar">
+  <section id="toolbar">
     <div class="split h" data-tl title="上下拖曳調整大小，點兩下恢復預設"></div>
     <button id="play" title="播放／暫停（空白鍵）"></button>
     <div id="clock">0:00.000 <span>/ 0:00</span></div>
@@ -448,7 +483,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <button class="tb" id="bDel" title="刪除這句（Delete）">刪除</button>
     <div class="spacer"></div>
     <button class="tb" id="bStyle" title="字幕的顏色、字型、大小和位置">
-      <span class="sw" id="styleDot" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:6px;border-width:2px;cursor:inherit"></span>字幕樣式</button>
+      <span id="styleDot"></span>字幕樣式</button>
     <button class="ib" id="bKeys" title="快捷鍵"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
   </section>
 
@@ -463,7 +498,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <span><b id="iDur">-</b> 秒</span>
       <div class="spacer"></div>
       <button class="btn small" id="bHid" hidden title="顯示被隱藏的音軌"></button>
-      <button class="btn small" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
+      <button class="btn small quiet" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
       <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線或隔壁字幕的邊緣會自動對齊（點一下開關）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
       <span>縮放</span>
       <input type="range" id="zoom" min="0" max="100" value="55">
@@ -491,28 +526,23 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <div id="trkPick"></div>
       <p class="note" id="trkNote"></p>
     </div>
-    <label>辨識模式
-      <select id="optModel">
+    <label class="set"><span><b>辨識模式</b></span><select id="optModel">
         <option value="breeze">台灣國語（Breeze，推薦）</option>
         <option value="large-v3">通用（Whisper large-v3）</option>
         <option value="medium">較快（medium）</option>
         <option value="small">最快（small）</option>
-      </select>
-    </label>
-    <label>斷句方式
-      <select id="optSplit">
+      </select></label>
+    <label class="set"><span><b>斷句方式</b></span><select id="optSplit">
         <option value="flow">一口氣一句（哇 好漂亮）</option>
         <option value="solo">語助詞分開（哇／好漂亮）</option>
-      </select>
-    </label>
-    <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
-    <label class="lexsum" for="optMc"><span><b>麥塊詞彙優化</b>聽錯的麥塊名詞會自動換成正確的詞。不是麥塊影片可以關掉</span><input type="checkbox" class="swt" id="optMc"></label>
-    <label class="lexsum" for="optUp"><span><b>英文自動大寫</b>例如 oh my god 變成 OH MY GOD</span><input type="checkbox" class="swt" id="optUp" checked></label>
-    <div class="lexsum"><span id="lexSum">會使用我的詞庫</span><button class="btn small" id="optLex">編輯詞庫</button></div>
-    <label class="chk"><input type="checkbox" id="optTw"> 詞彙轉成台灣用語（例：软件→軟體）</label>
-    <p class="note warn" id="optWarn" hidden></p>
-    <p class="note">辨識結果會即時出現在右邊的字幕清單，並自動存成和影片同名的 .srt 檔。</p>
+      </select></label>
+    <label class="set"><span><b>每行最多字數</b></span><input type="number" id="optMax" min="6" max="40" value="16"></label>
+    <label class="set"><span><b>麥塊詞彙優化</b><small>聽錯的麥塊名詞會自動換成正確的詞</small></span><input type="checkbox" class="swt" id="optMc"></label>
+    <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
+    <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
+    <div class="set"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <div class="actions">
+      <p class="note warn" id="optWarn" hidden></p>
       <button class="btn" data-close>取消</button>
       <button class="btn primary" id="optGo">開始辨識</button>
     </div>
@@ -574,7 +604,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 
 <!-- 快捷鍵 -->
 <div class="modal" id="mKeys" hidden>
-  <div class="card" style="width:460px">
+  <div class="card" style="width:540px">
     <h3>快捷鍵</h3>
     <div class="keys">
       <kbd>空白鍵</kbd><span>播放／暫停</span>
@@ -660,9 +690,8 @@ const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const countChars = s => { let n = 0; for (const c of s.replace(/\s/g, "")) n += c.charCodeAt(0) < 128 ? 0.5 : 1; return Math.ceil(n); };
 const basename = p => p.split(/[\\/]/).pop();
 const dirname = p => p.replace(/[\\/][^\\/]*$/, "");
-function fmtClock(t){ t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Math.floor(t % 60), ms = Math.floor((t % 1) * 1000); return `${m}:${pad(s)}.${pad(ms, 3)}`; }
+const fmtClock = t => { t = Math.max(0, t || 0); return fmtDur(t) + "." + pad(Math.floor((t % 1) * 1000), 3); };
 function fmtDur(t){ t = Math.max(0, t || 0); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`; }
-function fmtShort(t){ return `${pad(Math.floor(t / 60))}:${pad(Math.floor(t % 60))}`; }
 
 const api = {
   async get(p){
@@ -1128,13 +1157,12 @@ const fixedOf = l => (l.fixed || []).filter(p => l.text.includes(p[0]));
 function makeRow(l, key){
   const st = lineStats(l), warn = st.cps > 9, fx = fixedOf(l);
   const row = document.createElement("div"); row.className = "row"; row.key = key;
-  // 兩行卡片：上面是編號、時間範圍、字數，下面是字幕文字
-  row.innerHTML = `<div class="meta"><span class="idx"></span>` +
-    `<span class="t">${fmtShort(l.start)} → ${fmtShort(l.end)}</span>` +
-    (multi() ? `<button class="spk" title="點一下可以改成別人講的"><i class="dot" style="background:var(--spk${laneOf(l)})"></i>${esc(spkOf(l).name)}</button>` : "") +
+  // 一句一行：編號、開始時間、字幕文字，最右邊是標記和字數
+  row.innerHTML = `<span class="idx"></span><span class="t" title="${fmtClock(l.start)} → ${fmtClock(l.end)}">${fmtDur(l.start)}</span>` +
+    `<span class="x">${highlight(l.text)}</span><span class="end">` +
+    (multi() ? `<button class="spk" title="${esc(spkOf(l).name)}（點一下可以改成別人講的）"><i class="dot" style="background:var(--spk${laneOf(l)})"></i><span>${esc(spkOf(l).name)}</span></button>` : "") +
     (fx.length ? `<button class="fx" title="${esc("自動換過：" + [...new Set(fx.map(p => p[1] + " → " + p[0]))].join("、"))}\n點一下改回原本的字">換過</button>` : "") +
-    `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></div>` +
-    `<span class="x">${highlight(l.text)}</span>`;
+    `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></span>`;
   return row;
 }
 // 只重畫內容有變的那幾句：從頭、從尾各比對到不一樣的地方，只換中間那段。整份重畫的話，字幕多的時候每改一句都會卡一下
@@ -1158,6 +1186,9 @@ function renderList(){
     for (let k = a; k < e; k++) frag.appendChild(makeRow(S.lines[want[k]], keys[k]));
     if (a === 0 && !after) list.replaceChildren(frag);
     else { for (let k = a; k < b; k++) old[k].remove(); list.insertBefore(frag, after); }
+    // 編號和時間的欄位：超過一千句、超過一小時會加寬，每一列才對得齊
+    list.style.setProperty("--wn", Math.max(20, String(S.lines.length).length * 6 + 2) + "px");
+    list.style.setProperty("--wt", Math.max(36, fmtDur(S.lines.at(-1).start).length * 7 + 1) + "px");
     let k = 0;
     for (const row of list.children){
       const i = want[k++];
@@ -1449,15 +1480,14 @@ function pickStep(){
   return steps.find(s => s * S.pps >= 80) || 600;
 }
 function fmtRuler(t, step){
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return step < 1 ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${pad(Math.round(s))}`;
+  t = Math.round(t * 10) / 10;
+  return fmtDur(t) + (step < 1 ? "." + Math.round(t % 1 * 10) : "");
 }
 // 時間軸的顏色（canvas 不能用 CSS 變數，所以寫在這裡）
 const TL = {
-  accent: "#5cc8ff", onAccent: "#032539", tick: "#3a4756", label: "#7f8ea0",
-  wave: "#3a4756", waveLine: "#7a8ca2", waveSel: "#a8e2ff", selTint: "rgba(92,200,255,.08)",
-  track: "#151c25", clip: "#2d3a4a", clipText: "#e6eef6", past: "#0e1318",
-  scroll: "#212b37", thumb: "#4b5d72",
+  accent: "#5cc8ff", onAccent: "#032539", selTint: "rgba(92,200,255,.07)", tick: "#3a3c41", label: "#8b8d94",
+  track: "#202124", clip: "#36383d", clipText: "#e4e5e8", wave: "#75777e", added: "#2a2b2f", past: "#131416",
+  scroll: "#242629", thumb: "#4a4c52",
 };
 const TRACK_H = 30;  // 下方字幕軌的高度
 const laneH = () => !multi() ? TRACK_H : S.spk.length <= 3 ? 24 : 18;  // 多人時每個人一條，矮一點
@@ -1534,6 +1564,7 @@ function waveRange(p, off, x0, x1, color, top, h){
   ctx.fill();
 }
 function drawTracks(font){
+  const many = multi() || S.tracks.length > 1;  // 只有一條音軌就用灰色，好幾條才用顏色分
   const top = audTop(), h = audH(), rh = rowH(), list = shown(), lit = new Set([litLine, ...fading.keys()].filter(Boolean));
   const note = (txt, y) => { ctx.fillStyle = TL.label; ctx.font = "12px " + font; ctx.textBaseline = "middle"; ctx.fillText(txt, 12, y); };
   if (!list.length){
@@ -1548,15 +1579,15 @@ function drawTracks(font){
     if (t.exists === false) return note("找不到這個聲音檔：" + t.path, y + rh / 2);
     if (x1 <= x0) return;
     ctx.globalAlpha = audible(t) ? 1 : 0.35;
-    ctx.fillStyle = mixColor(t.color, TL.track, 0.72); roundRect(x0, y, x1 - x0, rh, 6);
+    if (t.path){ ctx.fillStyle = TL.added; roundRect(x0, y, x1 - x0, rh, 6); }  // 自己加入的音軌：看得出從哪裡到哪裡，才好拖曳
     const p = PEAKS.get(tkey(t));
     if (!p) note("正在產生波形…", y + rh / 2);
     else {
-      waveRange(p, off, x0, x1, mixColor(t.color, "#ffffff", 0.3), y, rh);
+      waveRange(p, off, x0, x1, many ? mixColor(t.color, TL.label, 0.25) : TL.wave, y, rh);
       const base = ctx.globalAlpha;
       for (const l of lit) if (!multi() || tkey(spkOf(l)) === tkey(t)){  // 選到的那句：波形亮起來
         ctx.globalAlpha = base * litOf(l);
-        waveRange(p, off, Math.max(x0, xOf(l.start)), Math.min(x1, xOf(l.end)), TL.waveSel, y, rh);
+        waveRange(p, off, Math.max(x0, xOf(l.start)), Math.min(x1, xOf(l.end)), TL.accent, y, rh);
       }
     }
     ctx.globalAlpha = 1;
@@ -1576,7 +1607,7 @@ function paint(){
   // 尺規：刻度從下往上長
   if (d){
     const step = pickStep(), minor = step / 5;
-    ctx.strokeStyle = TL.tick; ctx.fillStyle = TL.label; ctx.font = "10px Consolas, monospace"; ctx.textBaseline = "top";
+    ctx.strokeStyle = TL.tick; ctx.fillStyle = TL.label; ctx.font = "11px Consolas, monospace"; ctx.textBaseline = "top";
     ctx.lineWidth = 1; ctx.beginPath();
     for (let t = Math.floor(S.view / minor) * minor; t <= S.view + viewSpan() && t <= d; t += minor){
       const x = Math.round(xOf(t)) + .5, major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
@@ -1978,7 +2009,7 @@ $("#bHid").onclick = e => {
   e.stopPropagation();
   const m = $("#hidMenu"), hid = S.tracks.filter(t => t.hide); m.replaceChildren();
   const add = (label, list, color) => {
-    const b = document.createElement("button"); b.style.cssText = "display:flex;align-items:center;gap:8px";
+    const b = document.createElement("button");
     if (color) b.innerHTML = `<i class="dot" style="background:${color}"></i>`;
     b.append(label); b.onclick = () => { list.forEach(t => t.hide = false); m.hidden = true; trackChanged(); }; m.append(b);
   };
@@ -2167,7 +2198,7 @@ const LOOKS = [
   {name: "霓虹發光", fonts: ROUND, color: "#19c8ff", tint: "glow", stroke: 0.45, solid: 0, lineC: "#0b7fd0", glow: 1},
 ];
 const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, ...LOOK0};
-let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], FONT_DL = {have: [], sizes: {}, names: {}};
+let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], fontsKnown = false, FONT_DL = {have: [], sizes: {}, names: {}};
 let PC_FONTS = [], pcFaces = [];  // 電腦裡其他適合繁體中文的字型
 const partColor = (st, part) => st.tint === part ? st.color : st[part + "C"];
 var styleSpk = 0;  // 樣式面板正在改誰的顏色
@@ -2374,7 +2405,7 @@ $("#capBox").addEventListener("dblclick", e => { e.stopPropagation(); openStyle(
 function saveStyle(){ localStorage.capStyle = JSON.stringify(CAP); }
 function loadStyle(){
   try { CAP = {...CAP_DEFAULT, ...JSON.parse(localStorage.capStyle || "{}")}; } catch { CAP = {...CAP_DEFAULT}; }
-  if (!INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0] || "jhenghei-b";  // 字型被移除了就換一個
+  if (fontsKnown && !INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0] || "jhenghei-b";  // 字型被移除了就換一個（清單還沒讀完時先不要換）
   $("#styleDot").style.background = curColor();
 }
 // 字型選單：先列可以用的，再列可以下載的
@@ -2467,9 +2498,10 @@ async function loadFonts(){
     FONT_DL = {have: [], sizes: got.sizes, names: got.names};
     for (const id of got.have) await useFont(id).catch(() => {});
     INSTALLED = CAP_FONTS.filter(f => FONT_DL.have.includes(f.id) || names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
-    usePcFonts(got.pc);
+    usePcFonts(got.pc); fontsKnown = true;
   } catch {}
   if (!INSTALLED.includes("jhenghei-b")) INSTALLED.push("jhenghei-b");
+  $("#stFont").dataset.id = "";  // 清單讀完了，選到的字型名稱要重新顯示
   fillFonts(); loadStyle(); syncStyleForm();
   await document.fonts.load(capFont(CAP, 40)).catch(() => {});
   refreshCap();
@@ -2482,7 +2514,7 @@ function syncStyleForm(){
   $("#stSpkRow").hidden = !multi();
   $("#stSpk").replaceChildren(...(multi() ? S.spk : []).map((s, i) => {
     const b = document.createElement("button"); b.className = "spk" + (i === styleSpk ? " on" : "");
-    b.innerHTML = `<i class="dot" style="background:${s.color}"></i>`; b.append(s.name);
+    b.innerHTML = `<i class="dot" style="background:${s.color}"></i><span>${esc(s.name)}</span>`;
     b.onclick = () => { styleSpk = i; styleChanged(); };
     return b;
   }));
@@ -2658,7 +2690,7 @@ $("#stDone").onclick = closeStyle;
   $("#stCenter").onclick = () => { CAP.x = 50; styleChanged(); };
   $("#stReset").onclick = () => {
     CAP = {...CAP_DEFAULT};
-    if (!INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0];
+    if (fontsKnown && !INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0];
     styleChanged();
   };
   $("#bStyle").onclick = () => styleOpen() ? closeStyle() : openStyle();
