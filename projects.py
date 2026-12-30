@@ -5,6 +5,7 @@
   .cache/peaks/*.json  波形（依影片路徑、大小、修改時間決定，影片換了就會重算）
   .cache/thumbs/*.jpg  專案縮圖
   speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
+  speakers/*.fixed.json   哪幾句自動換過麥塊名詞、原本是什麼字
   speakers/*.tracks.json  時間軸上的音軌：名稱、顏色、拖進來的聲音檔和位置
 """
 
@@ -122,7 +123,7 @@ def relocate(pid, new_path):
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
-    for which in (speaker_file, tracks_file):
+    for which in (speaker_file, tracks_file, fixed_file):
         if which(p_old_video).exists():
             which(new_path).write_bytes(which(p_old_video).read_bytes())
     old_thumb = thumb_file(pid)
@@ -138,6 +139,10 @@ def speaker_file(video):
 
 def tracks_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.tracks.json"
+
+
+def fixed_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.fixed.json"
 
 
 def load_tracks(video):
@@ -187,6 +192,35 @@ def load_speakers(video, lines):
         k = exact.get((s, e, t), by_start.get(s, 0))
         x["spk"] = k if 0 <= k < len(speakers) else 0
     return speakers
+
+
+# ---------------- 自動換過的詞 ----------------
+def clean_fixed(items):
+    """只留 [[現在的字, 原本的字], ...]。"""
+    return [[str(p[0]), str(p[1])] for p in items or [] if isinstance(p, (list, tuple)) and len(p) == 2][:20]
+
+
+def save_fixed(video, lines):
+    f = fixed_file(video)
+    data = [[*_key(x), clean_fixed(x["fixed"])] for x in lines if x.get("fixed")]
+    if not data and not f.exists():
+        return
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, f)
+
+
+def load_fixed(video, lines):
+    """把每句自動換過哪些詞，填回從 SRT 讀到的 lines。"""
+    try:
+        saved = {(s, t): fixed for s, e, t, fixed in json.loads(fixed_file(video).read_text(encoding="utf-8"))}
+    except (OSError, ValueError, TypeError):
+        return
+    for x in lines:
+        s, _, t = _key(x)
+        if (s, t) in saved:
+            x["fixed"] = clean_fixed(saved[s, t])
 
 
 # ---------------- 縮圖 ----------------

@@ -84,7 +84,7 @@ def char_width(text, is_ascii):
 
 class Unit:
     """一個字（中文）或一個英文單字，附開始、結束時間。"""
-    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail", "sem")
+    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail", "sem", "fix")
 
     def __init__(self, text, start, end, is_ascii, space, seg_start):
         self.text, self.start, self.end = text, start, end
@@ -93,6 +93,7 @@ class Unit:
         self.punct = None  # 後面接的標點：None / "soft" / "hard"
         self.tail = ""     # 要保留在字幕上的標點（問號、驚嘆號）
         self.sem = None    # 智慧斷句：(這裡是一句話結尾的機率, 是句子中停頓的機率)
+        self.fix = None    # 這個字屬於哪一個自動換過的詞（mcwords.Fixed）
 
 
 class LineBuilder:
@@ -149,6 +150,7 @@ class LineBuilder:
                 prev.end = ue
             else:
                 u = Unit(tok, us, ue, is_ascii, self.space, seg_first and first)
+                u.fix = text if hasattr(text, "was") else None
                 if self.breaks is not None:
                     u.sem = self.breaks[self.count]
                 self.count += 1
@@ -188,8 +190,13 @@ class LineBuilder:
                 parts.append(" ")  # 中英文之間加空格，例如「奇怪的 Minecraft 世界」
             parts.append(u.text + u.tail)
         text = re.sub(r"\s+", " ", "".join(parts)).strip()
-        return {"start": round(units[0].start, 3), "end": round(units[-1].end, 3),
-                "text": self.convert(text)}
+        line = {"start": round(units[0].start, 3), "end": round(units[-1].end, 3), "text": self.convert(text)}
+        # 自動換過的詞：[[現在的字, 原本的字], ...]
+        fixed = {id(u.fix): [self.convert(str(u.fix)), self.convert(u.fix.was)] for u in units if u.fix is not None}
+        fixed = [p for p in fixed.values() if p[0] != p[1] and p[0] in line["text"]]
+        if fixed:
+            line["fixed"] = fixed
+        return line
 
     def _word_bounds(self, units):
         """回傳 (可以換行的位置, 詞與詞之間的位置)。位置 k 表示在第 k 個字之前。"""
@@ -222,10 +229,12 @@ class LineBuilder:
         return {b for b in bounds if 0 < b < n} - glued, words - glued
 
     def _glued(self, units):
-        """絕對不要換行的位置：數字和單位之間（8 月、15 分鐘）、詞庫裡有英文的詞中間（方塊 BOY）。"""
+        """絕對不要換行的位置：數字和單位之間（8 月、15 分鐘）、詞庫裡有英文的詞中間（方塊 BOY）、自動換過的詞中間。"""
         out = set()
         for k in range(1, len(units)):
             a, b = units[k - 1], units[k]
+            if a.fix is not None and a.fix is b.fix:
+                out.add(k)
             if a.punct or b.start - a.end >= PAUSE_BOUND:
                 continue
             if a.text[-1:].isdigit() and b.text[:1] in UNITS:

@@ -11,8 +11,10 @@
 import argparse
 import glob
 import os
+import re
 import sys
 import time
+from difflib import SequenceMatcher
 from pathlib import Path
 
 
@@ -31,6 +33,7 @@ from faster_whisper import WhisperModel, decode_audio  # noqa: E402
 from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
+import mcwords  # noqa: E402
 from aligner import Realigner, Voice, polish  # noqa: E402
 from segmenter import LineBuilder, add_words, settle_breaks, spoken_tokens  # noqa: E402
 from srt_io import format_time, write_srt  # noqa: E402
@@ -62,6 +65,64 @@ def model_dir():
 def parse_vocab(vocab):
     """「麥塊、苦力怕, 終界龍」→ ["麥塊", "苦力怕", "終界龍"]"""
     return lexicon.split_words(vocab)
+
+
+# 繁體本來就有的字，在簡體裡又代表別的字（只／隻、干／幹、岩／巖、游／遊、里／裡…）。
+# 原本就是繁體的句子不能轉這些字，不然「只要」會變成「隻要」、「干擾」會變成「幹擾」。這幾個例外還是要轉：
+STILL_CONVERT = set("台么儿听坏愿荐虫")
+COUNTED = re.compile(r"(?<=[一二兩三四五六七八九十幾0-9])只(?=[\u4e00-\u9fff])(?![要能是會好想有剩差需])")  # 「一只豬」
+NOT_COUNTED = re.compile(r"(?<![一二兩三四五六七八九十幾每這那半0-9 ])隻(?=[要能是會好想剩差需])")  # 「就是隻要」的「隻」不是數量
+
+
+class ToTraditional:
+    """把辨識出來的字轉成繁體。模型有時輸出簡體、有時輸出繁體，先看是哪一種再決定怎麼轉。"""
+
+    def __init__(self):
+        self.cc = OpenCC("s2tw").convert
+        self.back = OpenCC("t2s").convert
+        self.simplified = False  # 看不出來的時候（「以后」），跟前一句一樣
+
+    def __call__(self, text):
+        out = self.cc(text)
+        if any(not in_big5(c) for c in text if self.cc(c) != c):
+            self.simplified = True
+        elif self.back(text) != text:
+            self.simplified = False
+        if self.simplified or len(out) != len(text):
+            return NOT_COUNTED.sub("只", out)
+        out = "".join(a if a != b and in_big5(a) and a not in STILL_CONVERT else b for a, b in zip(text, out))
+        return COUNTED.sub("隻", out)
+
+    def words(self, words):
+        """整句一起轉（看前後文比較準），再分回每個詞。"""
+        text = "".join(w for w, _, _ in words)
+        out, pos = self(text), 0
+        if len(out) != len(text):
+            return [(self(w), s, e) for w, s, e in words]
+        done = []
+        for w, s, e in words:
+            done.append((out[pos:pos + len(w)], s, e))
+            pos += len(w)
+        return done
+
+
+def taiwan_words(text, convert=OpenCC("s2twp").convert, back=OpenCC("t2s").convert):
+    """詞彙換成台灣用語（軟件 → 軟體）。只換詞，不動本來就對的字（只要、干擾）。"""
+    out, done = convert(text), []
+    for op, a, b, c, d in SequenceMatcher(None, text, out, autojunk=False).get_opcodes():
+        if op == "replace" and b - a == d - c:
+            done += [x if back(x) == back(y) else y for x, y in zip(text[a:b], out[c:d])]
+        else:
+            done.append(out[c:d])
+    return "".join(done)
+
+
+def in_big5(ch):
+    """是不是繁體中文常用的字。"""
+    try:
+        return ch.isascii() or 0xA440 <= int.from_bytes(ch.encode("big5"), "big") <= 0xC67E
+    except UnicodeEncodeError:
+        return False
 
 
 def start_smart_break(audio):
@@ -102,6 +163,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
+    自動換過麥塊名詞的行會多一個 "fixed"：[[現在的字, 原本的字], ...]。
     最後如果智慧斷句成功，會再產生一個 {"replace": [重新斷句的全部字幕]}，用來換掉前面的；
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
@@ -111,8 +173,10 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         model.model.load_model()
     if lex is None:
         lex = lexicon.load()
-    to_trad = OpenCC("s2twp" if taiwan_phrases else "s2tw").convert
-    fix = lexicon.make_fixer(lex["fixes"])
+    to_trad = ToTraditional()
+    fixes = lexicon.make_fixer(lex["fixes"])
+    fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
+    minecraft = "minecraft" in lex["presets"]
     all_words = lexicon.all_words(lex, parse_vocab(vocab))
     add_words(all_words)  # 斷句時不要切開詞庫裡的詞
     words_list = lexicon.hotwords(all_words)
@@ -120,23 +184,39 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）
     prompt = "以下是繁體中文的字幕，包含標點符號。"
     audio = src if hasattr(src, "dtype") else decode_audio(str(src), sampling_rate=16000)  # 檔案路徑，或已經解好的聲音
+    settings = {"language": "zh", "beam_size": 5, "initial_prompt": prompt}
     segments, info = model.transcribe(
         audio,
-        language="zh",
+        **settings,
         vad_filter=True,  # 自動跳過沒有人聲的片段
         vad_parameters={"min_silence_duration_ms": 500},
-        beam_size=5,
         word_timestamps=True,  # 每個字的時間點，用來斷句
-        initial_prompt=prompt,
         hotwords=" ".join(words_list) or None,
     )
 
     smart = start_smart_break(audio)
 
+    def listen(start, end, hints):
+        """把一小段重新聽一次，hints：可能是哪幾個詞。"""
+        clip = audio[int(max(0.0, start - 0.3) * 16000):int((end + 0.3) * 16000)]
+        again, _ = model.transcribe(clip, **settings, hotwords=" ".join(hints), temperature=0,
+                                    condition_on_previous_text=False)
+        return ToTraditional()("".join(s.text for s in again))
+
+    def corrected(words):
+        """換掉聽錯的麥塊名詞；出問題的話就用原本的，不能讓辨識停下來。"""
+        try:
+            return mcwords.correct(words, listen, add_words)
+        except Exception:  # noqa: BLE001
+            return words
+
     def recognized():
         """辨識出來的每一句。"""
         for seg in segments:
             words = [(w.word, w.start, w.end) for w in seg.words or []] or [(seg.text, seg.start, seg.end)]
+            words = to_trad.words(words)
+            if minecraft:
+                words = corrected(words)
             if smart:
                 smart.hear(words)
             report("辨識中", min(seg.end / info.duration, 1.0) * (REC_SHARE if smart else 1) if info.duration else 0)
@@ -150,7 +230,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
 
     def lines(source, voice, breaks=None):
         realigner = Realigner(voice)
-        builder = LineBuilder(max_chars, lambda s: fix(to_trad(s)), breaks)
+        builder = LineBuilder(max_chars, fix, breaks)
         for words in aligned(source, realigner):
             for k, (word, start, end) in enumerate(words):
                 yield from builder.add_word(word, start, end, seg_first=(k == 0))

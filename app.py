@@ -226,6 +226,7 @@ class Job:
             lines = sorted(keep + self.lines, key=lambda x: x["start"])
             write_srt(out, lines)
             projects.save_speakers(path, speakers, lines)
+            projects.save_fixed(path, lines)
 
         for i, k in enumerate(only):
             sp = speakers[k]
@@ -267,6 +268,7 @@ class Job:
             with self.lock:
                 write_srt(out, self.lines)
                 projects.save_speakers(path, [], self.lines)
+                projects.save_fixed(path, self.lines)
             if self.stop.is_set():
                 self.status = "stopped"
             else:
@@ -358,6 +360,7 @@ class Handler(BaseHTTPRequestHandler):
                     except UnicodeDecodeError:
                         text = data.decode("cp950", errors="replace")
                     lines = parse_srt(text)
+                    projects.load_fixed(path, lines)
                     return self._json({"speakers": projects.load_speakers(path, lines),
                                        "lines": lines, "file": str(srt)})
                 return self._json({"lines": [], "speakers": [], "file": None})
@@ -383,10 +386,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if url.path == "/api/lexicon":
                 import lexicon
+                import mcwords
                 lex = lexicon.load()
                 return self._json({
                     "lexicon": lex,
                     "presets": {p: lexicon.preset_words(p) for p in lexicon.preset_names()},
+                    "minecraft": mcwords.names(),
                     "hotwords": lexicon.hotwords(lexicon.all_words(lex)),
                 })
             if url.path == "/api/job":
@@ -439,7 +444,8 @@ class Handler(BaseHTTPRequestHandler):
                 if any(not 0 <= i < len(speakers) for i in only):
                     return self._error("音軌設定不對")
                 keep = [{"start": float(x["start"]), "end": float(x["end"]), "text": str(x["text"]),
-                         "spk": int(x.get("spk") or 0)} for x in data.get("keep") or []]
+                         "spk": int(x.get("spk") or 0), "fixed": projects.clean_fixed(x.get("fixed"))}
+                        for x in data.get("keep") or []]
                 for s in (speakers[i] for i in only):
                     if s["path"] and not Path(s["path"]).is_file():
                         return self._error(f"找不到 {s['name']} 的音訊檔")
@@ -514,6 +520,7 @@ class Handler(BaseHTTPRequestHandler):
                 write_srt(path, data["lines"])
                 if data.get("video"):  # 專案本身的字幕（不是另外匯出的）：也記下每句是誰講的
                     projects.save_speakers(data["video"], clean_speakers(data.get("speakers")), data["lines"])
+                    projects.save_fixed(data["video"], data["lines"])
                 return self._json({"ok": True, "file": path})
             if url.path == "/api/export_each":
                 # 每個人各存一個 SRT；已經有同名的檔案就先問，不直接蓋掉

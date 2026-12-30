@@ -165,6 +165,9 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 .row .x{display:block;margin-top:2px;font-size:15px;word-break:break-word;outline:0;border-radius:4px}
 .row .x[contenteditable]{background:var(--bg);box-shadow:0 0 0 1px var(--accent);padding:2px 6px;user-select:text;cursor:text}
 .row .n{margin-left:auto}
+.fx{border:0;border-radius:5px;background:var(--panel2);color:var(--dim);padding:1px 7px;cursor:pointer;font:11px var(--font);white-space:nowrap}
+.row:hover .fx,.row.sel .fx{background:var(--panel)}
+.row .fx:hover{background:var(--hover);color:var(--text)}
 .row .n.warn{color:var(--warn)}
 mark{background:#facc15;color:#111;border-radius:2px}
 .fl{background:rgba(248,113,113,.25);border-bottom:2px solid var(--warn);border-radius:2px}
@@ -186,6 +189,12 @@ mark{background:#facc15;color:#111;border-radius:2px}
 .lexh{font-weight:700;margin-bottom:4px}
 .lexh span{color:var(--dim);font-size:12px;font-weight:400;margin-left:6px}
 .card a{color:var(--accent);margin-left:8px;text-decoration:none}
+.lexsum>span:has(b){line-height:1.6}
+.lexsum b{display:block;color:var(--text);font-size:13px;font-weight:500}
+.swt{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:var(--line);position:relative;cursor:pointer;transition:background-color .2s}
+.swt::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:translate .2s var(--ease)}
+.swt:checked{background:var(--accent)}
+.swt:checked::before{translate:16px;background:#fff}
 .mclist{background:var(--panel2);border-radius:7px;padding:8px 10px;font-size:12px;color:var(--dim);max-height:90px;overflow:auto;line-height:1.7}
 .fixes{max-height:200px;overflow-y:auto;margin:6px 0 8px}
 .fixrow{display:flex;align-items:center;gap:8px;margin:4px 0}
@@ -447,6 +456,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       </select>
     </label>
     <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
+    <label class="lexsum" for="optMc"><span><b>麥塊詞彙優化</b>聽錯的麥塊名詞會自動換成正確的詞。不是麥塊影片可以關掉</span><input type="checkbox" class="swt" id="optMc"></label>
     <div class="lexsum"><span id="lexSum">會使用我的詞庫</span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <label class="chk"><input type="checkbox" id="optTw"> 詞彙轉成台灣用語（例：软件→軟體）</label>
     <p class="note warn" id="optWarn" hidden></p>
@@ -482,7 +492,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <div class="lexsec">
       <div class="lexh">常用詞彙 <span>人名、頻道名、常講的詞，用頓號、空格或換行分開</span></div>
       <textarea id="lexVocab" rows="3" placeholder="例如：你的頻道名稱、麥塊"></textarea>
-      <label class="chk"><input type="checkbox" id="lexMc"> 使用內建 Minecraft 詞彙（<span id="lexMcN">0</span> 個）<a href="#" id="lexMcShow">查看</a></label>
+      <label class="chk"><input type="checkbox" id="lexMc"><span>麥塊詞彙優化（<span id="lexMcN">0</span> 個詞）</span><a href="#" id="lexMcShow">查看</a></label>
       <div id="lexMcList" class="mclist" hidden></div>
       <p class="note" id="lexHot"></p>
     </div>
@@ -958,7 +968,8 @@ function splitLine(){
 function mergeLine(){
   const i = S.sel, a = S.lines[i], j = near(i, 1), b = S.lines[j];
   if (!a || !b) return toast("請先選一句（會和下一句合併）");
-  commit(() => { S.lines.splice(j, 1); S.lines[i] = {...a, end: b.end, text: (a.text + " " + b.text).trim()}; S.sel = i; });
+  const fixed = [...fixedOf(a), ...fixedOf(b)];
+  commit(() => { S.lines.splice(j, 1); S.lines[i] = {...a, end: b.end, text: (a.text + " " + b.text).trim(), ...(fixed.length && {fixed})}; S.sel = i; });
 }
 function deleteLine(){
   const i = S.sel; if (i < 0) return;
@@ -998,13 +1009,16 @@ function lineStats(l){
   const n = countChars(l.text), d = Math.max(0.001, l.end - l.start);
   return {n, d, cps: n / d};
 }
+// 自動換過、現在還在句子裡的麥塊名詞：[[現在的字, 原本的字], ...]
+const fixedOf = l => (l.fixed || []).filter(p => l.text.includes(p[0]));
 function makeRow(l, key){
-  const st = lineStats(l), warn = st.cps > 9;
+  const st = lineStats(l), warn = st.cps > 9, fx = fixedOf(l);
   const row = document.createElement("div"); row.className = "row"; row.key = key;
   // 兩行卡片：上面是編號、時間範圍、字數，下面是字幕文字
   row.innerHTML = `<div class="meta"><span class="idx"></span>` +
     `<span class="t">${fmtShort(l.start)} → ${fmtShort(l.end)}</span>` +
     (multi() ? `<button class="spk" title="點一下可以改成別人講的"><i class="dot" style="background:var(--spk${laneOf(l)})"></i>${esc(spkOf(l).name)}</button>` : "") +
+    (fx.length ? `<button class="fx" title="${esc("自動換過：" + [...new Set(fx.map(p => p[1] + " → " + p[0]))].join("、"))}\n點一下改回原本的字">換過</button>` : "") +
     `<span class="n${warn ? " warn" : ""}" title="${warn ? "這句太快了，觀眾可能來不及讀（" + st.cps.toFixed(1) + " 字/秒）" : st.cps.toFixed(1) + " 字/秒"}">${st.n} 字</span></div>` +
     `<span class="x">${highlight(l.text)}</span>`;
   return row;
@@ -1014,7 +1028,7 @@ function renderList(){
   const mode = [S.query, S.showFill, multi()].join("|"), want = [], keys = [];
   S.lines.forEach((l, i) => {
     if (S.query && !l.text.includes(S.query)) return;
-    want.push(i); keys.push([mode, l.start, l.end, multi() ? laneOf(l) + spkOf(l).name : "", l.text].join("|"));
+    want.push(i); keys.push([mode, l.start, l.end, multi() ? laneOf(l) + spkOf(l).name : "", l.text, fixedOf(l)].join("|"));
   });
   if (!want.length){
     const ph = document.createElement("div"); ph.className = "placeholder";
@@ -1063,6 +1077,12 @@ function showSpkMenu(i, btn){
   });
   placeMenu(m, r);
 }
+// 自動換過的詞改回原本的字
+function unfix(i){
+  const l = S.lines[i], fx = fixedOf(l);
+  const back = () => { for (const [now, was] of fx) l.text = l.text.replace(now, () => was); delete l.fixed; };
+  if (commit(back)) toast("已改回「" + [...new Set(fx.map(p => p[1]))].join("、") + "」");
+}
 function placeMenu(m, r){
   m.hidden = false;
   m.style.left = clamp(r.left, 8, innerWidth - m.offsetWidth - 8) + "px";
@@ -1071,15 +1091,18 @@ function placeMenu(m, r){
 list.addEventListener("click", e => {
   const tag = e.target.closest(".spk");
   if (tag){ e.stopPropagation(); return showSpkMenu(+tag.closest(".row").dataset.i, tag); }
+  const fx = e.target.closest(".fx");
+  if (fx){ e.stopPropagation(); fxAt = e.timeStamp; return unfix(+fx.closest(".row").dataset.i); }
   const row = e.target.closest(".row"); if (!row || e.target.isContentEditable) return;
-  if (e.detail > 1 && clicked >= 0) return;  // 點兩下的第二下：第一下已經跳過去了，影片不用再跳一次
+  if (e.detail > 1 && (clicked >= 0 || e.timeStamp - fxAt < 600)) return;  // 點兩下的第二下：第一下已經跳過去了，影片不用再跳一次
   clicked = +row.dataset.i; select(clicked);
 });
 // 點兩下是改第一下點到的那句（第一下可能會讓清單捲動，第二下就會落在別句上）
-let clicked = -1;
+let clicked = -1, fxAt = -1e9;  // fxAt：剛剛點了「換過」，標記已經不見，第二下會落在那一列上，不能當成要改字
 list.addEventListener("mousedown", e => { if (e.detail === 1) clicked = -1; });
 list.addEventListener("dblclick", e => {
-  const row = e.target.closest(".row"); if (row && !e.target.closest(".spk") && !e.target.isContentEditable) startEdit(clicked >= 0 ? clicked : +row.dataset.i);
+  if (e.timeStamp - fxAt < 600) return;
+  const row = e.target.closest(".row"); if (row && !e.target.closest(".spk,.fx") && !e.target.isContentEditable) startEdit(clicked >= 0 ? clicked : +row.dataset.i);
 });
 
 let editing = null;
@@ -2421,6 +2444,7 @@ $("#optGo").onclick = async () => {
   const {picked, speakers, only, keep} = planTrans();
   if (S.tracks.length && !picked.length) return toast("請先勾選要辨識的音軌", true);
   if (speakers.length > MAX_TRACKS) return toast(`最多只能有 ${MAX_TRACKS} 個人的字幕`, true);
+  try { await mcSaving; } catch (e) { return toast("儲存設定失敗：" + e.message, true); }
   $("#mTrans").hidden = true;
   const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
@@ -2484,13 +2508,13 @@ function setBusyUI(){
 }
 
 // ================= 我的詞庫 =================
-S.lex = {vocab: [], fixes: [], presets: []}; S.presets = {}; S.hot = [];
+S.lex = {vocab: [], fixes: [], presets: []}; S.mcNames = []; S.hot = [];
 const splitWords = s => s.split(/[\s,，、;；]+/).filter(Boolean);
 
 async function loadLex(){
   try {
     const d = await api.get("/api/lexicon");
-    S.lex = d.lexicon; S.presets = d.presets; S.hot = d.hotwords;
+    S.lex = d.lexicon; S.mcNames = d.minecraft; S.hot = d.hotwords;
   } catch (e) { toast("讀取詞庫失敗：" + e.message, true); }
   updateLexSummary();
 }
@@ -2501,10 +2525,17 @@ async function saveLex(lex){
 function updateLexSummary(){
   const L = S.lex, parts = [];
   if (L.vocab.length) parts.push(`${L.vocab.length} 個常用詞`);
-  if (L.presets.includes("minecraft")) parts.push("Minecraft 詞彙");
   if (L.fixes.length) parts.push(`${L.fixes.length} 個自動修正`);
+  $("#optMc").checked = L.presets.includes("minecraft");
   $("#lexSum").textContent = parts.length ? "會使用我的詞庫：" + parts.join("、") : "詞庫是空的";
 }
+
+// 麥塊詞彙優化的開關：和「我的詞庫」裡的是同一個設定，會記住
+let mcSaving = null;
+$("#optMc").onchange = e => {
+  mcSaving = saveLex({...S.lex, presets: e.target.checked ? ["minecraft"] : []});
+  mcSaving.catch(() => {});
+};
 
 // 把詞庫的自動修正套用到一段文字（長的詞先換）
 function fixer(){
@@ -2550,7 +2581,7 @@ function fixRow(w = "", r = ""){
 }
 function showFixEmpty(){ $("#lexFixes").innerHTML = '<div class="fixempty">還沒有自動修正</div>'; }
 function openLex(){
-  const L = S.lex, mc = S.presets.minecraft || [];
+  const L = S.lex, mc = S.mcNames;
   $("#lexVocab").value = L.vocab.join("、");
   $("#lexMc").checked = L.presets.includes("minecraft");
   $("#lexMcN").textContent = mc.length;
