@@ -421,10 +421,20 @@ class LineBuilder:
             c += 4
         return c
 
+    def _long_pauses(self, units):
+        """停很久的地方：一定要換行，不然後半句還沒講，字幕就先出現了。詞的中間要停更久才算（多半是時間沒對準）。"""
+        gaps = [(k, units[k].start - units[k - 1].end) for k in range(1, len(units))]
+        if all(g < PAUSE_BOUND for _, g in gaps):
+            return []
+        words = self._word_bounds(units)[1]
+        return [k for k, g in gaps if g >= PAUSE_BOUND and (k in words or units[k].ascii or units[k - 1].ascii or g >= LONG_GAP)
+                and (units[k].fix is None or units[k].fix is not units[k - 1].fix)]
+
     def _split(self, units):
         """把 units 切成一行一行：[(從第幾個字, 到第幾個字), ...]。"""
         self.alone = set(self._solo_spans(units)) if self.solo else set()
-        cuts = sorted({0, len(units), *(k for span in self.alone for k in span)})
+        inside = {k for i, j in self.alone for k in range(i + 1, j)}
+        cuts = sorted({0, len(units), *(k for span in self.alone for k in span), *(k for k in self._long_pauses(units) if k not in inside)})
         return [(a + i, a + j) for a, b in zip(cuts, cuts[1:]) for i, j in self._best_split(units[a:b])]
 
     def _best_split(self, units):
@@ -531,6 +541,10 @@ class FlowBuilder(LineBuilder):
         return c + FLOW_FLASH * max(0.0, 1.0 - seconds)
 
     def _split(self, units):
+        cuts = [0, *self._long_pauses(units), len(units)]
+        return [(a + i, a + j) for a, b in zip(cuts, cuts[1:]) for i, j in self._best_split(units[a:b])]
+
+    def _best_split(self, units):
         n = len(units)
         bounds, words = self._word_bounds(units)
         table = self._features(units, words)

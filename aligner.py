@@ -21,6 +21,7 @@ SEC_PER_CHAR = 0.19  # 一個中文字大約多久
 MAX_MOVE = 1.6       # 字最多移動幾秒
 # 各項規則的比重（用實際影片調出來的）：時間、字太多、字太少、拆開詞、原本就有停頓
 W_TIME, W_TIGHT, W_LOOSE, W_SPLIT, W_PAUSE = 3.0, 1.2, 0.6, 2.0, 1.5
+LATE, TAIL = 0.2, 0.6  # 字比有聲音的地方晚開始／早結束超過這麼多秒：多出來的是笑聲、雜音，不是在講話
 
 
 def _energy(audio):
@@ -290,14 +291,19 @@ def _fit(words, weight, i, j, region, out):
     """
     把第 i～j-1 個詞放進 region。段落裡面保留模型原本的時間（實測比平均攤開準很多），
     只有跑到段落外面的詞才推進來，每個字至少留 0.08 秒。
+    段落的頭尾可能是笑聲、喘氣或遊戲音效，所以字原本晚很多才開始的話，不會拉到段落的開頭。
     """
     a, b = region
     total = sum(weight[i:j]) or 1.0
     tight = min(0.08, (b - a) / total)
     t, left = a, total
     for k in range(i, j):
+        if words[k][1] - t > LATE:
+            t = max(t, min(words[k][1] - 0.05, b - tight * left))
         left -= weight[k]
-        e = b if k == j - 1 else min(max(words[k][2], t + tight * weight[k]), b - tight * left)
+        e = min(max(words[k][2], t + tight * weight[k]), b - tight * left)
+        if k == j - 1:
+            e = b if b - words[k][2] <= TAIL else max(e, min(b, words[k][2] + 0.3))
         e = max(e, t)
         out[k] = (words[k][0], t, e)
         t = e
