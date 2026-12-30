@@ -2671,6 +2671,10 @@ document.addEventListener("click", e => {
   const b = e.detail > 0 && e.target.closest("button");
   if (b && b === document.activeElement && !b.closest(".modal")) b.blur();
 }, true);
+// 單獨按 Alt、Alt+空白：不要傳給 Windows，不然它會等著開左上角的系統選單，整個畫面卡住（按住 Alt 拖曳還是可以用）
+for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
+  if (e.key === "Alt" || (e.altKey && e.code === "Space")) e.preventDefault();
+}, true);
 // 空白鍵只用來播放／暫停。打字的地方、勾選框、下拉選單和跳出來的視窗維持原本的用法
 const ownSpace = el => el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && el.type !== "range") || !!el.closest?.(".modal:not([hidden])");
 for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {

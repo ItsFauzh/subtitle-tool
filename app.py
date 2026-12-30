@@ -645,6 +645,28 @@ def bind_drop():
         log_error()
 
 
+def block_key_menu():
+    """
+    按到 Alt 時，Windows 會進入看不見的「選單模式」等你選左上角的系統選單（還原、最小化、關閉）：
+    這段時間整個畫面會卡住，按空白還會跳出那個選單。這個軟體用不到，所以一進去就馬上取消。
+    """
+    try:
+        import ctypes
+        from System.Windows.Forms import Cursor
+        form, user32 = WINDOW.native, ctypes.windll.user32
+        user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+
+        def on_menu(sender, e):
+            mouse, alt = Cursor.Position, user32.GetAsyncKeyState(0x12) & 0x8000
+            # 用滑鼠在標題列上點出來的選單，照樣可以用
+            if alt or not form.Bounds.Contains(mouse) or form.PointToClient(mouse).Y >= 0:
+                user32.PostMessageW(form.Handle.ToInt64(), 0x001F, 0, 0)  # WM_CANCELMODE
+
+        form.MenuStart += on_menu
+    except Exception:  # noqa: BLE001
+        log_error()
+
+
 def preload():
     """先在背景載入斷詞字典，第一次改字時就不用等。"""
     try:
@@ -699,6 +721,7 @@ def main():
         width=1440, height=900, min_size=(1000, 680), background_color="#11161c",
         maximized=True, text_select=True)
     WINDOW.events.loaded += bind_drop
+    WINDOW.events.before_show += block_key_menu
     try:  # 讓工作列顯示自己的圖示，而不是 Python 的
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SubtitleTool.App")
