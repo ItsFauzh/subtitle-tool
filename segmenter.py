@@ -91,7 +91,7 @@ def char_width(text, is_ascii):
 
 class Unit:
     """一個字（中文）或一個英文單字，附開始、結束時間。"""
-    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail", "sem", "fix")
+    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail", "sem", "fix", "part")
 
     def __init__(self, text, start, end, is_ascii, space, seg_start):
         self.text, self.start, self.end = text, start, end
@@ -101,9 +101,12 @@ class Unit:
         self.tail = ""     # 要保留在字幕上的標點（問號、驚嘆號）
         self.sem = None    # 智慧斷句：(這裡是一句話結尾的機率, 是句子中停頓的機率)
         self.fix = None    # 這個字屬於哪一個自動換過的詞（mcwords.Fixed）
+        self.part = False  # 和前面的字在同一句，但中間停了一下：用空格隔開（FlowBuilder）
 
 
 class LineBuilder:
+    FULL_STOP = True  # 句號、問號一定換行
+
     def __init__(self, max_chars=16, convert=lambda s: s, breaks=None, solo=False):
         self.max_w = max_chars
         self.solo = solo      # 語助詞自己一句
@@ -152,7 +155,7 @@ class LineBuilder:
             us, ue = t, t + dur * w / total
             t = ue
             prev = self.units[-1] if self.units else None
-            if (is_ascii and first and not self.space and prev is not None
+            if (is_ascii and first and not seg_first and not self.space and prev is not None
                     and prev.ascii and prev.punct is None):
                 # 英文單字被拆成好幾段（例如 Mine + craft），接回去
                 prev.text += tok
@@ -164,7 +167,7 @@ class LineBuilder:
                 if self.breaks is not None:
                     u.sem = self.breaks[self.count]
                 self.count += 1
-                if prev is not None and prev.punct == "hard":
+                if self.FULL_STOP and prev is not None and prev.punct == "hard":
                     out += self._flush()  # 句號、問號：前面的一定可以先輸出
                 self.units.append(u)
             self.space = False
@@ -199,7 +202,7 @@ class LineBuilder:
     def _make_line(self, units, alone=False):
         parts = []
         for k, u in enumerate(units):
-            if k and (u.space or u.ascii != units[k - 1].ascii):
+            if k and (u.space or u.part or u.ascii != units[k - 1].ascii):
                 parts.append(" ")  # 中英文之間加空格，例如「奇怪的 Minecraft 世界」
             parts.append(u.text + u.tail)
         text = re.sub(r"\s+", " ", "".join(parts)).strip()
@@ -454,6 +457,101 @@ class LineBuilder:
             i = back[j]
             spans.append((i, j))
             j = i
+        return spans[::-1]
+
+
+# 一口氣一句：什麼情況適合換行。這些數字是從使用者喜歡的字幕（633 句）統計出來的，
+# 正的 = 適合換行，負的 = 不適合；FLOW_CUT 決定要不要換行，FLOW_PART 決定要不要用空格隔開。
+# RAW_ 開頭的是沒有智慧斷句的結果時（辨識途中、模型還沒下載好）用的。
+OPENERS = set("欸 诶 哇 喔 哦 噢 好 ok okay 來 来 啊 呃 嗯 nice wow 哇塞".split())  # 一句話開頭的語助詞：留在後面那句
+ENDERS = set("吧啦呢嗎吗耶唷囉啰咧嘛")   # 只會在句尾，不會是下一句的開頭
+FLOW_NAMES = ("基本", "停頓", "停 0.2 秒", "停 0.6 秒", "停 1 秒", "句尾", "停頓處", "可以斷", "語意", "詞中間", "前面是開頭的語助詞",
+              "後面是語助詞", "後面是單獨的語助詞", "前面是句尾詞", "接續詞", "還沒講完", "那個", "不放行尾", "不放行首", "後面是句尾詞",
+              "前面是 OK", "後面是 OK", "重複的詞", "停在語助詞前面", "辨識的段落開頭", "前面是吧啦呢", "前面是喔啊欸了")
+FLOW_CUT = (-3.86, 1.11, 1.02, -0.22, 0.52, 1.96, 0.65, 0.87, 1.75, -5.0, -2.29, 0.0, 0.55, -0.05, 0.9, -1.03, 0.11,
+            0.11, -2.5, -4.0, -0.02, -1.8, -1.8, -0.24, 2.51, 0.59, 0.08)
+FLOW_PART = (-2.7, 1.8, 0.56, 0.0, 0.21, 2.07, 1.47, 0.97, 1.73, -5.0, 1.07, -0.21, 0.62, 0.92, 1.03, -1.23, -0.7,
+            0.06, -2.5, -4.0, 0.83, 1.03, -1.85, 0.25, 2.53, 0.43, 0.78)
+RAW_CUT = (-2.27, 0.07, -0.05, 0.92, 0.52, 0.0, 0.0, 0.0, 0.0, -5.0, -0.6, 0.46, 0.0, 0.43, 1.97, -1.69, 0.03, -0.17,
+            -2.5, -4.0, 0.03, -0.42, -0.74, -0.52, 3.71, 2.19, 1.42)
+RAW_PART = (-1.4, 0.93, 0.12, 0.31, -0.28, 0.0, 0.0, 0.0, 0.0, -5.0, 1.75, 0.44, 0.0, 2.63, 2.71, -1.76, -0.57, -0.34,
+            -2.5, -4.0, 2.77, 2.91, 0.35, 0.54, 3.82, 1.06, 1.84)
+FLOW_IDEAL, FLOW_SHORT, FLOW_LONG, FLOW_FLASH = 9, 1.5, 3.0, 1.0  # 理想字數；太短、太長、顯示不到一秒各扣多少
+
+
+class FlowBuilder(LineBuilder):
+    """
+    一口氣一句：連著講的短句放在同一行，中間用空格隔開（「哇 裡面超多鐵」），大約 8～10 個字一行。
+    每個可以換行的位置，用 FLOW_CUT 算出適不適合換行，再找出整段最好的切法。
+    """
+    FULL_STOP = False
+
+    def _meaning(self, u):
+        """(這裡是一句話結尾的機率, 是句子中停頓的機率)；沒有智慧斷句的時候看辨識出來的標點。"""
+        if u.sem is not None:
+            return u.sem
+        return {"hard": (0.8, 0.2), "soft": (0.1, 0.8)}.get(u.punct, (0.0, 0.0))
+
+    def _features(self, units, words):
+        """每個字前面那個位置的特徵（順序同 FLOW_NAMES）；第 0 個字前面不用算。"""
+        n, text = len(units), [u.text.lower() for u in units]
+        sem = [self._meaning(u) for u in units]
+        sure = [min(1.0, a + b) for a, b in sem]
+        gap = [0.0] + [max(0.0, units[q].start - units[q - 1].end) for q in range(1, n)] + [9.0]
+        opens = [q == 0 or sure[q - 1] >= SEM_SURE or gap[q] >= 0.25 for q in range(n)]  # 是不是一小段話的開頭
+        out = [None]
+        for q in range(1, n):
+            a, b, t = text[q - 1], text[q], sure[q - 1]
+            before, ahead = "".join(text[max(0, q - 8):q]), "".join(text[q:q + 3])
+            out.append([float(x) for x in (
+                1, min(gap[q], 0.6) / 0.6, gap[q] >= 0.2, gap[q] >= 0.6, gap[q] >= 1,
+                sem[q - 1][0], sem[q - 1][1], t >= SEM_SURE, math.log10(t + 1e-3) / 3 + 1,
+                q not in words and not units[q].ascii and not units[q - 1].ascii,
+                a in OPENERS and opens[q - 1], b in OPENERS, b in OPENERS and sure[q] >= SEM_SURE,
+                a in PARTICLES and not opens[q - 1], ahead.startswith(CONNECTIVES),
+                dangling(before), before.endswith(("那個", "那个", "這個", "这个")), a in BAD_END, b in BAD_START, b in ENDERS,
+                a in ("ok", "okay"), b in ("ok", "okay"),
+                any(q >= k and text[q - k:q] == text[q:q + k] for k in (1, 2, 3)),
+                b in OPENERS and gap[q] > gap[q + 1] + 0.05,
+                units[q].seg_start, a in ENDERS, a in "喔啊欸了")])
+        return out
+
+    def _length_cost(self, w, seconds):
+        c = FLOW_SHORT * max(0.0, FLOW_IDEAL - w) / FLOW_IDEAL + FLOW_LONG * max(0.0, w - FLOW_IDEAL) ** 2 / 50
+        if w > self.max_w:
+            c += 1.5 * (w - self.max_w)
+        return c + FLOW_FLASH * max(0.0, 1.0 - seconds)
+
+    def _split(self, units):
+        n = len(units)
+        bounds, words = self._word_bounds(units)
+        table = self._features(units, words)
+        for_cut, for_part = (FLOW_CUT, FLOW_PART) if self.breaks is not None else (RAW_CUT, RAW_PART)
+        cut = [0.0] + [sum(x * w for x, w in zip(f, for_cut)) for f in table[1:]]
+        for q in range(1, n):
+            units[q].part = q in bounds and sum(x * w for x, w in zip(table[q], for_part)) > 0
+        pre = [0.0]
+        for u in units:
+            pre.append(pre[-1] + u.width)
+        cand = [0] + sorted(bounds) + [n]
+        best, back = {0: 0.0}, {}
+        for jj in range(1, len(cand)):
+            j = cand[jj]
+            until = units[j].start if j < n else units[j - 1].end + 0.5
+            low, arg = float("inf"), None
+            for ii in range(jj - 1, -1, -1):
+                i = cand[ii]
+                w = pre[j] - pre[i]
+                if w > self.max_w + OVERFLOW and ii < jj - 1:
+                    break
+                c = best[i] + self._length_cost(w, until - units[i].start) - (cut[j] if j < n else 0.0)
+                if c < low:
+                    low, arg = c, i
+            best[j], back[j] = low, arg
+        spans, j = [], n
+        while j > 0:
+            spans.append((back[j], j))
+            j = back[j]
         return spans[::-1]
 
 

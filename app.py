@@ -459,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
-                          {k: bool(data.get(k, True)) for k in ("solo", "upper")})
+                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))})
                 return self._json({"ok": True})
             if url.path == "/api/tracks":
                 projects.save_tracks(data["path"], clean_tracks(data["tracks"]))

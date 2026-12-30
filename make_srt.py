@@ -35,7 +35,7 @@ from opencc import OpenCC  # noqa: E402
 import lexicon  # noqa: E402
 import mcwords  # noqa: E402
 from aligner import Realigner, Voice, polish  # noqa: E402
-from segmenter import LineBuilder, add_words, settle_breaks, spoken_tokens  # noqa: E402
+from segmenter import FlowBuilder, LineBuilder, add_words, settle_breaks, spoken_tokens  # noqa: E402
 from srt_io import format_time, write_srt  # noqa: E402
 
 # 介面上的模型名稱 → 實際下載的模型
@@ -159,7 +159,7 @@ REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（
 
 
 def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
-                     report=lambda stage, progress: None, should_stop=lambda: False, solo=True, upper=True):
+                     report=lambda stage, progress: None, should_stop=lambda: False, split="flow", upper=True):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
@@ -167,7 +167,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     最後如果智慧斷句成功，會再產生一個 {"replace": [重新斷句的全部字幕]}，用來換掉前面的；
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
-    solo：「哇、欸、ok」這類語助詞自己一句。upper：英文轉成大寫。
+    split：斷句方式。"flow" = 一口氣一句（「哇 裡面超多鐵」）；"solo" = 句首的「哇、欸、ok」自己一句。
+    upper：英文轉成大寫。
     report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止。
     """
     if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
@@ -231,7 +232,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
 
     def lines(source, voice, breaks=None):
         realigner = Realigner(voice)
-        builder = LineBuilder(max_chars, fix, breaks, solo)
+        builder = (LineBuilder(max_chars, fix, breaks, solo=True) if split == "solo"
+                   else FlowBuilder(max_chars, fix, breaks))
         for words in aligned(source, realigner):
             for k, (word, start, end) in enumerate(words):
                 yield from builder.add_word(word, start, end, seg_first=(k == 0))
