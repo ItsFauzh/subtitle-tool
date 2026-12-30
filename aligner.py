@@ -198,8 +198,8 @@ def align(words, voice, lo=0.0, hi=1e9):
 class Realigner:
     """一邊辨識一邊校正：收集幾句話，遇到停頓就把這一批對到聲音上。"""
 
-    def __init__(self, audio):
-        self.voice = Voice(audio)
+    def __init__(self, voice):
+        self.voice = voice if isinstance(voice, Voice) else Voice(voice)
         self.batch = []   # 還沒校正的句子，每句是 [(文字, 開始, 結束), ...]
         self.last = 0.0   # 已經輸出到幾秒
 

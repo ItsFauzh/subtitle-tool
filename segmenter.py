@@ -7,8 +7,11 @@
   3. 每個可以換行的位置都打分數：停頓越長、有逗號、前面是「喔、吧、啦」這類句尾詞、
      後面是「然後、但是、所以」這類接續詞，分數就越高。
   4. 用動態規劃找出整段最好的切法：每行不超過字數上限，盡量少出現只有一兩個字的行。
+
+有智慧斷句（smart_break.py）的結果時，第 3 點的分數改成主要看「語意上這裡是不是講完了」。
 """
 
+import math
 import re
 
 import jieba
@@ -35,6 +38,9 @@ UNITS = set("月日年分秒點点個个隻只次塊块號号人天小集萬万�
 HARD_PUNCT = set("。？！?!.")
 SOFT_PUNCT = set("，、；：,;:…")
 KEEP_PUNCT = {"?": "？", "!": "！", "？": "？", "！": "！"}
+SEM_SURE = 0.3                   # 智慧斷句：機率超過這麼多，就算是可以斷的地方
+SEM_END, SEM_COMMA = 24.0, 9.0   # 智慧斷句：句尾、句中停頓的分數
+FLASH = 30.0                     # 智慧斷句：一閃而過的行要扣多少分
 TOKEN_RE = re.compile(r"\s+|[A-Za-z0-9'’]+(?:\.\d+)?|.", re.S)
 
 
@@ -78,7 +84,7 @@ def char_width(text, is_ascii):
 
 class Unit:
     """一個字（中文）或一個英文單字，附開始、結束時間。"""
-    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail")
+    __slots__ = ("text", "start", "end", "width", "ascii", "space", "seg_start", "punct", "tail", "sem")
 
     def __init__(self, text, start, end, is_ascii, space, seg_start):
         self.text, self.start, self.end = text, start, end
@@ -86,12 +92,15 @@ class Unit:
         self.width = char_width(text, is_ascii)
         self.punct = None  # 後面接的標點：None / "soft" / "hard"
         self.tail = ""     # 要保留在字幕上的標點（問號、驚嘆號）
+        self.sem = None    # 智慧斷句：(這裡是一句話結尾的機率, 是句子中停頓的機率)
 
 
 class LineBuilder:
-    def __init__(self, max_chars=16, convert=lambda s: s):
+    def __init__(self, max_chars=16, convert=lambda s: s, breaks=None):
         self.max_w = max_chars
         self.convert = convert
+        self.breaks = breaks  # 智慧斷句的結果：第幾個字 → (句尾機率, 停頓機率)；沒有就用規則判斷
+        self.count = 0
         self.units = []
         self.space = False
 
@@ -140,6 +149,9 @@ class LineBuilder:
                 prev.end = ue
             else:
                 u = Unit(tok, us, ue, is_ascii, self.space, seg_first and first)
+                if self.breaks is not None:
+                    u.sem = self.breaks[self.count]
+                self.count += 1
                 if prev is not None and prev.punct == "hard":
                     out += self._flush()  # 句號、問號：前面的一定可以先輸出
                 self.units.append(u)
@@ -204,7 +216,7 @@ class LineBuilder:
         words = {b for b in bounds if 0 < b < n}
         for k in range(1, n):
             a, b = units[k - 1], units[k]
-            if a.punct or b.space or b.start - a.end >= PAUSE_BOUND:
+            if a.punct or b.space or b.start - a.end >= PAUSE_BOUND or (a.sem and sum(a.sem) >= SEM_SURE):
                 bounds.add(k)
         glued = self._glued(units)
         return {b for b in bounds if 0 < b < n} - glued, words - glued
@@ -233,9 +245,42 @@ class LineBuilder:
                     i = text.find(p, i + 1)
         return out
 
+    def _smart_score(self, units, j, in_word):
+        """有智慧斷句的結果時的分數：主要看語意，停頓當輔助。"""
+        a, b = units[j - 1], units[j]
+        end, comma = a.sem
+        sure = min(1.0, end + comma)
+        gap = max(0.0, b.start - a.end)
+        # 話還沒講完的停頓（那個…蒼白森林）不太算數；停很久就一定要切
+        trust = max(min(1.0, sure / SEM_SURE), 0.25, min(1.0, (gap - 0.5) * 2))
+        # 「欸、喔」是上一句的尾巴還是下一句的開頭：停頓在它前面，就是下一句的開頭
+        after = units[j + 1].start - b.end if j + 1 < len(units) else 9.0
+        opener = b.text in PARTICLES and a.text not in PARTICLES and gap >= 0.12 and gap > after + 0.05
+        if opener:
+            trust = 1.0
+        s = (min(gap, 0.6) / 0.6 * 12 + (10 if gap >= LONG_GAP else 0)) * trust
+        s += SEM_END * end + SEM_COMMA * comma
+        s += 1.5 * math.log10(sure + 1e-3)  # 一定要在句子中間切的時候，挑相對最適合的地方
+        if sure < SEM_SURE:
+            if in_word:
+                s = s * 0.3 - 15
+            if a.text in BAD_END or dangling("".join(u.text for u in units[max(0, j - 8):j])):
+                s -= 5
+            if b.text in BAD_START or (b.text in PARTICLES and not opener):
+                s -= 7
+            if a.ascii and b.ascii and gap < 0.3:
+                s -= 4
+        return s
+
+    def _flash_cost(self, seconds):
+        """一行顯示不到半秒，觀眾來不及看：盡量和旁邊的合在一起。"""
+        return max(0.0, 0.5 - seconds) * FLASH
+
     def _score(self, units, j, in_word):
         """在第 j 個字之前換行有多好（越高越好）。"""
         a, b = units[j - 1], units[j]
+        if a.sem is not None and not a.punct:
+            return self._smart_score(units, j, in_word)
         gap = max(0.0, b.start - a.end)
         s = min(gap, 0.6) / 0.6 * 12
         if gap >= LONG_GAP:
@@ -309,6 +354,10 @@ class LineBuilder:
                 if w > self.max_w + OVERFLOW and ii < jj - 1:
                     break
                 cost = dp[i] + self._line_cost(w) - scores.get(j, 0.0)
+                if self.breaks is not None:
+                    # 後面有空檔的話，字幕會多留一下，所以算到下一個字開始為止
+                    until = units[j].start if j < n else units[j - 1].end + 0.5
+                    cost += self._flash_cost(until - units[i].start)
                 if cost < best:
                     best, arg = cost, i
             dp[j], back[j] = best, arg
@@ -318,3 +367,52 @@ class LineBuilder:
             spans.append((i, j))
             j = i
         return spans[::-1]
+
+
+class _Collector(LineBuilder):
+    """只把字收集起來、不斷句（用一樣的規則拆字，順序才會和 LineBuilder 完全對得上）。"""
+
+    def __init__(self):
+        super().__init__()
+        self.all = []
+
+    def _flush(self):
+        self.all += self.units
+        self.units = []
+        return []
+
+    def _emit_settled(self):
+        return []
+
+
+def spoken_tokens(sentences):
+    """把辨識結果拆成一個一個字（英文是一個單字），給智慧斷句用：[(文字, 前面有沒有空格), ...]。"""
+    c = _Collector()
+    for words in sentences:
+        for k, (text, start, end) in enumerate(words):
+            c.add_word(text, start, end, seg_first=(k == 0))
+    c.finish()
+    return [(u.text, u.space) for u in c.all]
+
+
+def settle_breaks(tokens, breaks):
+    """
+    修正智慧斷句常見的小錯（中文裡沒有例外的規則）：
+      -「了、的、們」一定跟著前面的字，不會是下一句的開頭
+      -「哇」是新的一句的開頭，不會是上一句的結尾
+    """
+    out = [tuple(b) for b in breaks]
+    text, at = "", {}
+    for k, (t, _) in enumerate(tokens):
+        at[len(text)] = k
+        text += t
+    alone = {at[s] for s, e in word_spans(text) if e - s == 1 and s in at}  # 自己是一個詞（不是「了解、的話」）
+    for k in range(1, len(tokens)):
+        t, before = tokens[k][0], tokens[k - 1][0]
+        if t in "了的們们" and k in alone and sum(out[k - 1]) >= SEM_SURE:
+            if sum(out[k]) < sum(out[k - 1]):
+                out[k] = out[k - 1]
+            out[k - 1] = (0.0, 0.0)
+        elif t == "哇" and before != "哇":
+            out[k - 1] = (max(out[k - 1][0], 0.6), out[k - 1][1])
+    return out

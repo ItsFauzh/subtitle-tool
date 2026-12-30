@@ -167,6 +167,9 @@ class Job:
         self.message = ""
         self.progress = 0.0
         self.lines = []
+        self.rev = 0  # 字幕整批換掉（智慧斷句）就加一，介面要從頭重新拿
+        self.stage = "辨識中"
+        self.note = ""  # 完成後要告訴使用者的事
         self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
         self.stop = threading.Event()
@@ -182,6 +185,34 @@ class Job:
         self.thread = threading.Thread(
             target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)
         self.thread.start()
+
+    def _lines_from(self, model, audio, taiwan, max_chars, vocab, spk=None, part=0, parts=1, on_line=None):
+        """辨識一條聲音，字幕放進 self.lines；spk 是第幾個說話者。part、parts：進度條用。"""
+        tag = {} if spk is None else {"spk": spk}
+
+        def report(stage, f):
+            self.stage, self.progress = stage, (part + f) / parts
+
+        _, gen = self.engine.transcribe_lines(model, audio, taiwan, max_chars, vocab,
+                                              report=report, should_stop=self.stop.is_set)
+        self.status, self.stage = "running", "辨識中"
+        for line in gen:
+            if self.stop.is_set():
+                gen.close()
+                break
+            with self.lock:
+                if "problem" in line:
+                    LOG_FILE.write_text("智慧斷句：" + line["problem"], encoding="utf-8")
+                    self.note = "智慧斷句沒有成功，這次用原本的斷句方式"
+                elif "replace" in line:  # 只換掉這個人的
+                    self.lines = ([x for x in self.lines if spk is not None and x.get("spk") != spk]
+                                  + [{**x, **tag} for x in line["replace"]])
+                    self.rev += 1
+                else:
+                    self.lines.append({**line, **tag})
+                    if on_line:
+                        on_line()
+        self.progress = (part + 1) / parts if not self.stop.is_set() else self.progress
 
     def _run_tracks(self, path, model, taiwan, max_chars, vocab, speakers, only, keep):
         """
@@ -206,16 +237,8 @@ class Job:
                 raise RuntimeError(f"{sp['name']}：{e}") from e
             if self.stop.is_set():
                 break
-            duration, gen = self.engine.transcribe_lines(model, audio, taiwan, max_chars, vocab)
-            self.status = "running"
-            for line in gen:
-                if self.stop.is_set():
-                    break
-                with self.lock:
-                    self.lines.append({**line, "spk": k})
-                self.progress = (i + min(line["end"] / duration, 1.0)) / n if duration else 0
+            self._lines_from(model, audio, taiwan, max_chars, vocab, k, i, n)
             del audio
-            self.progress = (i + 1) / n
             if self.stop.is_set():
                 break
         with self.lock:
@@ -230,24 +253,17 @@ class Job:
                 self.message = f"正在載入模型 {model_name}（第一次使用要先下載，請稍候）…"
                 self.models[model_name] = self.engine.load_model(model_name)
             model, self.device = self.models[model_name]
+            if not self.engine.smart_break_ready():
+                self.message = "正在下載智慧斷句的模型（只有第一次需要，約 3.7 GB，請稍候）…"
+                self.engine.download_smart_break()
             if speakers:
                 self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
                 return
             self.message = "正在分析音訊…"
-            duration, gen = self.engine.transcribe_lines(model, path, taiwan, max_chars, vocab)
-            self.status = "running"
-            self.message = f"辨識中（{self.device}）"
             out = Path(path).with_suffix(".srt")
-            for line in gen:
-                if self.stop.is_set():
-                    break
-                with self.lock:
-                    self.lines.append(line)
-                    if len(self.lines) % 20 == 0:
-                        write_srt(out, self.lines)
-                if duration:
-                    self.progress = min(line["end"] / duration, 1.0)
+            self._lines_from(model, path, taiwan, max_chars, vocab,
+                             on_line=lambda: len(self.lines) % 20 or write_srt(out, self.lines))
             with self.lock:
                 write_srt(out, self.lines)
                 projects.save_speakers(path, [], self.lines)
@@ -376,7 +392,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/job":
                 since = int(q.get("since", ["0"])[0])
                 with JOB.lock:
+                    if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
+                        since = 0
                     return self._json({
+                        "rev": JOB.rev, "stage": JOB.stage, "note": JOB.note,
                         "status": JOB.status, "message": JOB.message,
                         "progress": JOB.progress, "device": JOB.device, "who": JOB.who,
                         "total": len(JOB.lines), "lines": JOB.lines[since:],

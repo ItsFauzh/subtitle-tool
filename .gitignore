@@ -12,6 +12,9 @@ speakers/
 # 波形、縮圖、輸出用的暫存
 .cache/
 
+# 智慧斷句用的執行檔（第一次使用時下載）
+engine/
+
 # 錯誤紀錄
 error.log
 

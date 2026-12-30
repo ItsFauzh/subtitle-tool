@@ -2139,7 +2139,7 @@ $("#optGo").onclick = async () => {
   try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
   catch (e) { return toast("無法開始辨識：" + e.message, true); }
   if (S.lines.length){ S.undo.push(snap()); S.redo = []; }
-  setSpeakers(speakers); S.got = 0;
+  setSpeakers(speakers); S.got = 0; S.rev = 0; S.keep = keep.slice();
   S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
   poll();
@@ -2148,8 +2148,11 @@ $("#jobStop").onclick = async () => { $("#jobText").textContent = "正在停止�
 let jobStart = 0;
 async function poll(){
   let d;
-  try { d = await api.get("/api/job?since=" + S.got); }
+  try { d = await api.get(`/api/job?since=${S.got}&rev=${S.rev}`); }
   catch (e) { setTimeout(poll, 1000); return; }
+  if (d.rev !== S.rev){  // 智慧斷句完成：字幕整批換掉
+    S.rev = d.rev; S.got = 0; S.lines = S.keep.slice(); S.sel = -1;
+  }
   if (d.lines.length){
     S.got += d.lines.length;
     S.lines.push(...d.lines);
@@ -2167,7 +2170,7 @@ async function poll(){
     if (jobStart && d.progress > 0.03){
       const el = (performance.now() - jobStart) / 1000; eta = " · 約剩 " + fmtDur(el / d.progress - el);
     }
-    $("#jobText").textContent = `辨識中${d.who ? "：" + d.who : ""} ${Math.round(d.progress * 100)}%${eta}`;
+    $("#jobText").textContent = `${d.stage || "辨識中"}${d.who ? "：" + d.who : ""} ${Math.round(d.progress * 100)}%${eta}`;
   } else if (d.status === "loading"){
     bar.classList.add("indet"); $("#jobText").textContent = d.message;
   }
@@ -2177,7 +2180,7 @@ async function poll(){
 function finishJob(d){
   S.busy = false; setBusyUI(); projDirty(true);
   const out = basename(srtPath());
-  if (d.status === "done"){ toast(`完成！共 ${S.lines.length} 句，已存成 ${out}`); setSave("已儲存 " + out); }
+  if (d.status === "done"){ toast(`完成！共 ${S.lines.length} 句，已存成 ${out}${d.note ? "。" + d.note : ""}`); setSave("已儲存 " + out); }
   else if (d.status === "stopped"){ toast(`已停止，辨識好的 ${S.lines.length} 句已存成 ${out}`); setSave("已儲存 " + out); }
   else { toast("辨識失敗：" + d.message, true); if (S.spk.length && S.lines.length) scheduleSave(); }  // 已經辨識好的先存起來
   renderList(); draw();

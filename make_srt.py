@@ -31,8 +31,8 @@ from faster_whisper import WhisperModel, decode_audio  # noqa: E402
 from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
-from aligner import Realigner, polish  # noqa: E402
-from segmenter import LineBuilder, add_words  # noqa: E402
+from aligner import Realigner, Voice, polish  # noqa: E402
+from segmenter import LineBuilder, add_words, settle_breaks, spoken_tokens  # noqa: E402
 from srt_io import format_time, write_srt  # noqa: E402
 
 # 介面上的模型名稱 → 實際下載的模型
@@ -64,12 +64,51 @@ def parse_vocab(vocab):
     return lexicon.split_words(vocab)
 
 
-def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None):
+def start_smart_break(audio):
+    """準備智慧斷句（smart_break.py）。沒有那個檔案的話回傳 None，就用原本的斷句方式。"""
+    try:
+        import smart_break
+    except ImportError:
+        return None
+    from paths import DATA_DIR
+    return smart_break.SmartBreaker(audio, model_dir(), DATA_DIR / "engine")
+
+
+def smart_break_ready():
+    """智慧斷句的模型下載好了沒（沒有 smart_break.py 就不用下載，當作好了）。"""
+    try:
+        import smart_break
+    except ImportError:
+        return True
+    from paths import DATA_DIR
+    return smart_break.ready(model_dir(), DATA_DIR / "engine")
+
+
+def download_smart_break():
+    """先把智慧斷句的模型下載好。失敗（例如沒有網路）就算了，辨識完會說明這次用原本的斷句。"""
+    try:
+        import smart_break
+        from paths import DATA_DIR
+        smart_break.download(model_dir(), DATA_DIR / "engine")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（給進度條用）
+
+
+def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
+                     report=lambda stage, progress: None, should_stop=lambda: False):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
+    最後如果智慧斷句成功，會再產生一個 {"replace": [重新斷句的全部字幕]}，用來換掉前面的；
+    失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
+    report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止。
     """
+    if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
+        model.model.load_model()
     if lex is None:
         lex = lexicon.load()
     to_trad = OpenCC("s2twp" if taiwan_phrases else "s2tw").convert
@@ -92,23 +131,55 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         hotwords=" ".join(words_list) or None,
     )
 
-    def sentences(realigner):
-        """辨識出來的每一句，字的時間已經對到實際的聲音。"""
+    smart = start_smart_break(audio)
+
+    def recognized():
+        """辨識出來的每一句。"""
         for seg in segments:
             words = [(w.word, w.start, w.end) for w in seg.words or []] or [(seg.text, seg.start, seg.end)]
+            if smart:
+                smart.hear(words)
+            report("辨識中", min(seg.end / info.duration, 1.0) * (REC_SHARE if smart else 1) if info.duration else 0)
+            yield words
+
+    def aligned(source, realigner):
+        """每一句，字的時間已經對到實際的聲音。"""
+        for words in source:
             yield from realigner.add(words)
         yield from realigner.flush()
 
-    def lines(realigner):
-        builder = LineBuilder(max_chars, lambda s: fix(to_trad(s)))
-        for words in sentences(realigner):
+    def lines(source, voice, breaks=None):
+        realigner = Realigner(voice)
+        builder = LineBuilder(max_chars, lambda s: fix(to_trad(s)), breaks)
+        for words in aligned(source, realigner):
             for k, (word, start, end) in enumerate(words):
                 yield from builder.add_word(word, start, end, seg_first=(k == 0))
         yield from builder.finish()
 
     def run():
-        realigner = Realigner(audio)
-        yield from polish(lines(realigner), realigner.voice)
+        voice = Voice(audio)
+        try:
+            yield from polish(lines(recognized(), voice), voice)
+            if smart and smart.heard and not should_stop():
+                yield from improve(voice)
+        finally:
+            if smart:
+                smart.cancel()
+
+    def improve(voice):
+        try:
+            report("智慧斷句中", REC_SHARE)
+            tokens = spoken_tokens(smart.heard)
+            model.model.unload_model()  # 語意模型也要用顯示卡，先把記憶體讓出來；下次辨識再載入
+            timed, breaks = smart.finish(
+                tokens, lambda f: report("智慧斷句中", REC_SHARE + (1 - REC_SHARE) * f), should_stop)
+            better = list(polish(lines(timed, voice, settle_breaks(tokens, breaks)), voice))
+        except InterruptedError:
+            return
+        except Exception as e:  # noqa: BLE001  智慧斷句失敗不能讓辨識好的字幕不見
+            yield {"problem": f"{type(e).__name__}: {e}"}
+            return
+        yield {"replace": better}
 
     return info.duration, run()
 
@@ -120,12 +191,22 @@ def transcribe_to_srt(model, src, out, taiwan_phrases=False,
     on_segment(進度0~1, 時間字串, 文字)：每辨識出一行就呼叫一次。
     回傳 (行數, 音訊秒數, 是否被中止)。
     """
-    duration, gen = transcribe_lines(model, src, taiwan_phrases, max_chars, vocab)
+    duration, gen = transcribe_lines(model, src, taiwan_phrases, max_chars, vocab,
+                                     should_stop=should_stop or (lambda: False))
     result, stopped = [], False
     for line in gen:
         if should_stop and should_stop():
             stopped = True
             break
+        if "problem" in line:
+            print("智慧斷句沒有成功，這次用原本的斷句方式：" + line["problem"], file=sys.stderr)
+            continue
+        if "replace" in line:  # 智慧斷句的結果，換掉前面全部
+            result = line["replace"]
+            if on_segment:
+                for x in result:
+                    on_segment(1.0, format_time(x["start"]), x["text"])
+            continue
         result.append(line)
         if len(result) % 20 == 0:  # 定期存檔，中途當掉也不會全部白做
             write_srt(out, result)

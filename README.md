@@ -5,7 +5,7 @@
 ## 功能
 
 - **語音辨識**：預設使用 [Breeze ASR 25](https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-25)（台灣國語、中英夾雜效果好），也可以切換 Whisper large-v3 / medium / small。有 NVIDIA 顯示卡會自動用 GPU 加速。
-- **自然的斷句**：用 jieba 斷詞，依照停頓、標點和語氣詞切行，不會把一個詞切成兩半。
+- **智慧斷句**：辨識完再用兩個本機模型決定斷在哪裡，只選位置、不會改字。[Qwen3-ForcedAligner](https://huggingface.co/flache/Qwen3-ForcedAligner-0.6B-ONNX-INT8) 對準每個字的時間，[Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF)（用 [llama.cpp](https://github.com/ggml-org/llama.cpp) 執行）判斷哪裡是一句話的結尾。不能用的時候會自動改用規則斷句（jieba 斷詞、停頓、語氣詞）。
 - **我的詞庫**：
   - 常用詞彙（頻道名稱、人名…）會提示給辨識模型
   - 自動修正（例如「終界王 → 終界龍」），數量不限
@@ -36,7 +36,7 @@
 4. 從桌面或開始選單開啟「字幕產生器」
 5. 把影片拖進視窗 → 按「產生字幕」→ 編輯 →「匯出」
 
-第一次產生字幕時會自動下載辨識模型（約 3 GB）。
+第一次產生字幕時會自動下載辨識模型（約 3 GB）和智慧斷句的模型（約 3.7 GB）。
 
 **自動更新**：每次開啟時會檢查 GitHub 上有沒有新版本，有的話會跳出「立即更新」，按一下就好（只下載改過的程式檔，幾 MB）。也可以按最上面的「檢查更新」手動檢查。私人儲存庫需要電腦上已經登入 GitHub CLI（`gh auth login`）。
 
@@ -78,6 +78,7 @@
 | `app.py` | 主程式：本機伺服器 + 桌面視窗 |
 | `web/index.html` | 整個操作介面 |
 | `make_srt.py` | 語音辨識引擎（也可以單獨用指令執行） |
+| `smart_break.py` | 智慧斷句（刪掉這個檔案就會變回規則斷句） |
 | `segmenter.py` | 斷句 |
 | `lexicon.py`、`presets/` | 我的詞庫、內建詞彙 |
 | `projects.py` | 我的專案 |
