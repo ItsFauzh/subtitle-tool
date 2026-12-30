@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import webview
 
+import capfonts
 import projects
 import render
 import tracks
@@ -415,7 +416,12 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/render/status":
                 return self._json(RENDER.state())
             if url.path == "/api/fonts":
-                return self._json({"fonts": render.installed_fonts()})
+                return self._json({"fonts": render.installed_fonts(), **capfonts.state()})
+            if url.path == "/api/font":
+                p = capfonts.path(q.get("id", [""])[0])
+                return self._send_file(p) if p else self._error("找不到字型", 404)
+            if url.path == "/api/font/status":
+                return self._json(capfonts.state())
             if url.path == "/api/update/check":
                 try:
                     return self._json(updater.check())
@@ -460,6 +466,9 @@ class Handler(BaseHTTPRequestHandler):
                           max(6, min(40, int(data.get("max_chars", 16)))),
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
                           {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))})
+                return self._json({"ok": True})
+            if url.path == "/api/font/download":
+                capfonts.download(str(data.get("id", "")))
                 return self._json({"ok": True})
             if url.path == "/api/tracks":
                 projects.save_tracks(data["path"], clean_tracks(data["tracks"]))

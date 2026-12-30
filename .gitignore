@@ -15,6 +15,9 @@ speakers/
 # 智慧斷句用的執行檔（第一次使用時下載）
 engine/
 
+# 在字幕樣式裡下載的字型
+/fonts/
+
 # 錯誤紀錄
 error.log
 

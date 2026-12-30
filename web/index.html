@@ -277,12 +277,34 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 .fhead{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;cursor:move;border-bottom:1px solid var(--line);background:var(--panel2)}
 .fhead .grip{width:14px;height:14px;color:var(--dim)}
 .fhead b{font-size:14px}
-.fbody{padding:4px 16px 14px}
-.fbody .actions{margin-top:14px}
+.fbody{padding:4px 16px 0;max-height:calc(100vh - 190px);overflow-y:auto;scrollbar-gutter:stable;padding-right:6px}
+.fbody::-webkit-scrollbar{width:10px}
+.fbody::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;border:2px solid var(--panel)}
+.fpanel>.actions{margin:0;padding:12px 16px;border-top:1px solid var(--line)}
+.fbody h4{margin:14px 0 8px;font-size:13px;font-weight:600}
+.looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.looks.five{grid-template-columns:repeat(5,1fr)}
+.look{position:relative;padding:0;border:0;border-radius:8px;background:#5d6675;cursor:pointer;height:44px;overflow:hidden;color:var(--text);font-size:12px}
+.five .look{height:36px}
+.look canvas{display:block;width:100%;height:100%}
+.look:hover{filter:brightness(1.12)}
+.look.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent);overflow:visible}
+.look.on canvas{border-radius:8px}
+.look.custom{background:conic-gradient(#f44,#fb3,#4c4,#3bf,#86f,#f4c,#f44)}
+.look.custom input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);opacity:0;cursor:pointer}
+.look.add{background:var(--panel2);border:1px dashed var(--line);color:var(--dim)}
+.look .del{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:18px;text-align:center;display:none}
+.look:hover .del{display:block}
+#stMore{margin:14px 0 4px}
+#stMore summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;white-space:nowrap}
+.fpanel .prow input[type=range]{width:150px}
+.fpanel .dotc[hidden]{display:none}
+.fpanel .dotc{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--line);position:relative;overflow:hidden}
+.fpanel .dotc input{position:absolute;inset:-8px;width:40px;height:40px;opacity:0;cursor:pointer}
 .fbody .note{margin-top:8px}
 .fpanel input[type=range]{width:170px}
 .card.fpanel .lrow{flex-direction:column;align-items:flex-start;gap:8px}
-.fpanel .swatches{justify-content:space-between;flex-wrap:nowrap;align-self:stretch}
 body.panelmoving,body.panelmoving *{cursor:move!important;user-select:none}
 #bSnap{display:inline-flex;align-items:center;gap:6px} #bSnap svg{width:15px;height:15px}
 #bStyle.on,#bSnap.on{background:var(--sel);color:var(--accent)}
@@ -568,19 +590,24 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
   </div>
   <div class="fbody">
     <div class="lrow" id="stSpkRow" hidden>要改誰的顏色 <div id="stSpk"></div></div>
-    <div class="lrow">顏色 <div class="swatches" id="swatches"></div></div>
+    <h4>這個軟體推薦的</h4>
+    <div class="looks five" id="lkOurs"></div>
+    <h4>常見樣式</h4>
+    <div class="looks" id="lkMore"></div>
+    <h4>我的樣式</h4>
+    <div class="looks" id="lkMine"></div>
     <label>字型 <select id="stFont"></select></label>
     <label>大小 <span class="rng"><input type="range" id="stSize" min="2" max="20" step="0.25"><span class="val" id="stSizeV"></span></span></label>
-    <label>邊框粗細 <span class="rng"><input type="range" id="stStroke" min="0.5" max="1.6" step="0.05"><span class="val" id="stStrokeV"></span></span></label>
     <label>離底部 <span class="rng"><input type="range" id="stPos" min="0" max="95" step="0.5"><span class="val" id="stPosV"></span></span></label>
     <label>水平位置 <span class="rng"><input type="range" id="stX" min="0" max="100" step="0.5"><span class="val" id="stXV"></span></span></label>
+    <details id="stMore"><summary>細部調整</summary><div id="stParts"></div></details>
     <p class="note">也可以直接在影片上<b>拖曳字幕</b>移動位置，拖<b>右下角的小方塊</b>改大小；拖到中間附近會自動對齊。</p>
     <p class="note">預覽、匯出的字幕影片和燒進影片都會用這個樣式（SRT 檔本身沒辦法帶顏色和字型）。</p>
-    <div class="actions">
-      <button class="btn" id="stCenter">水平置中</button>
-      <button class="btn" id="stReset" style="margin-right:auto">恢復預設</button>
-      <button class="btn primary" id="stDone">完成</button>
-    </div>
+  </div>
+  <div class="actions">
+    <button class="btn" id="stCenter">水平置中</button>
+    <button class="btn" id="stReset" style="margin-right:auto">恢復預設</button>
+    <button class="btn primary" id="stDone">完成</button>
   </div>
 </div>
 
@@ -2095,10 +2122,28 @@ const CAP_FONTS = [  // 有安裝的才會出現在選單
   {id: "huninn", label: "jf 粉圓", family: "jf-openhuninn-2.0", weight: 400, reg: "jf-openhuninn"},
   {id: "noto-black", label: "Noto Sans TC Black", family: "Noto Sans TC", weight: 900, reg: "Noto Sans TC"},
   {id: "shs-heavy", label: "思源黑體 Heavy", family: "Source Han Sans TC", weight: 900, reg: "Source Han Sans TC Heavy"},
+  {id: "wenkai-b", label: "霞鶩文楷（粗）", family: "LXGW WenKai TC", weight: 700, reg: "LXGW WenKai TC Bold"},
   {id: "jhenghei-b", label: "微軟正黑體（粗）", family: "Microsoft JhengHei", weight: 700, reg: "Microsoft JhengHei Bold"},
 ];
-const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, stroke: 1};
-let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"];
+// 一個樣式的外觀。數字 0 = 沒有；color 是主要顏色（多人字幕時是每個人的顏色），tint 決定它用在哪個部分
+//   stroke 外框、stroke2 第二層外框、solid 立體厚度（null = 跟外框一樣）、shadow 陰影、glow 發光、bar 底色條、gap 字距
+const LOOK_KEYS = ["tint", "fillC", "fill2", "stroke", "lineC", "stroke2", "line2C", "solid", "solidC", "shadow", "shadowC", "glow", "glowC", "bar", "barC", "gap"];
+const LOOK0 = {tint: "line", fillC: "#ffffff", fill2: "", stroke: 1, lineC: "#000000", stroke2: 0, line2C: "#ffffff", solid: null, solidC: "",
+  shadow: 0, shadowC: "#000000", glow: 0, glowC: "#19c8ff", bar: 0, barC: "#000000", gap: 0};
+const ROUND = ["gensen2-b", "gensen2-h", "gensen-b", "gensen-h", "huninn"], SQUARE = ["jhenghei-b"];
+const LOOKS = [
+  {name: "白字黑邊", fonts: SQUARE, color: "#000000", stroke: 0.95, solid: 0},
+  {name: "黃字黑邊", fonts: SQUARE, color: "#000000", stroke: 0.95, solid: 0, fillC: "#ffe14a"},
+  {name: "半透明黑底", fonts: SQUARE, color: "#000000", tint: "bar", stroke: 0, solid: 0, bar: 0.6},
+  {name: "柔和陰影", fonts: SQUARE, color: "#000000", tint: "shadow", stroke: 0, solid: 0, shadow: 0.95},
+  {name: "雙層外框", fonts: ROUND, color: "#e5383b", stroke: 1.2, solid: 0, stroke2: 0.95},
+  {name: "彩色字白邊", fonts: ROUND, color: "#ff4f94", tint: "fill", stroke: 1.3, solid: 0, lineC: "#ffffff", shadow: 0.6},
+  {name: "綜藝漸層字", fonts: ROUND, color: "#5a1d00", stroke: 1.3, solid: 0.85, solidC: "#2a0d00", fillC: "#fff27a", fill2: "#ff9a1f", stroke2: 0.7},
+  {name: "霓虹發光", fonts: ROUND, color: "#19c8ff", tint: "glow", stroke: 0.45, solid: 0, lineC: "#0b7fd0", glow: 1},
+];
+const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, ...LOOK0};
+let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], FONT_DL = {have: [], sizes: {}};
+const partColor = (st, part) => st.tint === part ? st.color : st[part + "C"];
 var styleSpk = 0;  // 樣式面板正在改誰的顏色
 function curColor(){ return multi() ? S.spk[styleSpk].color : CAP.color; }
 function setColor(c){
@@ -2111,7 +2156,8 @@ function setColor(c){
 }
 
 const fontOf = id => CAP_FONTS.find(f => f.id === id) || CAP_FONTS.find(f => f.id === "jhenghei-b");
-const capFont = (st, px) => { const f = fontOf(st.font); return `${f.weight} ${px}px "${f.family}", "Microsoft JhengHei", sans-serif`; };
+// 在軟體裡下載的字型用自己的名字（dl-…），才不會蓋掉電腦裡同一家的其他粗細
+const capFont = (st, px) => { const f = fontOf(st.font); return `${f.weight} ${px}px "${FONT_DL.have.includes(f.id) ? "dl-" + f.id : f.family}", "Microsoft JhengHei", sans-serif`; };
 function isDarkColor(hex){
   const n = parseInt(hex.slice(1), 16), ch = v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   return 0.2126 * ch(n >> 16 & 255) + 0.7152 * ch(n >> 8 & 255) + 0.0722 * ch(n & 255) < 0.03;
@@ -2124,37 +2170,63 @@ function capLayout(c, text, fw, fh, st = CAP){
   const lines = (text || "").split(/\n/).map(s => s.trim()).filter(Boolean);
   if (!lines.length) return null;
   const fs = fh * st.size / 100;
-  c.font = capFont(st, fs);
-  const k = st.stroke, outer = fs * 0.07 * k, off = fs * 0.06 * k;
-  const tw = Math.max(...lines.map(l => c.measureText(l).width));
-  const bw = tw + outer * 2 + off, maxW = fw * 0.96;
+  const gap = fs * st.gap;
+  c.font = capFont(st, fs); c.letterSpacing = gap + "px";
+  const line = fs * 0.07 * st.stroke, outer = line + fs * 0.07 * st.stroke2, off = fs * 0.06 * (st.solid ?? st.stroke);
+  const px = st.bar ? fs * 0.3 : 0, py = st.bar ? fs * 0.1 : 0;  // 底色條比字多出來的邊
+  const tw = Math.max(...lines.map(l => c.measureText(l).width)) - gap;
+  const bw = tw + outer * 2 + off + px * 2, maxW = fw * 0.96;
   if (bw > maxW)  // 太長就縮小，不要超出畫面
     return capLayout(c, text, fw, fh, {...st, size: st.size * maxW / bw * 0.995});
   const lh = fs * 1.25, asc = fs * 0.92, desc = fs * 0.13;
-  const bh = asc + desc + (lines.length - 1) * lh + outer * 2 + off;
+  const bh = asc + desc + (lines.length - 1) * lh + outer * 2 + off + py * 2;
   // 整個字幕都要在畫面裡
-  const x = clamp(fw * (st.x ?? 50) / 100, tw / 2 + outer, fw - tw / 2 - outer - off);
+  const x = clamp(fw * (st.x ?? 50) / 100, tw / 2 + outer + px, fw - tw / 2 - outer - off - px);
   const bottom = clamp(fh * (1 - st.pos / 100), Math.min(bh, fh), fh);
-  return {lines, fs, outer, off, lh, x, last: bottom - off - outer - desc,  // last：最後一行的基線
-          box: {x: x - tw / 2 - outer, y: bottom - bh, w: bw, h: bh}};
+  return {lines, fs, line, outer, off, gap, lh, x, last: bottom - off - outer - desc - py,  // last：最後一行的基線
+          box: {x: x - tw / 2 - outer - px, y: bottom - bh, w: bw, h: bh}};
 }
+// 由下往上：底色條 → 發光、陰影 → 立體 → 第二層外框 → 外框 → 字
 function drawCaption(c, text, fw, fh, st = CAP){
+  st = {...LOOK0, ...st};
   const L = capLayout(c, text, fw, fh, st);
   if (!L) return null;
-  const {lines, outer, off, lh, x, last} = L;
+  const {lines, fs, line, outer, off, lh, last} = L, x = L.x + L.gap / 2;  // 每個字後面都有字距，往右移半個才會置中
   const each = fn => lines.forEach((l, i) => fn(l, last - (lines.length - 1 - i) * lh));
   const ring = (w, color, dx = 0, dy = 0) => {
-    c.strokeStyle = c.fillStyle = color; c.lineWidth = w * 2;
-    each((l, y) => { c.strokeText(l, x + dx, y + dy); c.fillText(l, x + dx, y + dy); });
+    c.strokeStyle = c.fillStyle = color; c.lineWidth = w * 2 || 1;
+    each((l, y) => { if (w > 0) c.strokeText(l, x + dx, y + dy); c.fillText(l, x + dx, y + dy); });
   };
   c.save();
   c.textAlign = "center"; c.textBaseline = "alphabetic"; c.lineJoin = "round"; c.lineCap = "round";
+  if (st.bar){
+    c.globalAlpha = st.bar; c.fillStyle = partColor(st, "bar");
+    c.beginPath(); c.roundRect(L.box.x, L.box.y, L.box.w, L.box.h, fs * 0.15); c.fill(); c.globalAlpha = 1;
+  }
+  const px = c.getTransform().a;  // 陰影的模糊程度是用實際的像素算的，不會跟著畫面縮放
+  const soft = (color, blur, dy, times) => {
+    c.shadowColor = color; c.shadowBlur = blur * px; c.shadowOffsetY = dy * px;
+    for (let i = 0; i < times; i++) ring(outer, color.slice(0, 7));
+    c.shadowColor = "transparent"; c.shadowBlur = c.shadowOffsetY = 0;
+  };
+  if (st.glow) soft(partColor(st, "glow"), fs * 0.44 * st.glow, 0, 3);
+  if (st.shadow) soft(partColor(st, "shadow") + Math.round(st.shadow * 255).toString(16).padStart(2, "0"), fs * 0.2, fs * 0.065, 1);
   // 立體陰影：外框的形狀往右下一路疊過去。黑色配黑陰影，其他顏色配深一點的同色陰影
-  const shade = isDarkColor(st.color) ? st.color : shadeColor(st.color, 0.8);
-  const steps = Math.max(2, Math.ceil(off / 1.5));
-  for (let s = steps; s >= 1; s--) ring(outer, shade, off * s / steps, off * s / steps);
-  ring(outer, st.color);                                      // 外框
-  c.fillStyle = "#fff"; each((l, y) => c.fillText(l, x, y));  // 白字
+  if (off > 0){
+    const edge = st.stroke2 ? st.line2C : partColor(st, "line"), shade = st.solidC || (isDarkColor(edge) ? edge : shadeColor(edge, 0.8));
+    const steps = Math.max(2, Math.ceil(off / 1.5));
+    for (let s = steps; s >= 1; s--) ring(outer, shade, off * s / steps, off * s / steps);
+  }
+  if (st.stroke2) ring(outer, st.line2C);                // 第二層外框
+  if (st.stroke) ring(line, partColor(st, "line"));      // 外框
+  each((l, y) => {                                       // 字
+    c.fillStyle = partColor(st, "fill");
+    if (st.fill2){
+      const g = c.createLinearGradient(0, y - fs * 0.85, 0, y + fs * 0.08);
+      g.addColorStop(0, c.fillStyle); g.addColorStop(1, st.fill2); c.fillStyle = g;
+    }
+    c.fillText(l, x, y);
+  });
   c.restore();
   return L;
 }
@@ -2279,16 +2351,54 @@ function loadStyle(){
   if (!INSTALLED.includes(CAP.font)) CAP.font = INSTALLED[0] || "jhenghei-b";  // 字型被移除了就換一個
   $("#styleDot").style.background = curColor();
 }
+// 字型選單：先列可以用的，再列可以下載的
+function fillFonts(){
+  const sel = $("#stFont"); sel.replaceChildren();
+  for (const f of CAP_FONTS) if (INSTALLED.includes(f.id)) sel.add(new Option(f.label, f.id));
+  const more = CAP_FONTS.filter(f => !INSTALLED.includes(f.id) && FONT_DL.sizes[f.id]);
+  if (!more.length) return;
+  const g = document.createElement("optgroup"); g.label = "免費下載（選了就會下載）";
+  for (const f of more) g.append(new Option(`${f.label}　${Math.round(FONT_DL.sizes[f.id] / 1048576)} MB`, "get:" + f.id));
+  sel.append(g);
+}
+// 載入在軟體裡下載的字型
+async function useFont(id){
+  const face = new FontFace("dl-" + id, `url("/api/font?id=${id}&t=${encodeURIComponent(TOKEN)}")`, {weight: id === "noto-black" ? "100 900" : String(fontOf(id).weight)});
+  document.fonts.add(await face.load());
+  if (!FONT_DL.have.includes(id)) FONT_DL.have.push(id);
+}
+let fontBusy = "";
+async function getFont(id){
+  $("#stFont").value = CAP.font;
+  if (fontBusy) return toast("正在下載另一個字型，請等它完成");
+  fontBusy = id;
+  const name = fontOf(id).label;
+  try {
+    await api.post("/api/font/download", {id});
+    for (;;){
+      const st = await api.get("/api/font/status"), b = st.busy[id];
+      if (b && b.error) throw new Error(b.error);
+      if (st.have.includes(id)) break;
+      toast(`正在下載 ${name}… ${Math.round((b ? b.progress : 0) * 100)}%`);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    await useFont(id);
+    if (!INSTALLED.includes(id)) INSTALLED.push(id);
+    CAP.font = id; fillFonts(); styleChanged(); drawLooks();
+    toast(`${name} 可以用了`);
+  } catch (e) { toast(e.message, true); }
+  finally { fontBusy = ""; }
+}
 // 問後端裝了哪些字型，更新字型選單
 async function loadFonts(){
   try {
-    const names = (await api.get("/api/fonts")).fonts.map(n => n.toLowerCase());
-    INSTALLED = CAP_FONTS.filter(f => names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
+    const got = await api.get("/api/fonts"), names = got.fonts.map(n => n.toLowerCase());
+    FONT_DL = {have: [], sizes: got.sizes};
+    for (const id of got.have) await useFont(id).catch(() => {});
+    INSTALLED = CAP_FONTS.filter(f => FONT_DL.have.includes(f.id) || names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
   } catch {}
   if (!INSTALLED.includes("jhenghei-b")) INSTALLED.push("jhenghei-b");
-  const sel = $("#stFont"); sel.replaceChildren();
-  for (const f of CAP_FONTS) if (INSTALLED.includes(f.id)) sel.add(new Option(f.label, f.id));
-  loadStyle(); syncStyleForm();
+  fillFonts(); loadStyle(); syncStyleForm();
   await document.fonts.load(capFont(CAP, 40)).catch(() => {});
   refreshCap();
 }
@@ -2304,14 +2414,118 @@ function syncStyleForm(){
     b.onclick = () => { styleSpk = i; styleChanged(); };
     return b;
   }));
-  document.querySelectorAll("#swatches .sw").forEach(b => b.classList.toggle("on",
-    b.dataset.c ? b.dataset.c === curColor() : !CAP_COLORS.some(c => c[1] === curColor())));
+  const ours = sameLook(CAP, {...LOOK0, stroke: CAP.stroke});
+  document.querySelectorAll("#lkOurs .look").forEach(b => b.classList.toggle("on",
+    ours && (b.dataset.c ? b.dataset.c === curColor() : !CAP_COLORS.some(c => c[1] === curColor()))));
+  const on = look => sameLook(CAP, look) && (multi() || CAP.color === look.color);
+  document.querySelectorAll("#lkMore .look").forEach((b, i) => b.classList.toggle("on", on(LOOKS[i])));
+  document.querySelectorAll("#lkMine .look:not(.add)").forEach((b, i) => b.classList.toggle("on", on(MINE[i])));
   $("#stCustom").value = curColor();
+  for (const p of PARTS){
+    if (p.key){ const v = p.key === "solid" ? CAP.solid ?? CAP.stroke : CAP[p.key]; p.range.value = v; p.val.textContent = Math.round(v * 100) + "%"; }
+    if (p.check) p.check.checked = !!CAP.fill2;
+    if (p.dot){ p.input.value = p.get(); p.dot.style.background = p.get(); p.dot.hidden = !!p.check && !CAP.fill2; }
+  }
   $("#stFont").value = CAP.font;
   $("#stSize").value = CAP.size; $("#stSizeV").textContent = CAP.size + "%";
   $("#stPos").value = CAP.pos; $("#stPosV").textContent = CAP.pos + "%";
   $("#stX").value = CAP.x; $("#stXV").textContent = CAP.x + "%";
-  $("#stStroke").value = CAP.stroke; $("#stStrokeV").textContent = Math.round(CAP.stroke * 100) + "%";
+}
+
+// ---------- 樣式的小圖 ----------
+const lookOf = st => Object.fromEntries(LOOK_KEYS.map(k => [k, st[k] ?? LOOK0[k]]));
+const sameLook = (a, b) => JSON.stringify(lookOf(a)) === JSON.stringify(lookOf(b));
+const pickFont = list => list.find(f => INSTALLED.includes(f)) || CAP.font;
+let MINE = [];  // 我的樣式：[{color, font, 外觀…}]
+try { MINE = (JSON.parse(localStorage.capMine || "[]") || []).filter(m => m && typeof m === "object"); } catch {}
+function applyLook(look, font){
+  Object.assign(CAP, lookOf(look));
+  if (font) CAP.font = font;
+  if (!multi()) CAP.color = look.color;  // 多人字幕：每個人的顏色不變
+  document.fonts.load(capFont(CAP, 40)).catch(() => {}).finally(styleChanged);
+}
+function lookTile(title, look, onclick){
+  const b = document.createElement("button"); b.className = "look"; b.title = title; b.onclick = onclick;
+  const cv = document.createElement("canvas"); b.append(cv); b.look = look;
+  return b;
+}
+function paintLook(b){
+  const cv = b.querySelector("canvas"), w = b.clientWidth, h = b.clientHeight, d = devicePixelRatio || 1;
+  if (!cv || !w) return;
+  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  const c = cv.getContext("2d"); c.scale(d, d);
+  const st = {...LOOK0, ...b.look, size: 46, x: 50, pos: 0}, L = capLayout(c, "字幕", w, h, st);
+  drawCaption(c, "字幕", w, h, {...st, pos: (h - L.box.h) / 2 / h * 100});
+}
+async function drawLooks(){
+  const all = [...document.querySelectorAll(".look")].filter(b => b.look);
+  await Promise.all([...new Set(all.map(b => capFont(b.look, 20)))].map(f => document.fonts.load(f, "字幕").catch(() => {})));
+  all.forEach(paintLook);
+}
+function buildLooks(){
+  const ours = pickFont([CAP_DEFAULT.font]);
+  const pickOurs = c => {
+    if (!sameLook(CAP, {...LOOK0, stroke: CAP.stroke})){ Object.assign(CAP, LOOK0); CAP.font = pickFont([CAP_DEFAULT.font]); }
+    setColor(c);
+  };
+  $("#lkOurs").replaceChildren(...CAP_COLORS.map(([name, c]) => {
+    const b = lookTile(name, {color: c, font: ours}, () => pickOurs(c)); b.dataset.c = c; return b;
+  }));
+  const cus = document.createElement("span"); cus.className = "look custom"; cus.title = "自訂顏色";
+  cus.innerHTML = '<input type="color" id="stCustom">'; $("#lkOurs").append(cus);
+  $("#stCustom").addEventListener("input", e => pickOurs(e.target.value));
+  $("#lkMore").replaceChildren(...LOOKS.map(k => { const font = pickFont(k.fonts); return lookTile(k.name, {...k, font}, () => applyLook(k, font)); }));
+  buildMine();
+}
+function buildMine(){
+  localStorage.capMine = JSON.stringify(MINE);
+  const add = document.createElement("button"); add.className = "look add"; add.textContent = "＋ 存起來"; add.title = "把現在的樣式存成我的樣式";
+  add.onclick = () => { MINE.push({...lookOf(CAP), color: curColor(), font: CAP.font}); buildMine(); syncStyleForm(); };
+  $("#lkMine").replaceChildren(...MINE.map((m, i) => {
+    const b = lookTile("我的樣式 " + (i + 1), m, () => applyLook(m, INSTALLED.includes(m.font) ? m.font : ""));
+    const x = document.createElement("span"); x.className = "del"; x.textContent = "×"; x.title = "刪除";
+    x.onclick = e => {
+      e.stopPropagation(); MINE.splice(i, 1); buildMine(); syncStyleForm();
+      toast("已刪除這個樣式", false, [{label: "復原", fn: () => { MINE.splice(i, 0, m); buildMine(); syncStyleForm(); }}]);
+    };
+    b.append(x); return b;
+  }), add);
+  drawLooks();
+}
+// 細部調整的每一列：滑桿（0 = 沒有）和顏色
+const PARTS = [
+  {label: "文字顏色", part: "fill"}, {label: "漸層", color: "fill2", check: true},
+  {label: "外框", key: "stroke", max: 3, part: "line"}, {label: "第二層外框", key: "stroke2", max: 3, color: "line2C"},
+  {label: "立體厚度", key: "solid", max: 3, color: "solidC"}, {label: "陰影", key: "shadow", max: 1, part: "shadow"},
+  {label: "發光", key: "glow", max: 2, part: "glow"}, {label: "底色條", key: "bar", max: 1, part: "bar"}, {label: "字距", key: "gap", max: 0.5},
+];
+function buildParts(){
+  for (const p of PARTS){
+    const row = document.createElement("div"); row.className = "prow"; row.append(p.label);
+    const box = document.createElement("span"); box.className = "rng"; row.append(box);
+    if (p.key){
+      p.range = Object.assign(document.createElement("input"), {type: "range", min: 0, max: p.max, step: 0.05});
+      p.val = document.createElement("span"); p.val.className = "val"; box.append(p.range, p.val);
+      p.range.setAttribute("aria-label", p.label);
+      p.range.oninput = () => { CAP[p.key] = +p.range.value; styleChanged(); };
+    }
+    if (p.check){
+      p.check = Object.assign(document.createElement("input"), {type: "checkbox", className: "swt"}); box.append(p.check);
+      p.check.setAttribute("aria-label", p.label);
+      p.check.onchange = () => { CAP.fill2 = p.check.checked ? "#ff9a1f" : ""; styleChanged(); };
+    }
+    if (p.part || p.color){
+      p.get = () => p.part ? (CAP.tint === p.part ? curColor() : CAP[p.part + "C"])
+        : CAP[p.color] || (p.color === "solidC" ? shadeColor(CAP.stroke2 ? CAP.line2C : CAP.tint === "line" ? curColor() : CAP.lineC, 0.8) : "#ff9a1f");
+      p.dot = document.createElement("span"); p.dot.className = "dotc"; p.dot.title = p.label + "的顏色";
+      p.input = Object.assign(document.createElement("input"), {type: "color"}); p.dot.append(p.input); box.append(p.dot);
+      p.input.oninput = () => {
+        if (p.part && CAP.tint === p.part) return setColor(p.input.value);
+        CAP[p.part ? p.part + "C" : p.color] = p.input.value; styleChanged();
+      };
+    }
+    $("#stParts").append(row);
+  }
 }
 
 // 字幕樣式面板：浮在畫面上、可以拖著標題列移動，不會擋住影片的預覽
@@ -2323,7 +2537,7 @@ function placeStylePanel(left, top){
 function openStyle(){
   const p = $("#pStyle"), first = p.hidden;
   if (first && S.lines[S.sel]) styleSpk = laneOf(S.lines[S.sel]);
-  p.hidden = false; syncStyleForm();
+  p.hidden = false; buildLooks(); syncStyleForm();
   if (first){
     let pos = null;
     try { pos = JSON.parse(localStorage.stylePanelPos2 || "null"); } catch {}
@@ -2354,21 +2568,13 @@ window.addEventListener("resize", () => { const p = $("#pStyle"); if (!p.hidden)
 $("#pStyleClose").onclick = closeStyle;
 $("#stDone").onclick = closeStyle;
 (function buildStyleForm(){
-  const box = $("#swatches");
-  for (const [name, color] of CAP_COLORS){
-    const b = document.createElement("button"); b.className = "sw"; b.dataset.c = color;
-    b.style.background = color; b.title = name;
-    b.onclick = () => setColor(color);
-    box.append(b);
-  }
-  const cus = document.createElement("span"); cus.className = "sw custom"; cus.title = "自訂顏色";
-  cus.innerHTML = '<input type="color" id="stCustom">'; box.append(cus);
-  $("#stCustom").addEventListener("input", e => setColor(e.target.value));
+  buildParts(); buildLooks();
   const sel = $("#stFont");
   sel.onchange = async () => {
+    if (sel.value.startsWith("get:")) return getFont(sel.value.slice(4));
     CAP.font = sel.value; await document.fonts.load(capFont(CAP, 40)).catch(() => {}); styleChanged();
   };
-  for (const [id, key] of [["#stSize", "size"], ["#stPos", "pos"], ["#stX", "x"], ["#stStroke", "stroke"]])
+  for (const [id, key] of [["#stSize", "size"], ["#stPos", "pos"], ["#stX", "x"]])
     $(id).addEventListener("input", e => { CAP[key] = +e.target.value; styleChanged(); });
   $("#stCenter").onclick = () => { CAP.x = 50; styleChanged(); };
   $("#stReset").onclick = () => {
