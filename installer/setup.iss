@@ -110,6 +110,7 @@ const   { 和字幕產生器一樣的顏色（這裡的寫法是 $BBGGRR） }
 var
   ModelPage: TInputDirWizardPage;
   ReadyText: array [0..2] of TNewStaticText;
+  FailReason: String;  { 安裝元件失敗的原因（bootstrap.ps1 說的） }
 
 { ---- 版面。Windows 開「高對比」時不會套用深色樣式，這時候只排位置，顏色照系統的 ---- }
 
@@ -335,11 +336,45 @@ begin
   SetPreviousData(PreviousDataKey, 'ModelDir', ModelPage.Values[0]);
 end;
 
+{ 模型資料夾能不能用。先在這裡檢查，才不會按了安裝之後才失敗 }
+function ModelDirProblem(const Dir: String): String;
+var
+  Drive, Test: String;
+  Existed: Boolean;
+begin
+  Result := '';
+  Drive := AddBackslash(ExtractFileDrive(Dir));
+  if not DirExists(Drive) then
+  begin
+    Result := '找不到磁碟「' + Drive + '」，請選擇其他位置。';
+    Exit;
+  end;
+  Existed := DirExists(Dir);
+  Test := AddBackslash(Dir) + '.subtitle-tool-test';
+  if ForceDirectories(Test) then
+  begin
+    RemoveDir(Test);
+    if not Existed then RemoveDir(Dir);
+  end
+  else
+    Result := '這個資料夾不能寫入，請選擇其他資料夾（例如 D:\字幕模型）。';
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Dir: String;
 begin
   Result := True;
+  if CurPageID = ModelPage.ID then
+  begin
+    Dir := ModelDirProblem(ModelPage.Values[0]);
+    if Dir <> '' then
+    begin
+      MsgBox(Dir, mbError, MB_OK);
+      Result := False;
+    end;
+    Exit;
+  end;
   if CurPageID = wpSelectDir then
   begin
     Dir := Lowercase(AddBackslash(WizardDirValue));
@@ -382,6 +417,7 @@ var
 begin
   T := Trim(S);
   if T = '' then Exit;
+  if StartsWith(T, '安裝元件失敗：') then FailReason := Copy(T, 8, 500);
   if StartsWith(T, '[') then
   begin
     WizardForm.StatusLabel.Caption := T;
@@ -410,8 +446,13 @@ begin
   WizardForm.ProgressGauge.Style := npbstMarquee;
   Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installer\bootstrap.ps1') +
     '" -AppDir "' + RemoveBackslash(ExpandConstant('{app}')) + '" -ModelDir "' + RemoveBackslash(ModelPage.Values[0]) + '" -NoPause';
+  FailReason := '';
   if not ExecAndLogOutput('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, Code, @OnBootstrapLog) or (Code <> 0) then
-    MsgBox('下載元件失敗，請確認網路連線正常後，重新執行安裝程式。' + #13#10 + #13#10 +
+  begin
+    if FailReason = '' then
+      FailReason := '安裝元件的步驟沒有執行完，可能是被防毒軟體擋住了。請重新執行安裝程式。';
+    MsgBox('安裝沒有完成。' + #13#10 + #13#10 + FailReason + #13#10 + #13#10 +
       '安裝紀錄：' + ExpandConstant('{%TEMP}\subtitle-tool-install.log'), mbError, MB_OK);
+  end;
   WizardForm.ProgressGauge.Style := npbstNormal;
 end;

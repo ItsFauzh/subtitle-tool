@@ -20,11 +20,40 @@ $runtime = Join-Path $AppDir "runtime"
 
 function Step($n, $text) { Write-Host "[$n/4] $text" }
 
+# 執行 uv，把它的訊息也寫進安裝紀錄（直接執行的話，紀錄裡看不到失敗的原因）
+function Invoke-Uv {
+    $script:uvLog = @()
+    & $uv @args 2>&1 | ForEach-Object { $script:uvLog += "$_"; Write-Host "$_" }
+}
+
+# uv 失敗的原因，用中文說明
+function Get-Reason {
+    $all = $script:uvLog -join "`n"
+    if ($all -match 'os error 112\b|not enough space|no space left') { return "磁碟空間不夠，元件大約需要 2.5 GB" }
+    if ($all -match 'os error (5|32)\b|access is denied') { return "檔案被擋住了，請先關掉字幕產生器，或暫時關閉防毒軟體再試一次" }
+    if ($all -match 'dns|connect|timed out|timeout|sending request|certificate|failed to (download|fetch)') { return "網路連線有問題，請確認網路正常後再試一次" }
+    $line = $script:uvLog | Where-Object { $_ -match '^\s*(error|cause)' } | Select-Object -Last 1
+    if ($line) { return $line.Trim() }
+    return "原因不明，請看安裝紀錄"
+}
+
+# 確認模型資料夾可以用。不用 New-Item：選整個磁碟（D:\）的時候它會出錯
+function Initialize-ModelDir($dir) {
+    $drive = [IO.Path]::GetPathRoot($dir)
+    if (-not [IO.Directory]::Exists($drive)) { throw "模型存放位置的磁碟「$drive」不存在，請重新執行安裝程式，選擇其他位置" }
+    try {
+        [IO.Directory]::CreateDirectory($dir) | Out-Null
+        $test = Join-Path $dir (".subtitle-tool-" + [guid]::NewGuid().ToString("N"))   # 模型會放在裡面的子資料夾，所以試著建一個
+        [IO.Directory]::CreateDirectory($test) | Out-Null
+        [IO.Directory]::Delete($test)
+    } catch { throw "模型存放位置「$dir」不能寫入，請重新執行安裝程式，選擇其他資料夾" }
+}
+
 try {
     # 記下模型要放哪裡（程式會從 installed.json 讀）
     if ($ModelDir) {
         if ($ModelDir -match '^[A-Za-z]:$') { $ModelDir += "\" }   # 「D:」→「D:\」
-        New-Item -ItemType Directory -Force $ModelDir -ErrorAction Stop | Out-Null
+        Initialize-ModelDir $ModelDir
         $infoPath = Join-Path $AppDir "installed.json"
         $info = Get-Content $infoPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $info | Add-Member -NotePropertyName model_dir -NotePropertyValue $ModelDir -Force
@@ -36,17 +65,17 @@ try {
     # 已經下載過（重新安裝時）就不再下載；--no-bin/--no-registry：不改電腦的 PATH 和登錄檔
     & $uv python find 3.12 --managed-python *> $null
     if ($LASTEXITCODE) {
-        & $uv python install 3.12 --no-bin --no-registry
-        if ($LASTEXITCODE) { throw "下載 Python 失敗" }
+        Invoke-Uv python install 3.12 --no-bin --no-registry
+        if ($LASTEXITCODE) { throw "下載 Python 失敗：$(Get-Reason)" }
     } else { Write-Host "已經有 Python 3.12" }
 
     Step 2 "建立執行環境"
-    & $uv venv $runtime --python 3.12 --managed-python --allow-existing
-    if ($LASTEXITCODE) { throw "建立執行環境失敗" }
+    Invoke-Uv venv $runtime --python 3.12 --managed-python --allow-existing
+    if ($LASTEXITCODE) { throw "建立執行環境失敗：$(Get-Reason)" }
 
     Step 3 "下載辨識引擎和介面元件（約 2 GB，需要幾分鐘）"
-    & $uv pip install -r (Join-Path $AppDir "requirements.txt") --python (Join-Path $runtime "Scripts\python.exe")
-    if ($LASTEXITCODE) { throw "下載元件失敗" }
+    Invoke-Uv pip install -r (Join-Path $AppDir "requirements.txt") --python (Join-Path $runtime "Scripts\python.exe")
+    if ($LASTEXITCODE) { throw "下載元件失敗：$(Get-Reason)" }
 
     Step 4 "檢查 ffmpeg"
     $local = Join-Path $AppDir "ffmpeg\bin\ffmpeg.exe"
@@ -56,7 +85,9 @@ try {
         $zip = Join-Path $env:TEMP "subtitle-tool-ffmpeg.zip"
         Write-Host "下載 ffmpeg…"
         $ProgressPreference = "SilentlyContinue"
-        Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile $zip -ErrorAction Stop
+        try {
+            Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile $zip -ErrorAction Stop
+        } catch { throw "下載 ffmpeg 失敗，請確認網路正常後再試一次（$_）" }
         $tmp = Join-Path $env:TEMP "subtitle-tool-ffmpeg"
         Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Expand-Archive $zip $tmp -ErrorAction Stop
