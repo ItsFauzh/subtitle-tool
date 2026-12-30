@@ -167,7 +167,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     最後如果智慧斷句成功，會再產生一個 {"replace": [重新斷句的全部字幕]}，用來換掉前面的；
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
-    split：斷句方式。"flow" = 一口氣一句（「哇 裡面超多鐵」）；"solo" = 句首的「哇、欸、ok」自己一句。
+    split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
     upper：英文轉成大寫。
     report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止。
     """

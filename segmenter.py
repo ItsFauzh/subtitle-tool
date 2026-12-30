@@ -9,6 +9,8 @@
   4. 用動態規劃找出整段最好的切法：每行不超過字數上限，盡量少出現只有一兩個字的行。
 
 有智慧斷句（smart_break.py）的結果時，第 3 點的分數改成主要看「語意上這裡是不是講完了」。
+
+斷句方式有兩種：LineBuilder（句首的「哇、欸、OK」可以自己一句）、FlowBuilder（一口氣一句，預設）。
 """
 
 import math
@@ -460,7 +462,7 @@ class LineBuilder:
         return spans[::-1]
 
 
-# 一口氣一句：什麼情況適合換行。這些數字是從使用者喜歡的字幕（633 句）統計出來的，
+# 一口氣一句：什麼情況適合換行。這些數字是從切得很自然的字幕（633 句）統計出來的，
 # 正的 = 適合換行，負的 = 不適合；FLOW_CUT 決定要不要換行，FLOW_PART 決定要不要用空格隔開。
 # RAW_ 開頭的是沒有智慧斷句的結果時（辨識途中、模型還沒下載好）用的。
 OPENERS = set("欸 诶 哇 喔 哦 噢 好 ok okay 來 来 啊 呃 嗯 nice wow 哇塞".split())  # 一句話開頭的語助詞：留在後面那句
@@ -481,7 +483,7 @@ FLOW_IDEAL, FLOW_SHORT, FLOW_LONG, FLOW_FLASH = 9, 1.5, 3.0, 1.0  # 理想字數
 
 class FlowBuilder(LineBuilder):
     """
-    一口氣一句：連著講的短句放在同一行，中間用空格隔開（「哇 裡面超多鐵」），大約 8～10 個字一行。
+    一口氣一句：連著講的短句放在同一行，中間用空格隔開（「哇 這棟房子好大」），大約 8～10 個字一行。
     每個可以換行的位置，用 FLOW_CUT 算出適不適合換行，再找出整段最好的切法。
     """
     FULL_STOP = False
@@ -515,6 +517,12 @@ class FlowBuilder(LineBuilder):
                 b in OPENERS and gap[q] > gap[q + 1] + 0.05,
                 units[q].seg_start, a in ENDERS, a in "喔啊欸了")])
         return out
+
+    def _make_line(self, units, alone=False):
+        # 句尾的「啊、喔、欸」是跟著前面講的，不要用空格隔開（除非前面停了一下）
+        if len(units) > 1 and units[-1].text in PARTICLES and units[-1].start - units[-2].end < 0.25:
+            units[-1].part = units[-2].text in PARTICLES and units[-1].part
+        return super()._make_line(units, alone)
 
     def _length_cost(self, w, seconds):
         c = FLOW_SHORT * max(0.0, FLOW_IDEAL - w) / FLOW_IDEAL + FLOW_LONG * max(0.0, w - FLOW_IDEAL) ** 2 / 50

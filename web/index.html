@@ -299,6 +299,7 @@ body.home #timeline,body.home #toolbar,body.home main,body.home #bHome{display:n
 #stMore summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
 .prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;white-space:nowrap}
 .fpanel .prow input[type=range]{width:150px}
+.prow .val:last-child{margin-right:30px}
 .fpanel .dotc[hidden]{display:none}
 .fpanel .dotc{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--line);position:relative;overflow:hidden}
 .fpanel .dotc input{position:absolute;inset:-8px;width:40px;height:40px;opacity:0;cursor:pointer}
@@ -484,8 +485,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     </label>
     <label>斷句方式
       <select id="optSplit">
-        <option value="flow">一口氣一句（哇 裡面超多鐵）</option>
-        <option value="solo">語助詞分開（哇／裡面超多鐵）</option>
+        <option value="flow">一口氣一句（哇 好漂亮）</option>
+        <option value="solo">語助詞分開（哇／好漂亮）</option>
       </select>
     </label>
     <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
