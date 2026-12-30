@@ -172,6 +172,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 | `srt_io.py` | 讀寫 SRT |
 | `paths.py` | 程式和使用者資料的位置 |
 | `updater.py` | 自動更新 |
+| `appname.py` | 讓工作管理員顯示「字幕產生器」，而不是 pythonw.exe |
 | `installer/` | 安裝檔 |
 
 </details>

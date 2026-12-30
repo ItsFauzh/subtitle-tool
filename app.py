@@ -9,6 +9,10 @@
   - 讀取／儲存 SRT
 """
 
+if __name__ == "__main__":  # 工作管理員要顯示「字幕產生器」：在載入其他東西之前，先換成有名字的執行檔
+    import appname
+    appname.relaunch()
+
 import glob
 import json
 import mimetypes
