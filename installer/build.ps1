@@ -1,5 +1,5 @@
 ﻿# 建立安裝檔：dist\字幕產生器-安裝程式.exe
-# 需要：git、Inno Setup 6（winget install JRSoftware.InnoSetup）
+# 需要：git、Inno Setup 6（winget install JRSoftware.InnoSetup）、.venv（執行 install.bat 會建立）
 # 用法：powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-Version 1.0.0]
 param([string]$Version = "1.0.0")
 
@@ -49,7 +49,11 @@ Copy-Item "$cache\uv.exe" "$stage\tools\uv.exe"
     /reference:System.Windows.Forms.dll "$root\installer\launcher.cs"
 if ($LASTEXITCODE) { throw "編譯啟動程式失敗" }
 
-# 5. 打包成安裝檔
+# 5. 安裝畫面的配色
+& "$root\.venv\Scripts\python.exe" "$root\installer\style.py" (Split-Path $iscc) "$build\style.vsf"
+if ($LASTEXITCODE) { throw "產生安裝畫面的配色失敗" }
+
+# 6. 打包成安裝檔
 & $iscc /Qp "/DAppVer=$Version" "$root\installer\setup.iss"
 if ($LASTEXITCODE) { throw "建立安裝檔失敗" }
 $out = Join-Path $root "dist\字幕產生器-安裝程式.exe"

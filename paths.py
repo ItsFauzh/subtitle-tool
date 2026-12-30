@@ -26,7 +26,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _model_dir():
-    """辨識模型（約 3 GB）放哪裡：安裝時選的資料夾；沒選就用 Hugging Face 預設的位置。"""
+    """辨識模型（約 6.3 GB）放哪裡：安裝時選的資料夾；沒選就用 Hugging Face 預設的位置。"""
     env = os.environ.get("SUBTITLE_TOOL_MODELS")
     if env:
         return env
