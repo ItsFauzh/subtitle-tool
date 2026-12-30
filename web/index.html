@@ -457,6 +457,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     </label>
     <label>每行最多字數 <input type="number" id="optMax" min="6" max="40" value="16"></label>
     <label class="lexsum" for="optMc"><span><b>麥塊詞彙優化</b>聽錯的麥塊名詞會自動換成正確的詞。不是麥塊影片可以關掉</span><input type="checkbox" class="swt" id="optMc"></label>
+    <label class="lexsum" for="optSolo"><span><b>語助詞自己一句</b>「哇、欸、OK」在一句話開頭的時候分開，不會和後面的字擠在一起</span><input type="checkbox" class="swt" id="optSolo" checked></label>
+    <label class="lexsum" for="optUp"><span><b>英文自動大寫</b>例如 oh my god 變成 OH MY GOD</span><input type="checkbox" class="swt" id="optUp" checked></label>
     <div class="lexsum"><span id="lexSum">會使用我的詞庫</span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <label class="chk"><input type="checkbox" id="optTw"> 詞彙轉成台灣用語（例：软件→軟體）</label>
     <p class="note warn" id="optWarn" hidden></p>
@@ -2446,7 +2448,8 @@ $("#optGo").onclick = async () => {
   if (speakers.length > MAX_TRACKS) return toast(`最多只能有 ${MAX_TRACKS} 個人的字幕`, true);
   try { await mcSaving; } catch (e) { return toast("儲存設定失敗：" + e.message, true); }
   $("#mTrans").hidden = true;
-  const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked};
+  const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked,
+                solo: $("#optSolo").checked, upper: $("#optUp").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
   await saveNow();
   try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
@@ -2541,8 +2544,8 @@ $("#optMc").onchange = e => {
 function fixer(){
   const pairs = [...S.lex.fixes].sort((a, b) => [...b[0]].length - [...a[0]].length);
   if (!pairs.length) return s => s;
-  const map = new Map(pairs), re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "g");
-  return s => s.replace(re, m => map.get(m));
+  const map = new Map(pairs.map(p => [p[0].toLowerCase(), p[1]])), re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "gi");  // 英文不分大小寫
+  return s => s.replace(re, m => map.get(m.toLowerCase()));
 }
 function applyFixesToLines(){
   if (!S.lines.length) return toast("目前沒有字幕");
@@ -2725,6 +2728,7 @@ document.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; docu
     if (o.model) $("#optModel").value = o.model;
     if (o.max_chars) $("#optMax").value = o.max_chars;
     $("#optTw").checked = !!o.taiwan;
+    $("#optSolo").checked = o.solo !== false; $("#optUp").checked = o.upper !== false;
   } catch {}
   applySizes(); loadStyle(); loadFonts();
   setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();

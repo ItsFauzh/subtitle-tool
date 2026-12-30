@@ -41,6 +41,13 @@ KEEP_PUNCT = {"?": "？", "!": "！", "？": "？", "！": "！"}
 SEM_SURE = 0.3                   # 智慧斷句：機率超過這麼多，就算是可以斷的地方
 SEM_END, SEM_COMMA = 24.0, 9.0   # 智慧斷句：句尾、句中停頓的分數
 FLASH = 30.0                     # 智慧斷句：一閃而過的行要扣多少分
+# 語助詞自己一句：單獨喊出來，或在一句話開頭的時候（「哇」／「這片村莊也太大了吧」）。
+# 在句尾的（「好像是欸」、「走開喔」）是跟著前面講的，留在原本那句。
+EXCLAIM = ("我的天啊", "我的天哪", "我的天", "天啊", "天哪", "哇塞", "哇噻", "哇靠", "哇哦", "哇喔", "哇", "唉唷", "哎唷", "唉呦", "哎呦",
+           "唉呀", "哎呀", "喔唷", "蛤", "咦", "oh my god", "oh my gosh", "oh my jesus", "oh my", "omg", "wow")
+REPLIES = ("ok", "okay", "nice")  # 也會當成句子的一部分（「這邊 OK」），只有停頓不算，要真的是一句話的開頭
+MAYBE_TAIL = ("欸", "诶", "喔", "哦", "噢", "啊", "呃", "嗯", "嘿", "齁")  # 也常常放在句尾，要更確定是開頭才分開
+SOLO = sorted(((re.findall(r"[a-z]+|[^ ]", w), w) for w in EXCLAIM + REPLIES + MAYBE_TAIL), key=lambda x: -len(x[0]))
 TOKEN_RE = re.compile(r"\s+|[A-Za-z0-9'’]+(?:\.\d+)?|.", re.S)
 
 
@@ -97,8 +104,11 @@ class Unit:
 
 
 class LineBuilder:
-    def __init__(self, max_chars=16, convert=lambda s: s, breaks=None):
+    def __init__(self, max_chars=16, convert=lambda s: s, breaks=None, solo=False):
         self.max_w = max_chars
+        self.solo = solo      # 語助詞自己一句
+        self.alone = set()    # 這次斷句的結果裡，哪幾行是單獨的語助詞
+        self.last = None      # 上一個已經輸出的字
         self.convert = convert
         self.breaks = breaks  # 智慧斷句的結果：第幾個字 → (句尾機率, 停頓機率)；沒有就用規則判斷
         self.count = 0
@@ -171,7 +181,9 @@ class LineBuilder:
         units, self.units = self.units, []
         if not units:
             return []
-        return [self._make_line(units[i:j]) for i, j in self._split(units)]
+        lines = [self._make_line(units[i:j], (i, j) in self.alone) for i, j in self._split(units)]
+        self.last = units[-1]
+        return lines
 
     def _emit_settled(self):
         """先輸出前面的行，最後兩行留著，等後面的字進來再決定怎麼切。"""
@@ -179,11 +191,12 @@ class LineBuilder:
         if len(spans) <= 2:
             return []
         keep_from = spans[-2][0]
-        lines = [self._make_line(self.units[i:j]) for i, j in spans[:-2]]
+        lines = [self._make_line(self.units[i:j], (i, j) in self.alone) for i, j in spans[:-2]]
+        self.last = self.units[keep_from - 1]
         self.units = self.units[keep_from:]
         return lines
 
-    def _make_line(self, units):
+    def _make_line(self, units, alone=False):
         parts = []
         for k, u in enumerate(units):
             if k and (u.space or u.ascii != units[k - 1].ascii):
@@ -196,7 +209,67 @@ class LineBuilder:
         fixed = [p for p in fixed.values() if p[0] != p[1] and p[0] in line["text"]]
         if fixed:
             line["fixed"] = fixed
+        if alone:
+            line["alone"] = True  # 給 polish()：太短的話多留一下
         return line
+
+    def _solo_spans(self, units):
+        """哪幾段是要自己一句的語助詞：[(從第幾個字, 到第幾個字), ...]。"""
+        n, texts = len(units), [u.text.lower() for u in units]
+
+        def edge(k, pauses=True):
+            """第 k 個字前面是一句話開頭的機率。pauses：停很久也算。"""
+            a = units[k - 1] if k else self.last
+            if a is None or a.punct:
+                return 1.0
+            gap = units[k].start - a.end if k < n else 0.0
+            if gap >= PAUSE_BOUND and pauses:
+                return 1.0
+            if a.sem is not None:
+                return sum(a.sem)
+            if k == n or units[k].seg_start:
+                return 1.0
+            return 0.5 if gap >= 0.25 or units[k].space else 0.0
+
+        spans, k, before = [], 0, None
+        while k < n:
+            words, name = next((x for x in SOLO if texts[k:k + len(x[0])] == x[0]), (None, None))
+            if not words:
+                k += 1
+                continue
+            j = k + len(words)
+            sure = 0.6 if name in MAYBE_TAIL else 0.3
+            if name in MAYBE_TAIL and 0 < k and j < n:
+                rest = units[j].start - units[j - 1].end
+                if rest >= PAUSE_BOUND and rest > units[k].start - units[k - 1].end:
+                    sure = 0.9  # 講完停很久、離前面比較近：多半是跟著前面講的（「怎麼辦欸」）
+            begins = edge(k, name not in REPLIES) >= sure
+            touching = spans and spans[-1][1] == k
+            # 「哇哇哇」這樣連著喊的放在一起；「好像是欸，欸這是什麼」後面那個欸是新的一句
+            again = touching and words == before and spans[-1][2] and units[k].start - units[k - 1].end < PAUSE_BOUND
+            if again or (touching and not begins):
+                spans[-1][1] = j
+            else:
+                spans.append([k, j, begins])
+            before, k = words, j
+        spans = [(i, j) for i, j, begins in spans if begins and (units[j - 1].sem is None or edge(j) >= 0.2)]
+        if spans:
+            keep = self._name_spans(units)
+            glued = {k for k in range(1, n) if units[k].fix is not None and units[k].fix is units[k - 1].fix}
+            spans = [(i, j) for i, j in spans if i not in glued and j not in glued
+                     and not any(a < j and i < b and (a < i or j < b) for a, b in keep)]
+        return spans
+
+    def _name_spans(self, units):
+        """不能從中間切開的詞：詞庫裡的（例如名字裡有「哇」）；沒有智慧斷句的時候，一般的詞也算（我的天賦）。"""
+        text, at = "", {}
+        for k, u in enumerate(units):
+            at[len(text)] = k
+            text += u.text
+        at[len(text)] = len(units)
+        simp = _t2s.convert(text)
+        return [(at[a], at[b]) for a, b in word_spans(text)
+                if b - a > 1 and a in at and b in at and (units[at[a]].sem is None or simp[a:b] in _added_words)]
 
     def _word_bounds(self, units):
         """回傳 (可以換行的位置, 詞與詞之間的位置)。位置 k 表示在第 k 個字之前。"""
@@ -344,6 +417,12 @@ class LineBuilder:
         return c
 
     def _split(self, units):
+        """把 units 切成一行一行：[(從第幾個字, 到第幾個字), ...]。"""
+        self.alone = set(self._solo_spans(units)) if self.solo else set()
+        cuts = sorted({0, len(units), *(k for span in self.alone for k in span)})
+        return [(a + i, a + j) for a, b in zip(cuts, cuts[1:]) for i, j in self._best_split(units[a:b])]
+
+    def _best_split(self, units):
         n = len(units)
         pre = [0.0]
         for u in units:

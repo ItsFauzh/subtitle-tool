@@ -129,11 +129,15 @@ def suggest_fix(old, new):
     return [wrong, right_word]
 
 
-def make_fixer(fixes):
-    """回傳一個函式：把文字裡的錯誤詞換成正確詞（長的先換，避免互相干擾）。"""
+def make_fixer(fixes, rest=lambda s: s):
+    """
+    回傳一個函式：把文字裡的錯誤詞換成正確詞（長的先換，避免互相干擾；英文不分大小寫）。
+    rest：沒有被換掉的部分要怎麼處理（例如英文轉大寫）。使用者自己指定的正確詞會照原樣保留。
+    """
     pairs = sorted(fixes, key=lambda p: -len(p[0]))
     if not pairs:
-        return lambda s: s
-    table = dict(pairs)
-    pattern = re.compile("|".join(re.escape(w) for w, _ in pairs))
-    return lambda s: pattern.sub(lambda m: table[m.group()], s)
+        return rest
+    table = {wrong.lower(): right for wrong, right in pairs}
+    pattern = re.compile("(" + "|".join(re.escape(w) for w, _ in pairs) + ")", re.I)
+    # split 的結果：沒換的、要換的、沒換的…輪流
+    return lambda s: "".join(table[x.lower()] if k % 2 else rest(x) for k, x in enumerate(pattern.split(s)))

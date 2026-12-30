@@ -159,7 +159,7 @@ REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（
 
 
 def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
-                     report=lambda stage, progress: None, should_stop=lambda: False):
+                     report=lambda stage, progress: None, should_stop=lambda: False, solo=True, upper=True):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
@@ -167,6 +167,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     最後如果智慧斷句成功，會再產生一個 {"replace": [重新斷句的全部字幕]}，用來換掉前面的；
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
+    solo：「哇、欸、ok」這類語助詞自己一句。upper：英文轉成大寫。
     report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止。
     """
     if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
@@ -174,7 +175,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     if lex is None:
         lex = lexicon.load()
     to_trad = ToTraditional()
-    fixes = lexicon.make_fixer(lex["fixes"])
+    fixes = lexicon.make_fixer(lex["fixes"], str.upper if upper else str)
     fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
     minecraft = "minecraft" in lex["presets"]
     all_words = lexicon.all_words(lex, parse_vocab(vocab))
@@ -230,7 +231,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
 
     def lines(source, voice, breaks=None):
         realigner = Realigner(voice)
-        builder = LineBuilder(max_chars, fix, breaks)
+        builder = LineBuilder(max_chars, fix, breaks, solo)
         for words in aligned(source, realigner):
             for k, (word, start, end) in enumerate(words):
                 yield from builder.add_word(word, start, end, seg_first=(k == 0))

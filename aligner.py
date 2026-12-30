@@ -227,10 +227,24 @@ class Realigner:
 LEAD, HOLD = 0.06, 0.2      # 字幕比聲音早一點點出現、講完多留一下，看起來才自然
 JOIN = 0.3                  # 兩句的空檔比這個短就接起來，不要閃一下
 MIN_SHOW = 0.6              # 一句最少顯示多久（後面有空檔的話）
+SOLO_SHOW, SOLO_LATE = 0.4, 0.3  # 單獨的語助詞（哇、欸）最少顯示多久；為了這個，下一句最多可以晚幾秒出現
 
 
 def polish(lines, voice):
     """最後調整每句顯示的時間。lines 是產生器，一句一句進來。"""
+    prev = None
+    for line in _timed(lines, voice):
+        if prev is not None:
+            if prev.pop("alone", False):
+                _linger(prev, line)
+            yield _rounded(prev)
+        prev = line
+    if prev is not None:
+        prev.pop("alone", None)
+        yield _rounded(prev)
+
+
+def _timed(lines, voice):
     prev = None
     for line in lines:
         line = dict(line)
@@ -245,13 +259,26 @@ def polish(lines, voice):
                 room = line["start"] - prev["end"]
                 want = max(HOLD, MIN_SHOW - (prev["end"] - prev["start"]))
                 prev["end"] = line["start"] if room < JOIN else prev["end"] + min(want, room)
-            yield _rounded(prev)
+            yield prev
         else:
             line["start"] = max(0.0, line["start"] - LEAD)
         prev = line
     if prev is not None:
         prev["end"] = min(prev["end"] + HOLD, voice.db.size / 100)
-        yield _rounded(prev)
+        yield prev
+
+
+def _linger(prev, line):
+    """prev 是單獨的語助詞，太短會一閃就過：多留一下，下一句晚一點點出現。"""
+    want = prev["start"] + SOLO_SHOW
+    if prev["end"] >= want:
+        return
+    if line["start"] < want:
+        # 下一句自己也要留 0.3 秒；下一句也是語助詞的話，它會再往後借
+        spare = SOLO_LATE if line.get("alone") else line["end"] - line["start"] - 0.3
+        line["start"] += max(min(want - line["start"], SOLO_LATE, spare), 0.0)
+        line["end"] = max(line["end"], line["start"] + 0.1)
+    prev["end"] = max(prev["end"], min(want, line["start"]))
 
 
 def _rounded(line):

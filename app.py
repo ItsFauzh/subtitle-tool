@@ -172,13 +172,15 @@ class Job:
         self.note = ""  # 完成後要告訴使用者的事
         self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
+        self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
         self.stop = threading.Event()
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None):
         self.reset()
+        self.looks = looks or {}
         self.status = "loading"
         only = list(range(len(speakers or []))) if only is None else only  # 沒指定就全部辨識
         self.message = "正在啟動辨識引擎…"
@@ -194,7 +196,7 @@ class Job:
             self.stage, self.progress = stage, (part + f) / parts
 
         _, gen = self.engine.transcribe_lines(model, audio, taiwan, max_chars, vocab,
-                                              report=report, should_stop=self.stop.is_set)
+                                              report=report, should_stop=self.stop.is_set, **self.looks)
         self.status, self.stage = "running", "辨識中"
         for line in gen:
             if self.stop.is_set():
@@ -451,7 +453,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._error(f"找不到 {s['name']} 的音訊檔")
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
-                          str(data.get("vocab", ""))[:2000], speakers, only, keep)
+                          str(data.get("vocab", ""))[:2000], speakers, only, keep,
+                          {k: bool(data.get(k, True)) for k in ("solo", "upper")})
                 return self._json({"ok": True})
             if url.path == "/api/tracks":
                 projects.save_tracks(data["path"], clean_tracks(data["tracks"]))
@@ -690,6 +693,7 @@ def main():
         url += "&open=" + urllib.parse.quote(str(Path(args[0]).resolve()))
     if updater.just_updated():
         url += "&updated=1"
+        updater.refresh_icon()
     WINDOW = webview.create_window(
         "字幕產生器", url, js_api=Api(),
         width=1440, height=900, min_size=(1000, 680), background_color="#11161c",

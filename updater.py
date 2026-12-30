@@ -46,6 +46,21 @@ def just_updated():
     return False
 
 
+def refresh_icon():
+    """更新後圖示可能換了，但 Windows 會一直用記住的舊圖：請它重新讀一次（工作列、開始功能表）。"""
+    try:
+        import ctypes
+        notify = ctypes.windll.shell32.SHChangeNotify
+        notify.argtypes = [ctypes.c_long, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_wchar_p]
+        link = Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs")) / "字幕產生器.lnk"
+        if link.is_file():
+            os.utime(link)
+            notify(0x2000, 0x1005, str(link), None)  # 這個捷徑有變
+        notify(0x08000000, 0x1000, None, None)  # 圖示重新讀取
+    except Exception:
+        pass  # 只是圖示，失敗也不影響使用
+
+
 def _gh():
     for p in (shutil.which("gh"), r"C:\Program Files\GitHub CLI\gh.exe",
               os.path.expandvars(r"%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe")):
