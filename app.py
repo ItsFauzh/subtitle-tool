@@ -43,6 +43,7 @@ import projects
 import render
 import tracks
 import updater
+import winpos
 from srt_io import import_srt, parse_srt, read_text, save_problem, write_srt
 
 from paths import APP_DIR, DATA_DIR, MODEL_DIR  # noqa: E402
@@ -649,6 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/update/restart":
                 if UPDATER.status != "done":
                     return self._error("還沒更新完成")
+                save_window()  # 這樣結束不會經過關視窗的步驟
                 updater.restart()
                 threading.Timer(0.5, lambda: os._exit(0)).start()
                 return self._json({"ok": True})
@@ -820,6 +822,21 @@ def block_key_menu():
         log_error()
 
 
+def restore_window():
+    """擺成上次關掉時的大小和位置。"""
+    try:
+        winpos.restore(WINDOW.native)
+    except Exception:  # noqa: BLE001
+        log_error()
+
+
+def save_window():
+    try:
+        winpos.save()
+    except Exception:  # noqa: BLE001  記不起來也要能關掉
+        log_error()
+
+
 def preload():
     """先在背景載入斷詞字典，第一次改字時就不用等。"""
     try:
@@ -873,11 +890,13 @@ def main():
     WINDOW = webview.create_window(
         "你說啥？", url, js_api=Api(),
         width=1440, height=900, min_size=(1000, 680), background_color="#131416",
-        maximized=True, text_select=True)
+        maximized=True, text_select=True)  # 第一次打開放到最大；之後照上次的（restore_window）
     # 不用 pywebview 的拖曳事件：檔案每拖過一下，它就把整個畫面複製一份傳過來，字幕多的時候會卡死。
     # 改由網頁在放開時才把檔案傳過來（index.html 的 drop），這裡只告訴 pywebview 要收
     _dnd_state["num_listeners"] += 1
     WINDOW.events.before_show += block_key_menu
+    WINDOW.events.before_show += restore_window
+    WINDOW.events.closing += save_window
     try:  # 讓工作列顯示自己的圖示，而不是 Python 的
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SubtitleTool.App")
