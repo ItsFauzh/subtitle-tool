@@ -35,6 +35,7 @@ import webview
 from webview.dom import _dnd_state
 
 import capfonts
+import cleanup
 import cutter
 import download
 import pcfonts
@@ -677,8 +678,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/projects/update":
                 return self._json({"project": projects.update(data["id"], data)})
             if url.path == "/api/projects/remove":
-                projects.remove(data["id"])
-                return self._json({"ok": True})
+                return self._json({"ok": True, "left": cleanup.remove(data["id"])})
             if url.path == "/api/projects/relocate":
                 if not Path(data["path"]).is_file():
                     return self._error("找不到影片檔")
@@ -950,6 +950,7 @@ def main():
         wait_for_exit(args[1])
         args = args[2:]
     port = start_server(PORT)
+    threading.Thread(target=cleanup.sweep, daemon=True).start()
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
     if args and Path(args[0]).is_file():  # 把影片拖到捷徑上開啟
         url += "&open=" + urllib.parse.quote(str(Path(args[0]).resolve()))

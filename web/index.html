@@ -223,6 +223,20 @@ mark{background:#facc15;color:#111;border-radius:2px}
 .card .note.warn{color:#e3b04b;text-wrap:balance}
 .actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:24px}
 .actions .btn{height:36px;padding:0 16px}
+/* 確認視窗：刪除專案、取代檔案 */
+.btn.danger{background:#43262a;color:#fca5a5;font-weight:600}
+.btn.danger:hover:not(:disabled){background:#55292e;color:#fecaca}
+.dhead{display:grid;grid-template-columns:144px minmax(0,1fr);gap:16px;align-items:center}
+.dhead .thumb{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--panel2);display:grid;place-items:center}
+.dhead .thumb svg{width:28px;height:28px;color:var(--groove)}
+.dhead img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dhead h3{margin:0 0 4px}
+.dhead .dname{margin:0;font-size:14px;line-height:20px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dhead .dmeta{margin:0;font-size:12px;line-height:20px;color:var(--dim)}
+.what{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px 16px;margin:20px 0 0;padding:16px 0 0;border-top:1px solid var(--line);font-size:14px;line-height:20px}
+.what dt{color:var(--dim)} .what dd{margin:0}
+.flist{list-style:none;margin:0;padding:4px 16px;border-radius:8px;background:var(--bg);max-height:200px;overflow-y:auto}
+.flist li{font-size:14px;line-height:20px;padding:8px 0;overflow-wrap:anywhere} .flist li+li{border-top:1px solid var(--line)}
 /* 設定的每一列：左邊名稱和說明，右邊開關或選單 */
 .card .set{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:56px;margin:0;padding:8px 0;border-top:1px solid var(--line)}
 #trkBox[hidden]+.set{border-top-color:transparent}
@@ -625,7 +639,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
   <button id="pmRename">重新命名</button>
   <button id="pmFolder">開啟影片所在的資料夾</button>
   <button id="pmRelocate">重新指定影片位置</button>
-  <button id="pmRemove">從清單移除</button>
+  <button id="pmRemove">刪除專案</button>
 </div>
 <div class="modal" id="mRename" hidden>
   <div class="card" style="width:380px">
@@ -633,6 +647,28 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <input id="renameInput" class="textin" maxlength="100">
     <p class="note">只會改專案的名稱，不會改影片的檔名。</p>
     <div class="actions"><button class="btn" data-close>取消</button><button class="btn primary" id="renameOk">確定</button></div>
+  </div>
+</div>
+
+<div class="modal" id="mDel" hidden>
+  <div class="card" style="width:440px" role="alertdialog" aria-modal="true" aria-labelledby="delTitle" aria-describedby="delWhat">
+    <div class="dhead">
+      <div class="thumb" id="delThumb"></div>
+      <div><h3 id="delTitle">刪除這個專案？</h3><p class="dname" id="delName"></p><p class="dmeta" id="delMeta"></p></div>
+    </div>
+    <dl class="what" id="delWhat"><dt>會清掉</dt><dd>字幕、說話的人、音軌設定和暫存檔</dd><dt>會留下</dt><dd>影片和你加進來的聲音檔</dd></dl>
+    <p class="note">字幕檔會放進資源回收筒，後悔還能拿回來</p>
+    <div class="actions"><button class="btn" data-close>取消</button><button class="btn danger" id="delGo">刪除專案</button></div>
+  </div>
+</div>
+
+<!-- 匯出每個人的 SRT：資料夾裡已經有同名的檔案 -->
+<div class="modal" id="mOver" hidden>
+  <div class="card" role="alertdialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overList">
+    <h3 id="overTitle"></h3>
+    <ul class="flist" id="overList"></ul>
+    <p class="note">資料夾裡已經有這些檔案，取代之後，原本的內容就找不回來了</p>
+    <div class="actions"><button class="btn" data-close>取消</button><button class="btn primary" id="overGo">取代</button></div>
   </div>
 </div>
 
@@ -1147,10 +1183,25 @@ $("#renameOk").onclick = doRename;
 $("#renameInput").addEventListener("keydown", e => { if (e.key === "Enter") doRename(); });
 $("#pmFolder").onclick = () => { $("#projMenu").hidden = true; api.post("/api/open_folder", {path: menuProj.video}); };
 $("#pmRelocate").onclick = () => { $("#projMenu").hidden = true; relocateProject(menuProj); };
+// 打開確認視窗，等使用者決定。按了 ok 是 true；取消、Esc 或用其他方式關掉都是 false
+function ask(modal, ok){
+  return new Promise(done => {
+    ok.onclick = () => { done(true); modal.hidden = true; };
+    new MutationObserver((_, o) => { if (modal.hidden){ o.disconnect(); done(false); } }).observe(modal, {attributes: true, attributeFilter: ["hidden"]});
+    modal.hidden = false; modal.querySelector("[data-close]").focus();
+  });
+}
 $("#pmRemove").onclick = async () => {
-  $("#projMenu").hidden = true;
-  if (!confirm(`從清單移除「${menuProj.name}」？\n（只會從這裡移除，不會刪除影片和字幕檔）`)) return;
-  await api.post("/api/projects/remove", {id: menuProj.id}).catch(e => toast("移除失敗：" + e.message, true));
+  const p = menuProj; $("#projMenu").hidden = true;
+  $("#delThumb").innerHTML = ICON_FILM + (p.exists ? `<img alt="" src="/api/thumb?id=${p.id}&t=${encodeURIComponent(TOKEN)}">` : "");
+  const img = $("#delThumb img"); if (img) img.onerror = () => img.remove();
+  $("#delName").textContent = p.name;
+  $("#delMeta").textContent = (p.duration ? fmtDur(p.duration) + " · " : "") + `${p.lines || 0} 句字幕`;
+  if (!await ask($("#mDel"), $("#delGo"))) return;
+  try {
+    const d = await api.post("/api/projects/remove", {id: p.id});
+    if (d.left) toast(`專案刪除了，但「${d.left}」沒辦法放進資源回收筒，還留在影片旁邊`, true);
+  } catch (e) { toast("刪除失敗：" + e.message, true); }
   renderHome();
 };
 video.addEventListener("error", () => {
@@ -1249,7 +1300,9 @@ async function exportEach(){
   try {
     let d = await api.post("/api/export_each", body);
     if (d.exists){
-      if (!confirm("這些檔案已經存在，要取代嗎？\n\n" + d.exists.join("\n"))) return;
+      $("#overTitle").textContent = d.exists.length > 1 ? `取代這 ${d.exists.length} 個檔案？` : "取代這個檔案？";
+      $("#overList").replaceChildren(...d.exists.map(f => Object.assign(document.createElement("li"), {textContent: f})));
+      if (!await ask($("#mOver"), $("#overGo"))) return;
       d = await api.post("/api/export_each", {...body, overwrite: true});
     }
     if (!d.files.length) return toast("目前沒有字幕可以匯出");

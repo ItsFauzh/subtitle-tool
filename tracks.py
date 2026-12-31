@@ -53,14 +53,18 @@ def audio_info(ffprobe, path):
     return {"duration": num((info.get("format") or {}).get("duration")), "streams": streams}
 
 
+def cache_file(path, stream, cache_dir):
+    st = os.stat(path)
+    key = f"{os.path.normcase(str(Path(path).resolve()))}|{st.st_size}|{st.st_mtime_ns}|{stream}"
+    return Path(cache_dir) / "audio" / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".m4a")
+
+
 def playable(ffmpeg, ffprobe, path, stream, cache_dir, force=False):
     """回傳瀏覽器可以播放的檔案：能直接播就用原檔，不行就把那條聲軌取出來放進暫存。"""
     src = Path(path)
     if src.suffix.lower() in DIRECT and stream == 0 and not force:
         return str(src)
-    st = src.stat()
-    key = f"{os.path.normcase(str(src.resolve()))}|{st.st_size}|{st.st_mtime_ns}|{stream}"
-    out = Path(cache_dir) / "audio" / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".m4a")
+    out = cache_file(src, stream, cache_dir)
     with _lock:
         lock = _extract_locks.setdefault(out.name, threading.Lock())
     with lock:

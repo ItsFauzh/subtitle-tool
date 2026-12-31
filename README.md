@@ -174,6 +174,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 | `download.py` | 下載模型時的進度 |
 | `tracks.py` | 音軌 |
 | `projects.py` | 我的專案 |
+| `cleanup.py` | 刪除專案、清掉用不到的暫存 |
 | `render.py` | 匯出有樣式的字幕影片 |
 | `capfonts.py` | 下載免費字型 |
 | `pcfonts.py` | 找出電腦裡適合繁體中文的字型 |

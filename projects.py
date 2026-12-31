@@ -104,13 +104,14 @@ def update(pid, fields):
 
 
 def remove(pid):
-    """從清單移除（不會刪除影片或字幕檔）。"""
+    """從清單拿掉。其他東西由 cleanup.py 清。"""
     with _lock:
         items = [p for p in _load() if p["id"] != pid]
         _save(items)
-    thumb = thumb_file(pid)
-    if thumb.exists():
-        thumb.unlink()
+    try:
+        thumb_file(pid).unlink(missing_ok=True)
+    except OSError:  # 正在使用：cleanup.sweep 之後會清
+        pass
 
 
 def relocate(pid, new_path):
@@ -215,6 +216,11 @@ def fixed_file(video):
 
 def cuts_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.premiere.json"
+
+
+def setting_files(video):
+    """軟體替這支影片記的設定（不包含字幕）。"""
+    return [which(video) for which in (speaker_file, tracks_file, fixed_file, cuts_file)]
 
 
 def load_cuts(video):
