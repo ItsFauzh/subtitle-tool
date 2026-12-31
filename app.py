@@ -17,6 +17,7 @@ import glob
 import json
 import mimetypes
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -170,6 +171,7 @@ class Job:
     def __init__(self):
         self.lock = threading.Lock()
         self.models = {}
+        self.getting = threading.Lock()  # 正在下載或載入模型
         self.engine = None
         self.thread = None
         self.reset()
@@ -204,6 +206,31 @@ class Job:
         self.thread = threading.Thread(
             target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)
         self.thread.start()
+
+    def _wait(self, work, *args):
+        """
+        在背景做一件中途停不下來的事（例如載入模型），做好了回傳結果。
+        按了停止就不等它，馬上丟出 InterruptedError；它會自己在背景收尾，不影響下一次。
+        """
+        result = queue.Queue()
+
+        def run():
+            try:
+                result.put((work(*args), None))
+            except BaseException as e:  # noqa: BLE001  交給等的那一邊處理
+                result.put((None, e))
+
+        threading.Thread(target=run, daemon=True).start()
+        while True:
+            try:
+                value, error = result.get(timeout=0.1)
+            except queue.Empty:
+                if self.stop.is_set():
+                    raise InterruptedError from None
+                continue
+            if error:
+                raise error
+            return value
 
     def _find_cuts(self, path):
         found, stop = {}, self.stop
@@ -244,13 +271,16 @@ class Job:
 
     def _lines_from(self, model, audio, taiwan, max_chars, vocab, spk=None, part=0, parts=1, on_line=None):
         """辨識一條聲音，字幕放進 self.lines；spk 是第幾個說話者。part、parts：進度條用。"""
-        tag = {} if spk is None else {"spk": spk}
+        tag, stop = {} if spk is None else {"spk": spk}, self.stop
 
         def report(stage, f):
             self.stage, self.progress = stage, (part + f) / parts
 
-        _, gen = self.engine.transcribe_lines(model, audio, taiwan, max_chars, vocab,
-                                              report=report, should_stop=self.stop.is_set, **self.looks)
+        try:
+            _, gen = self._wait(lambda: self.engine.transcribe_lines(
+                model, audio, taiwan, max_chars, vocab, report=report, should_stop=stop.is_set, **self.looks))
+        except InterruptedError:
+            return
         self.status, self.stage = "running", "辨識中"
         for line in gen:
             if self.stop.is_set():
@@ -302,47 +332,72 @@ class Job:
             self.who = f"{sp['name']}（{i + 1}/{n}）" if n > 1 else sp["name"]
             self.status, self.message = "loading", f"正在讀取 {sp['name']} 的聲軌…"
             try:
-                audio = tracks.decode(find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
+                audio = self._wait(tracks.decode, find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
+            except InterruptedError:
+                break
             except RuntimeError as e:
                 raise RuntimeError(f"{sp['name']}：{e}") from e
-            if self.stop.is_set():
-                break
             self._lines_from(model, audio, taiwan, max_chars, vocab, k, i, n)
             del audio
             if self.stop.is_set():
                 break
         self._align_cuts()
-        with self.lock:
-            save()
+        if self._worth_saving():
+            with self.lock:
+                save()
 
-    def _get_models(self, name):
-        """準備好辨識和斷句的模型，第一次使用會先下載。回傳辨識模型。"""
+    def _worth_saving(self):
+        """還沒辨識出任何字幕就按了停止的話，不能存：原本的字幕會被清空。"""
+        return bool(self.lines) or not self.stop.is_set()
+
+    def _load_engine(self):
+        import make_srt
+        self.engine = make_srt
+
+    def _get_models(self, name, stop):
+        """準備好辨識和斷句的模型，第一次使用會先下載。回傳辨識模型。stop：這一次的停止按鈕。"""
+        with self.getting:  # 上次按了停止的話，可能還在背景載入：等它好了直接用，不要同時載入兩份
+            return self._prepare(name, stop)
+
+    def _prepare(self, name, stop):
+        def check():
+            if stop.is_set():
+                raise InterruptedError
+
+        check()
         need = name not in self.models and not self.engine.model_folder(name)
         left = self.engine.smart_break_left()
         both = bool(need and left)
         if need:
             self._download({"breeze": "Breeze"}.get(name, f"Whisper {name}") + "（1/2）" * both, 0,
-                           lambda bar: self.engine.download_model(name, bar))
+                           lambda bar: self.engine.download_model(name, bar, stop.is_set), stop)
+            check()
         if name not in self.models:
             self.message = "正在載入模型…"
             self.models[name] = self.engine.load_model(name)
+            check()
+        elif not self.models[name][0].model.model_is_loaded:  # 上次智慧斷句時，把顯示卡的記憶體讓出來了
+            self.message = "正在載入模型…"
+            self.models[name][0].model.load_model()
+            check()
         if left:
-            self._download("斷句模型" + "（2/2）" * both, left, self.engine.download_smart_break)
+            self._download("斷句模型" + "（2/2）" * both, left, self.engine.download_smart_break, stop)
+            check()
         return self.models[name]
 
-    def _download(self, label, total, work):
-        self.download = download.Meter(label, total)
+    def _download(self, label, total, work, stop):
+        self.download = download.Meter(label, total, should_stop=stop.is_set)
         try:
-            work(self.download.bar())
+            with download.stoppable(stop):
+                work(self.download.bar())
         finally:
             self.download = None
 
     def _run(self, path, model_name, taiwan, max_chars, vocab, speakers, only, keep):
         try:
             if self.engine is None:
-                import make_srt
-                self.engine = make_srt
-            model, self.device = self._get_models(model_name)
+                self._wait(self._load_engine)
+            model, self.device = self._wait(self._get_models, model_name, self.stop)
             if speakers:
                 self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
@@ -351,14 +406,17 @@ class Job:
             self._lines_from(model, path, taiwan, max_chars, vocab,
                              on_line=lambda: len(self.lines) % 20 or self._save_part(path))
             self._align_cuts()
-            with self.lock:
-                self._save_srt(path, self.lines)
-                projects.save_speakers(path, [], self.lines)
-                projects.save_fixed(path, self.lines)
+            if self._worth_saving():
+                with self.lock:
+                    self._save_srt(path, self.lines)
+                    projects.save_speakers(path, [], self.lines)
+                    projects.save_fixed(path, self.lines)
             if self.stop.is_set():
                 self.status = "stopped"
             else:
                 self.status, self.progress = "done", 1.0
+        except InterruptedError:  # 還在準備模型就按了停止
+            self.status = "stopped"
         except Exception as e:  # noqa: BLE001
             log_error()
             self.status = "error"

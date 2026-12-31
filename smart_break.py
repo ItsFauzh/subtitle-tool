@@ -253,7 +253,7 @@ def _die_with_us(proc):
 
 
 class Reader:
-    def __init__(self, root=None, engine_dir=".", model=None):
+    def __init__(self, root=None, engine_dir=".", model=None, should_stop=None):
         model = model or _fetch(LLM_REPO, LLM_FILE, LLM_REV, root)
         exe = _engine(engine_dir)
         with socket.socket() as s:
@@ -267,11 +267,21 @@ class Reader:
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env={**os.environ, "LLAMA_API_KEY": self.key}, creationflags=NO_WINDOW)
         self.job = _die_with_us(self.proc)
+        if should_stop:
+            threading.Thread(target=self._watch, args=(should_stop,), daemon=True).start()
         try:
             self._wait()
         except BaseException:
             self.close()
             raise
+
+    def _watch(self, should_stop):
+        """按了停止就直接關掉斷句程式，不用等它載入完、或想完這一段。"""
+        while self.proc.poll() is None:
+            if should_stop():
+                self.proc.kill()
+                return
+            time.sleep(0.1)
 
     def _wait(self, timeout=180):
         end = time.time() + timeout
@@ -402,7 +412,7 @@ class SmartBreaker:
             report(0.5 * share + 0.5 * len(self.timed) / total)
 
         try:
-            reader = Reader(self.root, self.engine_dir)
+            reader = Reader(self.root, self.engine_dir, should_stop=should_stop)
             try:
                 breaks = reader.breaks(tokens, tell, should_stop)
             finally:

@@ -65,8 +65,11 @@ def model_folder(name):
     return folder if whole else None
 
 
-def download_model(name, bar):
-    """下載辨識模型。bar：進度條的類別（見 download.py）。下載到一半斷掉的話會再試一次。"""
+def download_model(name, bar, should_stop=lambda: False):
+    """
+    下載辨識模型。bar：進度條的類別（見 download.py）。下載到一半斷掉的話會再試一次。
+    should_stop()：使用者按了停止，中斷後就不要再試，丟出 InterruptedError。
+    """
     from huggingface_hub.errors import EntryNotFoundError, LocalEntryNotFoundError
     for last in (False, True):
         try:
@@ -81,6 +84,8 @@ def download_model(name, bar):
         except TypeError:  # 下載工具的版本不能回報進度：交給 load_model 下載
             return
         except Exception as e:  # noqa: BLE001
+            if should_stop():
+                raise InterruptedError from e
             if "429" in str(e) or "429" in str(e.__cause__):
                 raise RuntimeError("下載模型的網站現在太忙，請過幾分鐘再按一次「產生字幕」") from e
             if last or isinstance(e, LocalEntryNotFoundError):  # 後者是根本連不上，已經等很久了
@@ -213,7 +218,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
     split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
     upper：英文轉成大寫。
-    report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止。
+    report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
     """
     if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
         model.model.load_model()
@@ -230,6 +235,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）
     prompt = "以下是繁體中文的字幕，包含標點符號。"
     audio = src if hasattr(src, "dtype") else decode_audio(str(src), sampling_rate=16000)  # 檔案路徑，或已經解好的聲音
+    if should_stop():
+        raise InterruptedError
     settings = {"language": "zh", "beam_size": 5, "initial_prompt": prompt}
     segments, info = model.transcribe(
         audio,
@@ -240,7 +247,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         hotwords=" ".join(words_list) or None,
     )
 
-    smart = start_smart_break(audio)
+    smart = None  # 真的開始辨識才準備（run），中途停止時才收得掉
 
     def listen(start, end, hints):
         """把一小段重新聽一次，hints：可能是哪幾個詞。"""
@@ -259,6 +266,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     def recognized():
         """辨識出來的每一句。"""
         for seg in segments:
+            if should_stop():
+                return
             words = [(w.word, w.start, w.end) for w in seg.words or []] or [(seg.text, seg.start, seg.end)]
             words = to_trad.words(words)
             if minecraft:
@@ -284,8 +293,10 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         yield from builder.finish()
 
     def run():
-        voice = Voice(audio)
+        nonlocal smart
+        smart = start_smart_break(audio)
         try:
+            voice = Voice(audio)
             yield from polish(lines(recognized(), voice), voice)
             if smart and smart.heard and not should_stop():
                 yield from improve(voice)
@@ -304,6 +315,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         except InterruptedError:
             return
         except Exception as e:  # noqa: BLE001  智慧斷句失敗不能讓辨識好的字幕不見
+            if should_stop():  # 是因為按了停止才中斷的，不是失敗
+                return
             yield {"problem": f"{type(e).__name__}: {e}"}
             return
         yield {"replace": better}

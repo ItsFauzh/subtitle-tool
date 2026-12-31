@@ -3087,13 +3087,14 @@ $("#optGo").onclick = async () => {
   await saveNow();
   try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
   catch (e) { return toast("無法開始辨識：" + e.message, true); }
+  S.before = {snap: snap(), undo: S.undo.slice(), redo: S.redo}; S.stopping = false;
   if (S.lines.length){ S.undo.push(snap()); S.redo = []; }
   setSpeakers(speakers); S.got = 0; S.rev = 0; S.keep = keep.slice();
   S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
   poll();
 };
-$("#jobStop").onclick = async () => { $("#jobText").textContent = "正在停止…"; await api.post("/api/stop", {}).catch(() => {}); };
+$("#jobStop").onclick = async () => { S.stopping = true; $("#jobText").textContent = "正在停止…"; await api.post("/api/stop", {}).catch(() => {}); };
 let jobStart = 0;
 async function poll(){
   let d;
@@ -3112,7 +3113,8 @@ async function poll(){
   }
   const bar = $("#jobBar");
   $("#job").classList.toggle("get", d.status === "loading" && d.download != null);
-  if (d.status === "running"){
+  if (S.stopping){ if (d.status === "loading" || d.status === "running") return setTimeout(poll, 200); }  // 等它停下來，「正在停止…」不要被蓋掉
+  else if (d.status === "running"){
     if (!jobStart && d.progress > 0) jobStart = performance.now() - 1;
     bar.classList.remove("indet");
     bar.firstElementChild.style.width = (d.progress * 100) + "%";
@@ -3131,6 +3133,11 @@ async function poll(){
 }
 function finishJob(d){
   S.busy = false; setBusyUI(); projDirty(true);
+  if (d.status === "stopped" && !d.total){  // 還沒辨識出字幕就停止：回到按「產生字幕」之前的樣子，檔案也沒有動過
+    restore(S.before.snap); S.undo = S.before.undo; S.redo = S.before.redo;
+    updateUndo(); renderList(); draw(); refreshCap();
+    return toast(S.lines.length ? "已停止，原本的字幕沒有變" : "已停止");
+  }
   const out = basename(srtPath());
   if (d.status === "done" || d.status === "stopped"){
     const n = S.lines.length, note = d.note ? "。" + d.note : "";

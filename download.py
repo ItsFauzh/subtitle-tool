@@ -6,6 +6,7 @@
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 
 GB = 1024 ** 3  # 和 Windows 顯示的大小一樣
 RECENT = 30      # 用最近幾秒的速度，估計剩下的時間
@@ -23,11 +24,35 @@ def _remaining(seconds):
     return f"大約還要 {hours} 小時" + (f" {minutes} 分鐘" if minutes else "")
 
 
-class Meter:
-    """一段下載的進度，可以包含好幾個檔案。total：全部有多大，不知道就填 0（開始下載後才會知道）。"""
+@contextmanager
+def stoppable(stop):
+    """這段時間裡按了停止（stop 是 threading.Event），就中斷正在進行的下載。"""
+    done = threading.Event()
 
-    def __init__(self, label, total=0, clock=time.monotonic):
-        self.label, self.total, self.clock = label, total, clock
+    def watch():
+        while not done.wait(0.2):
+            if stop.is_set():  # 可能剛好還沒真的開始下載，所以一直試到結束為止
+                try:
+                    from huggingface_hub.utils._xet import abort_xet_session
+                    abort_xet_session()
+                except Exception:  # noqa: BLE001  這個版本沒有這個功能：收到下一批資料時，Meter 會中斷它
+                    pass
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        done.set()
+
+
+class Meter:
+    """
+    一段下載的進度，可以包含好幾個檔案。total：全部有多大，不知道就填 0（開始下載後才會知道）。
+    should_stop()：使用者按了停止。是的話，下一次回報進度時丟出 InterruptedError，下載就會中斷。
+    """
+
+    def __init__(self, label, total=0, clock=time.monotonic, should_stop=lambda: False):
+        self.label, self.total, self.clock, self.should_stop = label, total, clock, should_stop
         self.lock = threading.Lock()
         self.finished = self.current = 0  # 前面的檔案、目前這個檔案，各下載了多少
         self.moved = clock()              # 上次收到東西是什麼時候
@@ -58,6 +83,8 @@ class Meter:
                 self._tell()
 
             def _tell(self):
+                if meter.should_stop():
+                    raise InterruptedError("已停止下載")
                 # 收到的會先放在記憶體，過一下才寫進檔案；看比較多的那個，網路慢的時候才不會好像沒在動
                 done = max(self.n, self.received)
                 meter._set(min(done, self.total) if self.total else done, self.total)
