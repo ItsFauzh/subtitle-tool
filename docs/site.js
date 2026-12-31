@@ -223,7 +223,7 @@ const FEATURES = {
       cards.forEach((c, i) => c.style.transform = `translate(${(order[i] * gap * k).toFixed(1)}px,0) rotate(${(order[i] * 4 * (1 - k)).toFixed(2)}deg)`); };
   },
 };
-const feats = $$("[data-f]").map(card => {
+const feats = $$("[data-f]").filter(card => FEATURES[card.dataset.f]).map(card => {
   const el = $(".demo", card), run = FEATURES[card.dataset.f](el); let p = 0, last = -1;
   return {root: el, step(dt){
     const r = el.getBoundingClientRect(), vh = innerHeight, to = still ? .95 : part(r.top + r.height * .4, vh * .92, vh * .4);
