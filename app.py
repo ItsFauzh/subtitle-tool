@@ -42,7 +42,7 @@ import projects
 import render
 import tracks
 import updater
-from srt_io import import_srt, parse_srt, read_text, write_srt
+from srt_io import import_srt, parse_srt, read_text, save_problem, write_srt
 
 from paths import APP_DIR, DATA_DIR, MODEL_DIR  # noqa: E402
 
@@ -180,6 +180,7 @@ class Job:
         self.rev = 0  # 字幕整批換掉（智慧斷句）就加一，介面要從頭重新拿
         self.stage = "辨識中"
         self.note = ""  # 完成後要告訴使用者的事
+        self.spare = False  # 影片旁邊存不進去，字幕存在備用位置
         self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
@@ -267,17 +268,30 @@ class Job:
                         on_line()
         self.progress = (part + 1) / parts if not self.stop.is_set() else self.progress
 
+    def _save_srt(self, path, lines):
+        try:
+            self.spare = projects.save_srt(path, lines)
+        except OSError as e:
+            raise RuntimeError("字幕存不起來：" + save_problem(e)) from e
+
+    def _save_part(self, path):
+        """辨識到一半先存一次，當掉才不會全部不見。存不進去沒關係，做完會再存。"""
+        try:
+            projects.save_srt(path, self.lines, retry=False)
+        except OSError:
+            log_error()
+
     def _run_tracks(self, path, model, taiwan, max_chars, vocab, speakers, only, keep):
         """
         每條音軌各自辨識，再依時間合在一起。每句的 spk 是 speakers 裡的第幾個。
         only：這次要辨識哪幾個；keep：其他人原本的字幕，要保留。
         """
-        out, n = Path(path).with_suffix(".srt"), len(only)
+        n = len(only)
 
         def save():
             # 不能直接改 self.lines 的順序：介面是照「收到第幾句」來拿的，順序一變就會重複或漏掉
             lines = sorted(keep + self.lines, key=lambda x: x["start"])
-            write_srt(out, lines)
+            self._save_srt(path, lines)
             projects.save_speakers(path, speakers, lines)
             projects.save_fixed(path, lines)
 
@@ -332,12 +346,11 @@ class Job:
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
                 return
             self.message = "正在分析音訊…"
-            out = Path(path).with_suffix(".srt")
             self._lines_from(model, path, taiwan, max_chars, vocab,
-                             on_line=lambda: len(self.lines) % 20 or write_srt(out, self.lines))
+                             on_line=lambda: len(self.lines) % 20 or self._save_part(path))
             self._align_cuts()
             with self.lock:
-                write_srt(out, self.lines)
+                self._save_srt(path, self.lines)
                 projects.save_speakers(path, [], self.lines)
                 projects.save_fixed(path, self.lines)
             if self.stop.is_set():
@@ -444,12 +457,12 @@ class Handler(BaseHTTPRequestHandler):
                     find_ffmpeg(), render.find_ffprobe(find_ffmpeg()), path, int(q.get("stream", ["0"])[0]),
                     projects.CACHE_DIR, force=bool(q.get("force")))})
             if url.path == "/api/srt":
-                srt = Path(path).with_suffix(".srt")
-                if srt.exists():
+                srt, spare = projects.find_srt(path)
+                if srt:
                     lines = parse_srt(read_text(srt))
                     projects.load_fixed(path, lines)
                     return self._json({"speakers": projects.load_speakers(path, lines),
-                                       "lines": lines, "file": str(srt)})
+                                       "lines": lines, "file": str(srt), "spare": spare})
                 return self._json({"lines": [], "speakers": [], "file": None})
             if url.path == "/api/read_srt":  # 匯入別的字幕檔（只讀，不會改到那個檔案）
                 if not path.lower().endswith(".srt"):
@@ -495,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                     if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
                         since = 0
                     return self._json({
-                        "rev": JOB.rev, "stage": JOB.stage, "note": JOB.note,
+                        "rev": JOB.rev, "stage": JOB.stage, "note": JOB.note, "spare": JOB.spare,
                         "status": JOB.status, "message": getting.text() if getting else JOB.message,
                         "download": getting.share() if getting else None,  # 下載模型的進度，0～1
                         "progress": JOB.progress, "device": JOB.device, "who": JOB.who,
@@ -636,11 +649,19 @@ class Handler(BaseHTTPRequestHandler):
                 path = data["path"]
                 if not path.lower().endswith(".srt"):
                     return self._error("只能存成 .srt 檔")
-                write_srt(path, data["lines"])
-                if data.get("video"):  # 專案本身的字幕（不是另外匯出的）：也記下每句是誰講的
+                spare = False
+                try:
+                    if data.get("video"):  # 專案本身的字幕（不是另外匯出的）
+                        spare = projects.save_srt(data["video"], data["lines"], bool(data.get("retry")))
+                    else:
+                        write_srt(path, data["lines"])
+                except OSError as e:
+                    log_error()
+                    return self._error(save_problem(e), 500)
+                if data.get("video"):  # 也記下每句是誰講的
                     projects.save_speakers(data["video"], clean_speakers(data.get("speakers")), data["lines"])
                     projects.save_fixed(data["video"], data["lines"])
-                return self._json({"ok": True, "file": path})
+                return self._json({"ok": True, "file": path, "spare": spare})
             if url.path == "/api/export_each":
                 # 每個人各存一個 SRT；已經有同名的檔案就先問，不直接蓋掉
                 folder, used, files = Path(data["dir"]), set(), []
@@ -658,8 +679,12 @@ class Handler(BaseHTTPRequestHandler):
                 exists = [f.name for f, _ in files if f.exists()]
                 if exists and not data.get("overwrite"):
                     return self._json({"exists": exists})
-                for f, lines in files:
-                    write_srt(f, lines)
+                try:
+                    for f, lines in files:
+                        write_srt(f, lines)
+                except OSError as e:
+                    log_error()
+                    return self._error(save_problem(e), 500)
                 return self._json({"ok": True, "files": [str(f) for f, _ in files]})
             self._error("not found", 404)
         except Exception as e:  # noqa: BLE001

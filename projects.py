@@ -4,6 +4,7 @@
   projects.json        專案清單
   .cache/peaks/*.json  波形（依影片路徑、大小、修改時間決定，影片換了就會重算）
   .cache/thumbs/*.jpg  專案縮圖
+  speakers/*.srt       影片旁邊存不進去時，字幕的備用位置
   speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
   speakers/*.fixed.json   哪幾句自動換過麥塊名詞、原本是什麼字
   speakers/*.tracks.json  時間軸上的音軌：名稱、顏色、拖進來的聲音檔和位置
@@ -13,12 +14,14 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
 from pathlib import Path
 
 from paths import DATA_DIR
+from srt_io import long_path, write_srt
 
 PROJ_FILE = DATA_DIR / "projects.json"
 CACHE_DIR = DATA_DIR / ".cache"
@@ -124,13 +127,77 @@ def relocate(pid, new_path):
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
-    for which in (speaker_file, tracks_file, fixed_file, cuts_file):
+    for which in (speaker_file, tracks_file, fixed_file, cuts_file, spare_srt):
         if which(p_old_video).exists():
-            which(new_path).write_bytes(which(p_old_video).read_bytes())
+            shutil.copy2(which(p_old_video), which(new_path))  # 修改時間也要一樣，才知道哪份字幕比較新
     old_thumb = thumb_file(pid)
     if old_thumb.exists():
         old_thumb.unlink()
     return p
+
+
+# ---------------- 字幕檔：平常放在影片旁邊，存不進去才放在備用位置 ----------------
+# 有些電腦的防毒軟體（例如 Windows 的「受控資料夾存取權」）不准軟體在「影片」「文件」這些資料夾新增檔案，
+# 錯誤訊息會是 No such file or directory
+_srt_lock = threading.Lock()
+_wait = {}  # 剛剛存不進去的字幕檔 → 什麼時候再試。一直試的話，Windows 每次都會跳出「已封鎖」的通知
+
+
+def srt_file(video):
+    return Path(video).with_suffix(".srt")
+
+
+def spare_srt(video):
+    return SPEAKER_DIR / f"{project_id(video)}.srt"
+
+
+def _save_beside(side, lines):
+    for left in (2, 1, 0):
+        try:
+            write_srt(side, lines)
+            _wait.pop(str(side), None)
+            return True
+        except PermissionError:  # 可能剛好被別的程式打開（例如 OneDrive 正在上傳），等一下再試
+            if left:
+                time.sleep(0.15)
+            else:
+                _wait[str(side)] = time.monotonic() + 60
+        except OSError:
+            _wait[str(side)] = time.monotonic() + 600
+            break
+    return False
+
+
+def save_srt(video, lines, retry=True):
+    """
+    存這支影片的字幕：先存在影片旁邊，不行才存在備用位置。回傳是不是存在備用位置，兩邊都不行會丟出 OSError。
+    retry=False：剛剛才存不進去的話，先不要再試影片旁邊（自動存檔用）。
+    """
+    side, spare = srt_file(video), spare_srt(video)
+    with _srt_lock:
+        if (retry or time.monotonic() >= _wait.get(str(side), 0)) and _save_beside(side, lines):
+            try:
+                spare.unlink(missing_ok=True)  # 影片旁邊的是最新的了
+            except OSError:
+                pass
+            return False
+        spare.parent.mkdir(parents=True, exist_ok=True)
+        write_srt(spare, lines)
+        return True
+
+
+def find_srt(video):
+    """這支影片的字幕檔：影片旁邊和備用位置都有的話，用比較新的。回傳 (檔案, 是不是備用位置)，沒有是 (None, False)。"""
+    found = []
+    for f, is_spare in ((long_path(srt_file(video)), False), (spare_srt(video), True)):
+        try:
+            found.append((f.stat().st_mtime, is_spare, f))
+        except OSError:
+            pass
+    if not found:
+        return None, False
+    _, is_spare, f = max(found)
+    return f, is_spare
 
 
 # ---------------- 多人分軌：每句是誰講的 ----------------

@@ -1,7 +1,9 @@
 """讀寫 SRT 字幕檔。"""
 
+import errno
 import os
 import re
+import secrets
 from pathlib import Path
 
 
@@ -14,19 +16,55 @@ def format_time(seconds):
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
 
+def long_path(path):
+    """路徑很長的時候（Windows 的上限大約是 260 個字），要換成這種寫法才打得開。"""
+    p = os.path.abspath(path)
+    if os.name != "nt" or len(p) < 240 or p.startswith("\\\\?\\"):
+        return Path(path)
+    return Path("\\\\?\\UNC" + p[1:] if p.startswith("\\\\") else "\\\\?\\" + p)
+
+
 def write_srt(path, lines):
     """lines：[{"start": 秒, "end": 秒, "text": 文字}, ...]。空白的行會略過。"""
+    path = long_path(path)
     tmp = Path(str(path) + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        n = 0
-        for line in lines:
-            text = str(line.get("text", "")).strip()
-            if not text:
-                continue
-            n += 1
-            f.write(f"{n}\n{format_time(float(line['start']))} --> "
-                    f"{format_time(float(line['end']))}\n{text}\n\n")
-    os.replace(tmp, path)  # 先寫到暫存檔再換掉，存到一半當掉也不會弄壞原本的字幕
+    try:
+        with tmp.open("w", encoding="utf-8") as f:
+            n = 0
+            for line in lines:
+                text = str(line.get("text", "")).strip()
+                if not text:
+                    continue
+                n += 1
+                f.write(f"{n}\n{format_time(float(line['start']))} --> "
+                        f"{format_time(float(line['end']))}\n{text}\n\n")
+        os.replace(tmp, path)  # 先寫到暫存檔再換掉，存到一半當掉也不會弄壞原本的字幕
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+NO_ROOM = "硬碟空間不夠，請清出一些空間再試一次"
+NOT_ALLOWED = "這個資料夾不讓軟體存檔（可能是防毒軟體擋住，或是檔案正在被別的程式使用），請換一個資料夾，例如「下載」"
+
+
+def save_problem(e):
+    """存檔失敗的原因，用中文說明。"""
+    return NO_ROOM if e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112) else NOT_ALLOWED
+
+
+def can_save(folder):
+    """能不能在這個資料夾新增檔案。防毒軟體擋住的話，要真的試了才知道。"""
+    test = long_path(Path(folder) / f"{secrets.token_hex(6)}.tmp")
+    try:
+        test.write_bytes(b"")
+        test.unlink()
+        return True
+    except OSError:
+        return False
 
 
 def read_text(path):

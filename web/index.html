@@ -807,7 +807,7 @@ async function openPath(p){
     if (S.path !== p) return;
     S.lines = d.lines; setSpeakers(d.speakers);
     if (proj.sel >= 0 && proj.sel < S.lines.length) S.sel = proj.sel;  // 上次選到的那一句
-    if (d.file) setSave("已載入 " + basename(d.file));
+    if (d.file) setSave(d.spare ? "已載入存在軟體裡的字幕" : "已載入 " + basename(d.file));
     renderList(); markSel(true, true); updateInfo(); draw();
     if (S.lines.length !== proj.lines) saveProjState();
   } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
@@ -1147,16 +1147,34 @@ function scheduleSave(){
   if (!S.path) return;
   setSave("尚未儲存…"); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
 }
+// 影片旁邊存不進去（例如防毒軟體擋住），字幕會存在軟體自己的資料夾：每支影片提醒一次
+const spareTold = new Set();
+function tellSpare(before = "", again = false){
+  if (spareTold.has(S.path) && !again) return false;
+  spareTold.add(S.path);
+  toast(before + "影片的資料夾不讓軟體存檔（可能是防毒軟體擋住），字幕先存在軟體裡，下次打開這支影片會自動出現。", false,
+        [{label: "匯出 SRT", fn: exportSrt}]);
+  return true;
+}
+const postSave = retry => api.post("/api/save", {path: srtPath(), lines: S.lines, video: S.path, speakers: S.spk, retry});
 async function saveNow(){
   if (!saveTimer) return;
   clearTimeout(saveTimer); saveTimer = null;
   if (!S.path || S.busy) return;
-  try { await api.post("/api/save", {path: srtPath(), lines: S.lines, video: S.path, speakers: S.spk}); setSave("已自動儲存 " + basename(srtPath())); }
+  try {
+    const d = await postSave(false);
+    setSave(d.spare ? "已自動儲存在軟體裡" : "已自動儲存 " + basename(srtPath()));
+    if (d.spare) tellSpare();
+  }
   catch (e) { setSave("儲存失敗"); toast("儲存失敗：" + e.message, true); }
 }
 async function forceSave(){
   clearTimeout(saveTimer); saveTimer = null;
-  try { await api.post("/api/save", {path: srtPath(), lines: S.lines, video: S.path, speakers: S.spk}); setSave("已儲存 " + basename(srtPath())); toast("已儲存"); }
+  try {
+    const d = await postSave(true);
+    setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + basename(srtPath()));
+    if (d.spare) tellSpare("", true); else toast("已儲存");
+  }
   catch (e) { toast("儲存失敗：" + e.message, true); }
 }
 async function exportSrt(){
@@ -3010,8 +3028,12 @@ async function poll(){
 function finishJob(d){
   S.busy = false; setBusyUI(); projDirty(true);
   const out = basename(srtPath());
-  if (d.status === "done"){ toast(`完成！共 ${S.lines.length} 句，已存成 ${out}${d.note ? "。" + d.note : ""}`); setSave("已儲存 " + out); }
-  else if (d.status === "stopped"){ toast(`已停止，辨識好的 ${S.lines.length} 句已存成 ${out}`); setSave("已儲存 " + out); }
+  if (d.status === "done" || d.status === "stopped"){
+    const n = S.lines.length, note = d.note ? "。" + d.note : "";
+    if (d.spare) tellSpare(d.status === "done" ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
+    else toast(d.status === "done" ? `完成！共 ${n} 句，已存成 ${out}${note}` : `已停止，辨識好的 ${n} 句已存成 ${out}`);
+    setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
+  }
   else { toast("辨識失敗：" + d.message, true); if (S.spk.length && S.lines.length) scheduleSave(); }  // 已經辨識好的先存起來
   renderList(); draw();
 }

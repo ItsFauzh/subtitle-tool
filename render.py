@@ -15,6 +15,8 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
+from srt_io import NOT_ALLOWED, can_save
+
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 NAME_RE = re.compile(r"^(blank|\d{1,6})$")
 MODES = {"mov": ".mov", "mp4": ".mp4"}
@@ -129,6 +131,8 @@ class Render:
             raise RuntimeError(f"檔名要是 {MODES[mode]}")
         if out_p.resolve() == Path(video).resolve():
             raise RuntimeError("不能覆蓋原本的影片，請換一個檔名")
+        if not can_save(out_p.parent):  # 先試試看，才不會準備了很久最後存不進去
+            raise RuntimeError(NOT_ALLOWED)
         info = probe(find_ffprobe(ffmpeg), video)
         shutil.rmtree(self.root, ignore_errors=True)  # 清掉上次留下的暫存圖
         tid = secrets.token_hex(6)
@@ -237,7 +241,9 @@ class Render:
                 self.status, self.progress, self.out = "done", 1.0, t["out"]
             else:
                 msg = err_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
-                self.status, self.message = "error", (msg[-1] if msg else "ffmpeg 發生錯誤")
+                last = msg[-1] if msg else "ffmpeg 發生錯誤"
+                blocked = last.endswith(("No such file or directory", "Permission denied"))
+                self.status, self.message = "error", NOT_ALLOWED if blocked else last
         except Exception as e:  # noqa: BLE001
             self.status, self.message = "error", str(e)
         finally:
