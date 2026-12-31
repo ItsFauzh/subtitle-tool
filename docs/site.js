@@ -170,6 +170,21 @@ const FEATURES = {
       place(cur, lerp(x1, .88, to2) * w + ex * .085 * w - 4, lerp(lerp(h * .85, 78, to1), 74, to2)); show(cur, part(p, .04, .12));
     };
   },
+  // 三段畫面、兩個剪接點：字幕本來晚一點點才換，滑下來就對齊了
+  cut(el){
+    const cv = canvas($("canvas", el)), shots = $$(".shot", el), subs = $$(".cl", el), CUT = [.35, .69];
+    const amp = voice([[.03, .3, 9], [.39, .64, 7], [.73, .92, 5]]);
+    return p => {
+      const {g, w, h} = cv; if (!w) return;
+      const k = [ease(part(p, .34, .56)), ease(part(p, .52, .74))], at = CUT.map((c, i) => c + .035 * (1 - k[i])), pad = 16, X = t => pad + t * (w - pad * 2);
+      const edges = (a, b) => `left:${X(a) + 1}px;width:${X(b) - X(a) - 2}px`, top = 130, wh = Math.min(52, h - 182), mid = 176 + wh / 2;
+      g.clearRect(0, 0, w, h); wave(g, pad, w - pad, w - pad * 2, 0, amp, mid, wh, C.wave, pad); wave(g, X(at[0]), X(at[1]), w - pad * 2, 0, amp, mid, wh, C.accent, pad);
+      [[0, CUT[0]], CUT, [CUT[1], 1]].forEach(([a, b], i) => shots[i].style.cssText = edges(a, b));
+      [[0, at[0]], at, [at[1], 1]].forEach(([a, b], i) => subs[i].style.cssText = `${edges(a, b)};top:${top}px`);
+      // 剪接點：和軟體裡一樣的細線，由上往下畫出來
+      const y = out(part(p, .12, .34)); g.fillStyle = "rgba(228,229,232,.6)"; CUT.forEach(c => g.fillRect(Math.round(X(c)) - .5, 12, 1, y * (h - 24)));
+    };
+  },
   duo(el){
     const cv = canvas($("canvas", el)), ph = $(".ph", el), duo = $(".duo", el);
     const V = [[.05, .34, "你那邊有沒有鐵", 0], [.27, .5, "有，等我一下", 1], [.55, .82, "快點過來幫忙", 0], [.73, .96, "來了來了", 1]], col = [C.blue, C.orange];
