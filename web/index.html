@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>字幕產生器</title>
+<title>你說啥？</title>
 <style>
 :root{
   color-scheme:dark;
@@ -58,6 +58,9 @@ body.home :is(#bImport,#bTrans,#bExport){display:none}
 .jbar i{display:block;height:100%;width:0;background:var(--solid);transition:width .3s}
 .jbar.indet i{width:30%;animation:indet 1.2s infinite ease-in-out}
 /* 視窗不寬、又正在辨識或輸出：上面的按鈕只留圖示，才放得下 */
+/* 下載模型的說明比較長：早一點把按鈕縮成圖示；視窗很窄就不放進度條（文字裡有百分比） */
+@media(max-width:1480px){body:has(#job.get:not([hidden])) header .btn:not(.small,#bExport){font-size:0;gap:0}}
+@media(max-width:1100px){#job.get .jbar{display:none}}
 @media(max-width:1320px){body:has(#job:not([hidden]),#rjob:not([hidden])) header{& .btn:not(.small,#bExport){font-size:0;gap:0} & .jbar{width:80px}} body:has(#job:not([hidden])):has(#rjob:not([hidden])) .jbar{display:none}}
 @keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 
@@ -399,7 +402,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <body>
 <div id="app">
   <header>
-    <div class="logo" id="logo" title="回到我的專案"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</div>
+    <div class="logo" id="logo" title="回到我的專案"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>你說啥？</div>
     <button class="btn quiet" id="bHome" title="回到我的專案">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>我的專案</button>
     <div class="fname" id="fname"></div>
@@ -2986,6 +2989,7 @@ async function poll(){
     else { const k = S.lines.indexOf(d.lines[d.lines.length - 1]), row = list.querySelector(`.row[data-i="${k}"]`); if (row) showRow(row); }
   }
   const bar = $("#jobBar");
+  $("#job").classList.toggle("get", d.status === "loading" && d.download != null);
   if (d.status === "running"){
     if (!jobStart && d.progress > 0) jobStart = performance.now() - 1;
     bar.classList.remove("indet");
@@ -2996,7 +3000,9 @@ async function poll(){
     }
     $("#jobText").textContent = `${d.stage || "辨識中"}${d.who ? "：" + d.who : ""} ${Math.round(d.progress * 100)}%${eta}`;
   } else if (d.status === "loading"){
-    bar.classList.add("indet"); $("#jobText").textContent = d.message;
+    const known = d.download != null;  // 正在下載模型，知道下載了幾成
+    bar.classList.toggle("indet", !known); bar.firstElementChild.style.width = known ? (d.download * 100) + "%" : "";
+    $("#jobText").textContent = d.message;
   }
   if (d.status === "loading" || d.status === "running") setTimeout(poll, 400);
   else finishJob(d);

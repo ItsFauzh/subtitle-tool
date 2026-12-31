@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo ===== 字幕產生器：安裝 =====
+echo ===== 你說啥？：安裝 =====
 echo.
 
 rem 1. 找 Python 3.12（已經有虛擬環境就不用找；都沒有就用 winget 安裝）
@@ -35,7 +35,7 @@ echo 安裝套件（第一次大約要幾分鐘）…
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt || (echo 安裝套件失敗 & pause & exit /b 1)
 
 echo.
-echo 安裝完成！雙擊 start.bat 就能開啟字幕產生器。
+echo 安裝完成！雙擊 start.bat 就能開啟「你說啥？」。
 echo （第一次產生字幕時會自動下載辨識模型，約 6.3 GB）
 pause
 exit /b 0

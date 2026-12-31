@@ -1,4 +1,4 @@
-﻿# 建立安裝檔：dist\字幕產生器-安裝程式.exe
+﻿# 建立安裝檔：dist\你說啥-安裝程式.exe
 # 需要：git、Inno Setup 6（winget install JRSoftware.InnoSetup）、.venv（執行 install.bat 會建立）
 # 用法：powershell -ExecutionPolicy Bypass -File installer\build.ps1 [-Version 1.0.0]
 param([string]$Version = "1.0.0")
@@ -44,8 +44,8 @@ if (-not (Test-Path "$cache\uv.exe")) {
 New-Item -ItemType Directory -Force "$stage\tools" | Out-Null
 Copy-Item "$cache\uv.exe" "$stage\tools\uv.exe"
 
-# 4. 字幕產生器.exe（啟動程式，有圖示）
-& $csc /nologo /target:winexe /optimize+ /codepage:65001 "/win32icon:$root\icon.ico" "/out:$stage\字幕產生器.exe" `
+# 4. 你說啥.exe（啟動程式，有圖示）
+& $csc /nologo /target:winexe /optimize+ /codepage:65001 "/win32icon:$root\icon.ico" "/out:$stage\你說啥.exe" `
     /reference:System.Windows.Forms.dll "$root\installer\launcher.cs"
 if ($LASTEXITCODE) { throw "編譯啟動程式失敗" }
 
@@ -56,6 +56,6 @@ if ($LASTEXITCODE) { throw "產生安裝畫面的配色失敗" }
 # 6. 打包成安裝檔
 & $iscc /Qp "/DAppVer=$Version" "$root\installer\setup.iss"
 if ($LASTEXITCODE) { throw "建立安裝檔失敗" }
-$out = Join-Path $root "dist\字幕產生器-安裝程式.exe"
+$out = Join-Path $root "dist\你說啥-安裝程式.exe"
 Write-Host ""
 Write-Host "完成：$out（$([math]::Round((Get-Item $out).Length / 1MB, 1)) MB，版本 $Version / $($sha.Substring(0,7))）" -ForegroundColor Green

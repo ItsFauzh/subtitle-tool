@@ -30,7 +30,7 @@ $m = [regex]::Match($log, "(?ms)^## $([regex]::Escape($ver))[^\n]*\n(.*?)(?=^## 
 if (-not $m.Success -or -not $m.Groups[1].Value.Trim()) { Stop-Release "CHANGELOG.md 裡沒有 $ver 的更新內容" }
 
 # 建安裝檔（先刪掉舊的，免得建立失敗時傳到舊版）
-$exe = "$root\dist\字幕產生器-安裝程式.exe"
+$exe = "$root\dist\你說啥-安裝程式.exe"
 Remove-Item $exe -Force -ErrorAction SilentlyContinue
 powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\build.ps1" -Version $ver *> "$env:TEMP\subtitle-release-build.log"
 if ($LASTEXITCODE -or -not (Test-Path $exe)) { Stop-Release "建立安裝檔失敗，紀錄在 $env:TEMP\subtitle-release-build.log" }
@@ -39,9 +39,9 @@ if ($LASTEXITCODE -or -not (Test-Path $exe)) { Stop-Release "建立安裝檔失�
 $asset = "$root\dist\SubtitleTool-Setup-$ver.exe"
 Copy-Item $exe $asset -Force
 $notes = Join-Path $env:TEMP "subtitle-release-notes.md"
-$text = $m.Groups[1].Value.Trim() + "`n`n---`n已經安裝的字幕產生器打開時會提示更新，不用重新安裝。`n第一次安裝：下載下面的 ``SubtitleTool-Setup-$ver.exe`` 並執行，安裝時會自動下載需要的元件（約 2 GB）。`n"
+$text = $m.Groups[1].Value.Trim() + "`n`n---`n已經安裝的話（以前叫「字幕產生器」），打開時會提示更新，不用重新安裝。`n第一次安裝：下載下面的 ``SubtitleTool-Setup-$ver.exe`` 並執行，安裝時會自動下載需要的元件（約 2 GB）。`n"
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
-gh release create $tag "$asset#字幕產生器-安裝程式 $ver" -R $repo --title "字幕產生器 $ver" --notes-file $notes --target $sha --latest 2>$null | Out-Null
+gh release create $tag "$asset#你說啥-安裝程式 $ver" -R $repo --title "你說啥？ $ver" --notes-file $notes --target $sha --latest 2>$null | Out-Null
 $failed = $LASTEXITCODE
 Remove-Item $notes, $asset -Force -ErrorAction SilentlyContinue
 if ($failed) { Stop-Release "發佈到 GitHub 失敗" }

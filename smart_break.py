@@ -34,13 +34,20 @@ ALIGN_REV = "8f13406a936a978d572713ee42552703b2be392f"
 ALIGN_FILES = ("forced_aligner.onnx", "forced_aligner.onnx.data", "vocab.json", "merges.txt")
 
 
-def _fetch(repo, name, rev, root):
-    """模型檔在哪裡；還沒下載就先下載。"""
+def _here(repo, name, rev, root):
+    """下載過的模型檔在哪裡；還沒下載過是 None。"""
     from huggingface_hub import hf_hub_download
     try:
         return hf_hub_download(repo, name, revision=rev, cache_dir=root, local_files_only=True)
-    except Exception:  # noqa: BLE001  還沒下載過
-        return hf_hub_download(repo, name, revision=rev, cache_dir=root)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fetch(repo, name, rev, root, bar=None):
+    """模型檔在哪裡；還沒下載就先下載。bar：進度條的類別（見 download.py）。"""
+    from huggingface_hub import hf_hub_download
+    return _here(repo, name, rev, root) or hf_hub_download(
+        repo, name, revision=rev, cache_dir=root, **({"tqdm_class": bar} if bar else {}))
 
 
 # ---------------- 1. 聽聲音：每個字的時間 ----------------
@@ -181,6 +188,7 @@ LLM_REV = "e87f176479d0855a907a41277aca2f8ee7a09523"
 ENGINE = "llama-b13368-bin-win-vulkan-x64"  # llama.cpp 1.2.0 正式版；Vulkan 版不分顯示卡廠牌
 ENGINE_URL = f"https://github.com/ggml-org/llama.cpp/releases/download/b13368/{ENGINE}.zip"
 ENGINE_SHA = "77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07"
+SIZES = {"forced_aligner.onnx.data": 955_605_760, LLM_FILE: 2_740_937_888}  # 大的檔案有多大（給進度用）
 
 WINDOW = 260         # 一次給模型看幾個字
 AHEAD = 40           # 最後這幾個字後面還有話沒看到，判斷不準，留給下一次
@@ -191,7 +199,7 @@ PROMPT = ("你是專業的字幕編輯。使用者會給你一段影片裡講話
           "不能增加、刪除或修改任何一個字，直接輸出加好標點的逐字稿。")
 
 
-def _engine(folder):
+def _engine(folder, bar=None):
     """llama.cpp 的執行檔；還沒有就下載（約 30 MB），並核對檔案指紋。"""
     import hashlib
     exe = Path(folder) / ENGINE / "llama-server.exe"
@@ -199,7 +207,12 @@ def _engine(folder):
         return exe
     Path(folder).mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(ENGINE_URL, timeout=120) as r:
-        data = r.read()
+        progress = bar(total=int(r.headers.get("Content-Length") or 0)) if bar else None
+        data = bytearray()
+        while chunk := r.read(1 << 18):
+            data += chunk
+            if progress:
+                progress.update(len(chunk))
     if hashlib.sha256(data).hexdigest() != ENGINE_SHA:
         raise RuntimeError("下載的斷句程式和原版不一樣")
     import io
@@ -408,20 +421,15 @@ class SmartBreaker:
         return self.timed, breaks
 
 
-def ready(root=None, engine_dir="."):
-    """模型是不是都下載好了（第一次使用要先下載，約 3.7 GB）。"""
-    from huggingface_hub import hf_hub_download
-    try:
-        for f in ALIGN_FILES:
-            hf_hub_download(ALIGN_REPO, f, revision=ALIGN_REV, cache_dir=root, local_files_only=True)
-        hf_hub_download(LLM_REPO, LLM_FILE, revision=LLM_REV, cache_dir=root, local_files_only=True)
-    except Exception:  # noqa: BLE001
-        return False
-    return (Path(engine_dir) / ENGINE / "llama-server.exe").is_file()
+def left(root=None, engine_dir="."):
+    """還有多少要下載（大約幾個位元組）；0 = 都下載好了。第一次使用大約是 3.4 GB。"""
+    files = [(ALIGN_REPO, f, ALIGN_REV) for f in ALIGN_FILES] + [(LLM_REPO, LLM_FILE, LLM_REV)]
+    size = sum(SIZES.get(name, 1) for repo, name, rev in files if not _here(repo, name, rev, root))
+    return size + (0 if (Path(engine_dir) / ENGINE / "llama-server.exe").is_file() else 30_000_000)
 
 
-def download(root=None, engine_dir="."):
+def download(root=None, engine_dir=".", bar=None):
     for f in ALIGN_FILES:
-        _fetch(ALIGN_REPO, f, ALIGN_REV, root)
-    _fetch(LLM_REPO, LLM_FILE, LLM_REV, root)
-    _engine(engine_dir)
+        _fetch(ALIGN_REPO, f, ALIGN_REV, root, bar)
+    _fetch(LLM_REPO, LLM_FILE, LLM_REV, root, bar)
+    _engine(engine_dir, bar)

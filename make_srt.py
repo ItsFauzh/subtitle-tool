@@ -44,9 +44,53 @@ MODEL_ALIASES = {
 }
 
 
+# 辨識模型要用到的檔案。詞彙表有兩種格式，每個模型只會有其中一種。大的放最後：前面都好了才下載它
+MODEL_FILES = ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "vocabulary.txt", "model.bin")
+
+
+def _model_file(name, file, **options):
+    from faster_whisper.utils import _MODELS
+    from huggingface_hub import hf_hub_download
+    repo = MODEL_ALIASES.get(name) or _MODELS.get(name, name)
+    return Path(hf_hub_download(repo, file, cache_dir=model_dir(), **options))
+
+
+def model_folder(name):
+    """下載好的辨識模型在哪個資料夾；還沒下載、或少了檔案就是 None。"""
+    try:
+        folder = _model_file(name, "model.bin", local_files_only=True).parent
+    except Exception:  # noqa: BLE001
+        return None
+    whole = (folder / "config.json").is_file() and (folder / "tokenizer.json").is_file() and any(folder.glob("vocabulary.*"))
+    return folder if whole else None
+
+
+def download_model(name, bar):
+    """下載辨識模型。bar：進度條的類別（見 download.py）。下載到一半斷掉的話會再試一次。"""
+    from huggingface_hub.errors import EntryNotFoundError, LocalEntryNotFoundError
+    for last in (False, True):
+        try:
+            for file in MODEL_FILES:
+                try:
+                    _model_file(name, file, tqdm_class=bar)
+                except LocalEntryNotFoundError:  # 連不上
+                    raise
+                except EntryNotFoundError:  # 這個模型沒有這個檔案（例如另一種格式的詞彙表）
+                    pass
+            return
+        except TypeError:  # 下載工具的版本不能回報進度：交給 load_model 下載
+            return
+        except Exception as e:  # noqa: BLE001
+            if "429" in str(e) or "429" in str(e.__cause__):
+                raise RuntimeError("下載模型的網站現在太忙，請過幾分鐘再按一次「產生字幕」") from e
+            if last or isinstance(e, LocalEntryNotFoundError):  # 後者是根本連不上，已經等很久了
+                raise RuntimeError("模型下載失敗，請檢查網路和硬碟空間，再按一次「產生字幕」") from e
+
+
 def load_model(name: str):
     """優先用顯示卡；失敗就退回 CPU。回傳 (模型, 裝置名稱)。"""
-    name = MODEL_ALIASES.get(name, name)
+    folder = model_folder(name)  # 直接從硬碟打開，不用每次都上網檢查
+    name = str(folder) if folder else MODEL_ALIASES.get(name, name)
     root = model_dir()
     try:
         return WhisperModel(name, device="cuda", compute_type="float16", download_root=root), "GPU"
@@ -135,22 +179,22 @@ def start_smart_break(audio):
     return smart_break.SmartBreaker(audio, model_dir(), DATA_DIR / "engine")
 
 
-def smart_break_ready():
-    """智慧斷句的模型下載好了沒（沒有 smart_break.py 就不用下載，當作好了）。"""
+def smart_break_left():
+    """智慧斷句的模型還有多少要下載；0 = 都好了（沒有 smart_break.py 就不用下載）。"""
     try:
         import smart_break
     except ImportError:
-        return True
+        return 0
     from paths import DATA_DIR
-    return smart_break.ready(model_dir(), DATA_DIR / "engine")
+    return smart_break.left(model_dir(), DATA_DIR / "engine")
 
 
-def download_smart_break():
+def download_smart_break(bar=None):
     """先把智慧斷句的模型下載好。失敗（例如沒有網路）就算了，辨識完會說明這次用原本的斷句。"""
     try:
         import smart_break
         from paths import DATA_DIR
-        smart_break.download(model_dir(), DATA_DIR / "engine")
+        smart_break.download(model_dir(), DATA_DIR / "engine", bar)
     except Exception:  # noqa: BLE001
         pass
 

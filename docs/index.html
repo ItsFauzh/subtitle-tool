@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>字幕產生器：把影片拖進來，自動變成繁體中文字幕</title>
-<meta name="description" content="免費的 Windows 桌面程式。聽得懂台灣國語，自動打成字幕、對好時間、切成一句一句。全部在自己的電腦上執行，影片不會上傳。">
+<title>你說啥？｜自動字幕產生器</title>
+<meta name="description" content="免費的 Windows 自動字幕產生器。聽得懂台灣國語，自動打成字幕、對好時間、切成一句一句。全部在自己的電腦上執行，影片不會上傳。">
 <meta name="theme-color" content="#131416">
 <meta property="og:type" content="website">
-<meta property="og:title" content="字幕產生器">
-<meta property="og:description" content="把影片拖進來，自動變成繁體中文字幕。免費，影片不會上傳。">
+<meta property="og:title" content="你說啥？｜自動字幕產生器">
+<meta property="og:description" content="讓觀眾不用再問：你說啥？把影片拖進來，自動變成繁體中文字幕。免費，影片不會上傳。">
 <meta property="og:url" content="https://itsfauzh.github.io/subtitle-tool/">
-<meta property="og:image" content="https://itsfauzh.github.io/subtitle-tool/og.png">
+<meta property="og:image" content="https://itsfauzh.github.io/subtitle-tool/og.png?v=ba200890">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%235cc8ff'/%3E%3Cpath d='M9 12h14M9 20h9' stroke='%23032539' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/caption.woff2?v=d83ec545" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/caption.woff2?v=97ff36c1" as="font" type="font/woff2" crossorigin>
 <style>
-@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=d83ec545) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=97ff36c1) format("woff2");font-weight:700;font-display:swap}
 :root{
   color-scheme:dark;
   --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --clip:#36383d; --groove:#3a3c41; --line:rgba(237,238,240,.09);
@@ -242,7 +242,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/.test(e.filename)) document.documentElement.classList.remove("js"); }, true)</script>
 
 <header class="wrap">
-  <a class="logo" href="#hero"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>字幕產生器</a>
+  <a class="logo" href="#hero"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>你說啥？</a>
   <a class="t" href="https://github.com/ItsFauzh/subtitle-tool">GitHub</a>
   <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest">下載</a>
 </header>
@@ -252,7 +252,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
   <div class="top">
   <h1><span class="l rise">把影片拖進來，</span><span class="l rise" style="--d:.12s"><span class="nb">自動變成</span><span class="nb cap">繁體中文字幕</span></span></h1>
   <div class="lead rise" style="--d:.24s">
-    <p>字幕產生器會聽影片裡的人在講什麼，打成字幕、對好時間，再切成一句一句。你只要檢查、改一改，就能匯出。</p>
+    <p><b>讓觀眾不用再問：你說啥？</b><br>這個軟體會聽影片裡的人在講什麼，打成字幕、對好時間，再切成一句一句。你只要檢查、改一改，就能匯出。</p>
     <div class="cta">
       <a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>下載 Windows 版</a>
       <a class="btn" href="#how">看它怎麼運作</a>
@@ -261,7 +261,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
   </div>
   </div>
 
-  <div class="app rise" id="app" style="--d:.36s" role="img" aria-label="示範：把影片拖進字幕產生器，字幕一句一句出現，然後跟著影片播放">
+  <div class="app rise" id="app" style="--d:.36s" role="img" aria-label="示範：把影片拖進「你說啥？」，字幕一句一句出現，然後跟著影片播放">
     <div class="main">
       <div class="view"><div class="drop">把影片拖進來</div><img class="sc" src="scene.png" alt=""><div class="dusk"></div><div class="job">辨識中 <i></i></div><div class="cap"></div></div>
       <div class="list"><ol></ol></div>
@@ -335,7 +335,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
     <ol class="steps">
       <li class="rise"><b>下載安裝檔</b><p>大約 13 MB。</p></li>
       <li class="rise"><b>執行，選擇要裝在哪裡</b><p>不需要系統管理員權限。需要的元件會自動下載，大約 2 GB，要等幾分鐘。</p></li>
-      <li class="rise"><b>打開字幕產生器，把影片拖進去</b><p>第一次產生字幕時會下載模型，大約 6.3 GB，會等比較久。之後就不用再下載。</p></li>
+      <li class="rise"><b>打開「你說啥？」，把影片拖進去</b><p>第一次產生字幕時會下載模型，大約 6.3 GB，會等比較久。之後就不用再下載。</p></li>
     </ol>
     <div class="rise">
       <dl>
@@ -361,7 +361,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
 </section>
 </main>
 
-<footer><div class="wrap"><span>字幕產生器，由 Fauzh 製作</span><a href="https://github.com/ItsFauzh/subtitle-tool">原始碼（MIT 授權）</a><a href="fonts/OFL.txt">標題字型：源泉圓體（OFL 授權）</a></div></footer>
+<footer><div class="wrap"><span>「你說啥？」由 Fauzh 製作</span><a href="https://github.com/ItsFauzh/subtitle-tool">原始碼（MIT 授權）</a><a href="fonts/OFL.txt">標題字型：源泉圓體（OFL 授權）</a></div></footer>
 
 <nav class="tl" aria-label="頁面段落"><div class="in"><a href="#hero">開頭</a><a href="#how">運作原理</a><a href="#can">功能</a><a href="#get">安裝</a><a href="#faq">常見問題</a><div class="ph"></div></div></nav>
 <script src="site.js?v=cd73c5d5"></script>

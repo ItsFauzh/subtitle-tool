@@ -1,4 +1,4 @@
-// 字幕產生器.exe：找到程式自己的 Python，用它開啟 app.py（不會跳出黑色視窗）。
+// 你說啥.exe：找到程式自己的 Python，用它開啟 app.py（不會跳出黑色視窗）。
 // 編譯：build.ps1 會用 Windows 內建的 C# 編譯器（csc.exe）把它編成 exe，並放上圖示。
 using System;
 using System.Diagnostics;
@@ -6,8 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("字幕產生器")]
-[assembly: System.Reflection.AssemblyProduct("字幕產生器")]
+[assembly: System.Reflection.AssemblyTitle("你說啥？")]
+[assembly: System.Reflection.AssemblyProduct("你說啥？")]
 
 static class Launcher
 {
@@ -23,7 +23,7 @@ static class Launcher
         string app = Path.Combine(dir, "app.py");
         if (py == null || !File.Exists(app))
         {
-            MessageBox.Show("字幕產生器的元件還沒安裝完成。\n請重新執行安裝程式。", "字幕產生器",
+            MessageBox.Show("「你說啥？」的元件還沒安裝完成。\n請重新執行安裝程式。", "你說啥？",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
         }

@@ -1,5 +1,5 @@
 """
-字幕產生器（編輯器版）
+你說啥？（自動字幕產生器）
 
 介面在 web/index.html，用 pywebview 開成桌面視窗。
 這支程式在本機（127.0.0.1）開一個小伺服器給介面使用：
@@ -9,7 +9,7 @@
   - 讀取／儲存 SRT
 """
 
-if __name__ == "__main__":  # 工作管理員要顯示「字幕產生器」：在載入其他東西之前，先換成有名字的執行檔
+if __name__ == "__main__":  # 工作管理員要顯示「你說啥？」：在載入其他東西之前，先換成有名字的執行檔
     import appname
     appname.relaunch()
 
@@ -35,6 +35,7 @@ from webview.dom import _dnd_state
 
 import capfonts
 import cutter
+import download
 import pcfonts
 import premiere
 import projects
@@ -182,6 +183,7 @@ class Job:
         self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
+        self.download = None  # 正在下載模型的話，是它的進度（download.Meter）
         self.cuts = None  # 影片的剪接點（premiere.find 的結果），辨識的同時在背景找
         self.stop = threading.Event()
 
@@ -297,18 +299,34 @@ class Job:
         with self.lock:
             save()
 
+    def _get_models(self, name):
+        """準備好辨識和斷句的模型，第一次使用會先下載。回傳辨識模型。"""
+        need = name not in self.models and not self.engine.model_folder(name)
+        left = self.engine.smart_break_left()
+        both = bool(need and left)
+        if need:
+            self._download({"breeze": "Breeze"}.get(name, f"Whisper {name}") + "（1/2）" * both, 0,
+                           lambda bar: self.engine.download_model(name, bar))
+        if name not in self.models:
+            self.message = "正在載入模型…"
+            self.models[name] = self.engine.load_model(name)
+        if left:
+            self._download("斷句模型" + "（2/2）" * both, left, self.engine.download_smart_break)
+        return self.models[name]
+
+    def _download(self, label, total, work):
+        self.download = download.Meter(label, total)
+        try:
+            work(self.download.bar())
+        finally:
+            self.download = None
+
     def _run(self, path, model_name, taiwan, max_chars, vocab, speakers, only, keep):
         try:
             if self.engine is None:
                 import make_srt
                 self.engine = make_srt
-            if model_name not in self.models:
-                self.message = f"正在載入模型 {model_name}（第一次使用要先下載，請稍候）…"
-                self.models[model_name] = self.engine.load_model(model_name)
-            model, self.device = self.models[model_name]
-            if not self.engine.smart_break_ready():
-                self.message = "正在下載智慧斷句的模型（只有第一次需要，約 3.7 GB，請稍候）…"
-                self.engine.download_smart_break()
+            model, self.device = self._get_models(model_name)
             if speakers:
                 self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
@@ -472,13 +490,14 @@ class Handler(BaseHTTPRequestHandler):
                     "hotwords": lexicon.hotwords(lexicon.all_words(lex)),
                 })
             if url.path == "/api/job":
-                since = int(q.get("since", ["0"])[0])
+                since, getting = int(q.get("since", ["0"])[0]), JOB.download
                 with JOB.lock:
                     if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
                         since = 0
                     return self._json({
                         "rev": JOB.rev, "stage": JOB.stage, "note": JOB.note,
-                        "status": JOB.status, "message": JOB.message,
+                        "status": JOB.status, "message": getting.text() if getting else JOB.message,
+                        "download": getting.share() if getting else None,  # 下載模型的進度，0～1
                         "progress": JOB.progress, "device": JOB.device, "who": JOB.who,
                         "total": len(JOB.lines), "lines": JOB.lines[since:],
                     })
@@ -809,11 +828,12 @@ def main():
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
     if args and Path(args[0]).is_file():  # 把影片拖到捷徑上開啟
         url += "&open=" + urllib.parse.quote(str(Path(args[0]).resolve()))
+    updater.use_new_name()
     if updater.just_updated():
         url += "&updated=1"
         updater.refresh_icon()
     WINDOW = webview.create_window(
-        "字幕產生器", url, js_api=Api(),
+        "你說啥？", url, js_api=Api(),
         width=1440, height=900, min_size=(1000, 680), background_color="#131416",
         maximized=True, text_select=True)
     # 不用 pywebview 的拖曳事件：檔案每拖過一下，它就把整個畫面複製一份傳過來，字幕多的時候會卡死。

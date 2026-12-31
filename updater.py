@@ -17,11 +17,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from appname import FILE_NAME, NAME, OLD_NAME
 from paths import APP_DIR, INSTALL_INFO
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 KEEP = {"installed.json"}                        # 更新時不能覆蓋的檔案
 KEEP_DIRS = {"runtime", "python", "tools", ".git"}  # 安裝程式放的執行環境
+UNINSTALL_KEY = (r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+                 r"\{5B1C7E2A-8D4F-4C1B-9A3E-2F6D8B0C4E71}_is1")  # 和 setup.iss 的 AppId 一樣
 
 
 def info():
@@ -46,13 +49,51 @@ def just_updated():
     return False
 
 
+def _shell_folder(number):
+    import ctypes
+    path = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, number, None, 0, path)
+    return Path(path.value) if path.value else None
+
+
+def use_new_name():
+    """
+    軟體改過名字，但捷徑是安裝時建立的，更新不會換：把桌面和開始功能表的捷徑、
+    Windows「已安裝的應用程式」裡的名稱改成現在的。已經改過、或使用者自己取的名字就不動。
+    """
+    if not info():
+        return
+    try:
+        import ctypes
+        import winreg
+        notify = ctypes.windll.shell32.SHChangeNotify
+        notify.argtypes = [ctypes.c_long, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_wchar_p]
+        for number in (0x02, 0x10):  # 開始功能表的「程式集」、桌面
+            folder = _shell_folder(number)
+            if not folder:
+                continue
+            old, new = folder / f"{OLD_NAME}.lnk", folder / f"{FILE_NAME}.lnk"
+            try:
+                # 只改安裝程式建立的那一個（裡面有這個軟體的代號）
+                if old.is_file() and not new.exists() and "SubtitleTool.App".encode("utf-16-le") in old.read_bytes():
+                    old.rename(new)
+                    notify(0x1, 0x1005, str(old), str(new))  # 告訴 Windows 這個捷徑改名了
+            except OSError:
+                pass  # 下次開啟再試
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY, 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+            if winreg.QueryValueEx(key, "DisplayName")[0] == OLD_NAME:
+                winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, NAME)
+    except Exception:  # noqa: BLE001
+        pass  # 只是名稱，失敗也不影響使用
+
+
 def refresh_icon():
     """更新後圖示可能換了，但 Windows 會一直用記住的舊圖：請它重新讀一次（工作列、開始功能表）。"""
     try:
         import ctypes
         notify = ctypes.windll.shell32.SHChangeNotify
         notify.argtypes = [ctypes.c_long, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_wchar_p]
-        link = Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs")) / "字幕產生器.lnk"
+        link = _shell_folder(0x02) / f"{FILE_NAME}.lnk"
         if link.is_file():
             os.utime(link)
             notify(0x2000, 0x1005, str(link), None)  # 這個捷徑有變

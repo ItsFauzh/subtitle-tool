@@ -1,13 +1,13 @@
-﻿; 字幕產生器安裝程式（Inno Setup 6.7+）。不要直接編譯這個檔案，請執行 build.ps1（它會先準備好要放進去的檔案）。
+﻿; 「你說啥？」安裝程式（Inno Setup 6.7+）。不要直接編譯這個檔案，請執行 build.ps1（它會先準備好要放進去的檔案）。
 #ifndef AppVer
   #define AppVer "1.0.0"
 #endif
 
 [Setup]
 AppId={{5B1C7E2A-8D4F-4C1B-9A3E-2F6D8B0C4E71}
-AppName=字幕產生器
+AppName=你說啥？
 AppVersion={#AppVer}
-AppVerName=字幕產生器 {#AppVer}
+AppVerName=你說啥？ {#AppVer}
 AppPublisher=Fauzh
 AppPublisherURL=https://github.com/ItsFauzh/subtitle-tool
 DefaultDirName={localappdata}\Programs\SubtitleTool
@@ -21,10 +21,10 @@ DisableDirPage=no
 DisableWelcomePage=no
 DisableReadyPage=no
 OutputDir=..\dist
-OutputBaseFilename=字幕產生器-安裝程式
+OutputBaseFilename=你說啥-安裝程式
 SetupIconFile=..\icon.ico
-UninstallDisplayIcon={app}\字幕產生器.exe
-UninstallDisplayName=字幕產生器
+UninstallDisplayIcon={app}\你說啥.exe
+UninstallDisplayName=你說啥？
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -34,7 +34,7 @@ CloseApplications=yes
 ; 這個安裝程式不需要系統管理員權限，沒有提權風險，所以關掉
 RedirectionGuard=no
 
-; ---- 外觀：和字幕產生器一樣的深灰色（配色檔是 build.ps1 用 style.py 產生的，版面在下面的 [Code]） ----
+; ---- 外觀：和軟體一樣的深灰色（配色檔是 build.ps1 用 style.py 產生的，版面在下面的 [Code]） ----
 WizardStyle=modern dark includetitlebar hidebevels
 WizardStyleFile=..\build\style.vsf
 WizardBackColor=#131416
@@ -46,11 +46,11 @@ WizardSmallImageFile=
 Name: "zh"; MessagesFile: "ChineseTraditional.isl"
 
 [Messages]
-zh.WelcomeLabel1=歡迎安裝字幕產生器
+zh.WelcomeLabel1=歡迎安裝「你說啥？」
 zh.WelcomeLabel2=把影片自動轉成繁體中文字幕，還能編輯、%n調整字幕樣式，輸出成 SRT 或字幕影片。%n%n安裝時會從網路下載需要的元件（約 2 GB），%n請保持網路連線。
 zh.ClickNext=
 zh.WizardSelectDir=選擇安裝位置
-zh.SelectDirDesc=字幕產生器會裝在這個資料夾
+zh.SelectDirDesc=「你說啥？」會裝在這個資料夾
 zh.DiskSpaceGBLabel=至少需要 [gb] GB 的空間
 zh.WizardSelectTasks=建立捷徑
 zh.SelectTasksDesc=之後也可以從開始功能表打開
@@ -65,10 +65,10 @@ zh.FinishedLabel=第一次產生字幕時，會自動下載辨識模型%n（約 
 zh.FinishedLabelNoIcons=第一次產生字幕時，會自動下載辨識模型%n（約 6.3 GB），所以要等比較久。%n%n之後有新版本時，程式會自動提示你更新。
 zh.ClickFinish=
 zh.ExitSetupMessage=還沒安裝完成，確定要結束嗎？%n%n之後再執行一次安裝程式，就可以重新安裝。
-zh.ConfirmUninstall=確定要移除%1嗎？%n%n你的專案、詞庫和下載過的模型都會留著。
-zh.UninstalledAll=%1已經移除。
+zh.ConfirmUninstall=確定要移除「%1」嗎？%n%n你的專案、詞庫和下載過的模型都會留著。
+zh.UninstalledAll=「%1」已經移除。
 zh.WizardUninstalling=正在解除安裝
-zh.UninstallStatusLabel=把%1從這台電腦移除，請稍候
+zh.UninstallStatusLabel=把「%1」從這台電腦移除，請稍候
 zh.StatusUninstalling=正在刪除檔案…
 zh.ButtonBack=上一步
 zh.ButtonNext=下一步
@@ -83,12 +83,18 @@ Name: "desktopicon"; Description: "在桌面建立捷徑"
 [Files]
 Source: "..\build\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; 1.3.1 和更早的版本叫「字幕產生器」：蓋過舊版安裝時，刪掉舊名字的捷徑，才不會有兩個。
+; 舊的 {app}\字幕產生器.exe 要留著，釘選在工作列的圖示還在用它（解除安裝時會一起刪掉）
+Type: files; Name: "{autoprograms}\字幕產生器.lnk"
+Type: files; Name: "{autodesktop}\字幕產生器.lnk"
+
 [Icons]
-Name: "{autoprograms}\字幕產生器"; Filename: "{app}\字幕產生器.exe"; AppUserModelID: "SubtitleTool.App"
-Name: "{autodesktop}\字幕產生器"; Filename: "{app}\字幕產生器.exe"; AppUserModelID: "SubtitleTool.App"; Tasks: desktopicon
+Name: "{autoprograms}\你說啥"; Filename: "{app}\你說啥.exe"; AppUserModelID: "SubtitleTool.App"
+Name: "{autodesktop}\你說啥"; Filename: "{app}\你說啥.exe"; AppUserModelID: "SubtitleTool.App"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\字幕產生器.exe"; Description: "開啟字幕產生器"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\你說啥.exe"; Description: "開啟「你說啥？」"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; 安裝後才下載的東西也要一起刪掉（使用者的資料在 %APPDATA%\SubtitleTool、模型在自己選的資料夾，都不會刪）
@@ -99,7 +105,7 @@ Type: filesandordirs; Name: "{app}\__pycache__"
 Type: files; Name: "{app}\installed.json"
 
 [Code]
-const   { 和字幕產生器一樣的顏色（這裡的寫法是 $BBGGRR） }
+const   { 和軟體一樣的顏色（這裡的寫法是 $BBGGRR） }
   cText = $F0EDED;
   cSub = $B1ABA9;
   cDim = $948D8B;
@@ -304,7 +310,7 @@ begin
   end;
   if CurPageID = wpFinished then
   begin
-    { 「開啟字幕產生器」接在說明文字的下面 }
+    { 「開啟」的勾選框接在說明文字的下面 }
     F.FinishedLabel.Caption := Trim(F.FinishedLabel.Caption);
     F.AdjustLabelHeight(F.FinishedLabel);
     F.RunList.SetBounds(F.FinishedLabel.Left - ScaleX(4), F.FinishedLabel.Top + F.FinishedLabel.Height + ScaleY(20), F.FinishedLabel.Width, ScaleY(40));
@@ -382,7 +388,7 @@ begin
        (Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf32}'))), Dir) = 1) or
        (Pos(Lowercase(AddBackslash(ExpandConstant('{win}'))), Dir) = 1) then
     begin
-      MsgBox('這個資料夾需要系統管理員權限，程式之後也沒辦法自動更新。' + #13#10 + '請選擇其他資料夾（例如 D:\字幕產生器）。', mbError, MB_OK);
+      MsgBox('這個資料夾需要系統管理員權限，程式之後也沒辦法自動更新。' + #13#10 + '請選擇其他資料夾（例如 D:\你說啥）。', mbError, MB_OK);
       Result := False;
     end;
   end;

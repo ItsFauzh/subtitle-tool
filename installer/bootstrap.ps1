@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Start-Transcript -Path (Join-Path $env:TEMP "subtitle-tool-install.log") -Force | Out-Null
-$Host.UI.RawUI.WindowTitle = "字幕產生器：安裝元件"
+$Host.UI.RawUI.WindowTitle = "你說啥？：安裝元件"
 $uv = Join-Path $AppDir "tools\uv.exe"
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $AppDir "python"   # Python 也放在安裝資料夾裡，不影響電腦上其他程式
 $env:UV_LINK_MODE = "copy"
@@ -30,7 +30,7 @@ function Invoke-Uv {
 function Get-Reason {
     $all = $script:uvLog -join "`n"
     if ($all -match 'os error 112\b|not enough space|no space left') { return "磁碟空間不夠，元件大約需要 2.5 GB" }
-    if ($all -match 'os error (5|32)\b|access is denied') { return "檔案被擋住了，請先關掉字幕產生器，或暫時關閉防毒軟體再試一次" }
+    if ($all -match 'os error (5|32)\b|access is denied') { return "檔案被擋住了，請先關掉「你說啥？」，或暫時關閉防毒軟體再試一次" }
     if ($all -match 'dns|connect|timed out|timeout|sending request|certificate|failed to (download|fetch)') { return "網路連線有問題，請確認網路正常後再試一次" }
     $line = $script:uvLog | Where-Object { $_ -match '^\s*(error|cause)' } | Select-Object -Last 1
     if ($line) { return $line.Trim() }

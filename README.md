@@ -1,8 +1,8 @@
-# 字幕產生器
+# 你說啥？｜自動字幕產生器
 
-**把影片拖進來，自動變成繁體中文字幕。**
+**讓觀眾不用再問：你說啥？**
 
-這是一個 Windows 桌面程式，會聽影片裡的人在講什麼，打成字幕、對好時間，再讓你在同一個視窗裡修改和匯出。它是為台灣的 YouTuber 和剪輯師做的，特別適合台灣口音、中英夾雜的遊戲實況。
+把影片拖進來，自動變成繁體中文字幕。這是一個 Windows 桌面程式，會聽影片裡的人在講什麼，打成字幕、對好時間，再讓你在同一個視窗裡修改和匯出。它是為台灣的 YouTuber 和剪輯師做的，特別適合台灣口音、中英夾雜的遊戲實況。
 
 - **免費、不用註冊帳號**
 - **影片不會上傳**：全部在自己的電腦上處理
@@ -11,7 +11,7 @@
 
 **[介紹網站](https://itsfauzh.github.io/subtitle-tool/)**｜**[下載](https://github.com/ItsFauzh/subtitle-tool/releases/latest)**
 
-![字幕產生器的編輯畫面：左邊是影片預覽，右邊是字幕清單，下面是時間軸](docs/editor.png)
+![「你說啥？」的編輯畫面：左邊是影片預覽，右邊是字幕清單，下面是時間軸](docs/editor.png)
 
 <sub>編輯畫面（圖中是示範用的影片和字幕）</sub>
 
@@ -87,11 +87,11 @@ flowchart LR
 
 1. 到 [Releases](https://github.com/ItsFauzh/subtitle-tool/releases/latest) 下載 `SubtitleTool-Setup` 開頭的安裝檔（約 13 MB）。
 2. 執行安裝檔，選擇安裝位置。不需要系統管理員權限，需要的元件會自動下載（約 2 GB），要等幾分鐘。
-3. 從桌面或開始選單打開「字幕產生器」。
+3. 從桌面或開始選單打開「你說啥」。
 
 如果 Windows 跳出「已保護您的電腦」，是因為這個安裝檔沒有購買數位簽章。確認檔案是從這個頁面下載的，再按「其他資訊」→「仍要執行」。
 
-第一次產生字幕時會下載模型（約 6.3 GB），所以會等比較久，之後就不用再下載。
+第一次產生字幕時會下載模型（約 6.3 GB），所以會等比較久，畫面上會顯示下載了多少、大約還要多久。之後就不用再下載。
 
 有新版本時，程式打開後會提示，按「立即更新」就好。
 
@@ -171,6 +171,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 | `smart_break.py` | 智慧斷句（刪掉這個檔案就會只用規則斷句） |
 | `segmenter.py` | 規則斷句，以及選出最後的斷點 |
 | `lexicon.py`、`presets/` | 我的詞庫、內建詞彙 |
+| `download.py` | 下載模型時的進度 |
 | `tracks.py` | 音軌 |
 | `projects.py` | 我的專案 |
 | `render.py` | 匯出有樣式的字幕影片 |
@@ -180,7 +181,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 | `srt_io.py` | 讀寫 SRT |
 | `paths.py` | 程式和使用者資料的位置 |
 | `updater.py` | 自動更新 |
-| `appname.py` | 讓工作管理員顯示「字幕產生器」，而不是 pythonw.exe |
+| `appname.py` | 讓工作管理員顯示「你說啥？」，而不是 pythonw.exe |
 | `installer/` | 安裝檔 |
 
 </details>

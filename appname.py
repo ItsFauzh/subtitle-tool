@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-讓工作管理員顯示「字幕產生器」和它的圖示，而不是 pythonw.exe。
+讓工作管理員顯示「你說啥？」和它的圖示，而不是 pythonw.exe。
 做法：把安裝版自己的 pythonw.exe 複製一份，換上名稱和圖示，再用那一份開啟程式。
 原本的 Python 不會被改到；任何一步失敗都照原本的方式開啟。
 """
@@ -13,7 +13,9 @@ import sys
 from ctypes import wintypes
 from pathlib import Path
 
-NAME = "字幕產生器"
+NAME = "你說啥？"          # 顯示的名稱
+FILE_NAME = "你說啥"       # 檔案和捷徑的名稱（不放問號）
+OLD_NAME = "字幕產生器"    # 1.3.1 和更早的名稱
 APP_DIR = Path(__file__).resolve().parent
 RT_ICON, RT_GROUP_ICON, RT_VERSION = 3, 14, 16
 MAKER = b"1"  # 下面做法有改的話就換一個，會重新做一份
@@ -35,7 +37,7 @@ def _version_info(version):
     hi, lo = nums[0] << 16 | nums[1], nums[2] << 16 | nums[3]
     fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, hi, lo, hi, lo, 0x3F, 0, 0x40004, 1, 0, 0, 0)
     texts = {"FileDescription": NAME, "ProductName": NAME, "FileVersion": version, "ProductVersion": version,
-             "InternalName": NAME, "OriginalFilename": NAME + ".exe"}
+             "InternalName": FILE_NAME, "OriginalFilename": FILE_NAME + ".exe"}
     table = block("040404B0", kids=join(block(k, (v + "\0").encode("utf-16-le"), text=True) for k, v in texts.items()), text=True)
     return block("VS_VERSION_INFO", fixed, join([
         block("StringFileInfo", kids=table, text=True),
@@ -104,15 +106,15 @@ def _write_resources(exe, version, ico):
 
 
 def make(base):
-    """在 base（安裝版的 pythonw.exe）旁邊準備好「字幕產生器.exe」，回傳它的位置。已經做過就直接用。"""
-    exe, mark = base.with_name(NAME + ".exe"), base.with_name(NAME + ".txt")
+    """在 base（安裝版的 pythonw.exe）旁邊準備好「你說啥.exe」，回傳它的位置。已經做過就直接用。"""
+    exe, mark = base.with_name(FILE_NAME + ".exe"), base.with_name(FILE_NAME + ".txt")
     ico = (APP_DIR / "icon.ico").read_bytes()
     version = (APP_DIR / "VERSION").read_text(encoding="utf-8").strip()
     source = base.read_bytes()
     key = hashlib.sha1(b"|".join([MAKER, version.encode(), ico, source])).hexdigest()
     if exe.is_file() and mark.is_file() and mark.read_text(encoding="utf-8").strip() == key:
         return exe
-    tmp = base.with_name(f"{NAME}.{os.getpid()}.tmp")
+    tmp = base.with_name(f"{FILE_NAME}.{os.getpid()}.tmp")
     try:
         tmp.write_bytes(source)
         _write_resources(tmp, version, ico)
@@ -126,9 +128,18 @@ def make(base):
     return exe
 
 
+def _remove_old(base):
+    """刪掉改名以前做的那一份。剛更新完可能還在使用中，刪不掉就下次再刪。"""
+    for suffix in (".exe", ".txt"):
+        try:
+            base.with_name(OLD_NAME + suffix).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def relaunch():
     """
-    目前是用 pythonw.exe 開的，就改用「字幕產生器.exe」重新開啟同一個程式，然後結束自己。
+    目前是用 pythonw.exe 開的，就改用「你說啥.exe」重新開啟同一個程式，然後結束自己。
     不是安裝版、或是做不到的話，直接返回，由目前這個繼續執行。
     """
     os.environ.pop("__PYVENV_LAUNCHER__", None)  # 已經用完了，不要傳給之後開的程式
@@ -138,6 +149,7 @@ def relaunch():
         if base.name.lower() != "pythonw.exe" or not base.is_relative_to(APP_DIR):
             return
         exe = make(base)
+        _remove_old(base)
         env = {**os.environ, "__PYVENV_LAUNCHER__": sys.executable}  # 讓它知道要用哪一套元件
         child = subprocess.Popen([str(exe), *sys.argv], env=env, cwd=os.getcwd())
         try:
