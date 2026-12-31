@@ -130,6 +130,21 @@ def analyze(ffmpeg, path, streams):
     return kinds
 
 
+def decode_part(ffmpeg, path, stream, start, end, rate=RATE):
+    """只讀一小段聲音（start～end 秒，從檔案開頭算起），長影片也很快。超出檔案的地方是靜音。"""
+    proc = subprocess.run(
+        [ffmpeg, "-v", "error", "-ss", f"{max(0.0, start):.3f}", "-t", f"{end - max(0.0, start):.3f}", "-i", path,
+         "-vn", "-map", f"0:a:{int(stream or 0)}", "-af", f"aresample={rate}:async=1:first_pts=0",
+         "-ac", "1", "-f", "s16le", "-"],
+        capture_output=True, creationflags=NO_WINDOW)
+    raw = np.frombuffer(proc.stdout[:len(proc.stdout) // 2 * 2], dtype=np.int16)
+    if raw.size == 0:
+        raise RuntimeError("讀不到聲音：" + proc.stderr.decode(errors="ignore").strip()[-200:])
+    audio = np.concatenate([np.zeros(int(max(0.0, -start) * rate), np.float32), raw.astype(np.float32) / 32768.0])
+    n = int(round((end - start) * rate))
+    return np.pad(audio, (0, max(0, n - audio.size)))[:n]
+
+
 def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE):
     """把一條聲軌解成單聲道的聲音（-1～1），時間已經依 offset 對齊影片。"""
     # first_pts=0：聲軌不是從 0 秒開始的話，前面補靜音，時間才會對

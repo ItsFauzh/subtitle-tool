@@ -33,6 +33,7 @@ import numpy as np
 import webview
 
 import capfonts
+import cutter
 import pcfonts
 import projects
 import render
@@ -40,7 +41,7 @@ import tracks
 import updater
 from srt_io import import_srt, parse_srt, read_text, write_srt
 
-from paths import APP_DIR, DATA_DIR  # noqa: E402
+from paths import APP_DIR, DATA_DIR, MODEL_DIR  # noqa: E402
 
 WEB_DIR = APP_DIR / "web"
 LOG_FILE = DATA_DIR / "error.log"
@@ -289,6 +290,7 @@ class Job:
 
 JOB = Job()
 RENDER = render.Render(DATA_DIR / ".cache")  # 輸出有樣式的字幕影片
+CUTTER = cutter.Cutter()  # 分割字幕時，聽聲音決定切在哪裡
 UPDATER = updater.Updater()  # 安裝版的自動更新
 
 
@@ -306,6 +308,17 @@ def clean_speakers(items):
             "offset": max(-36000.0, min(36000.0, float(s.get("offset") or 0))),
         })
     return out
+
+
+def split_line(d):
+    """把一句字幕切成兩句：{"cut": [前一句, 後一句, 第幾秒]}，不能切的話 cut 是 None。"""
+    path, stream, offset = str(d.get("audio") or d["path"]), int(d.get("stream") or 0), float(d.get("offset") or 0)
+
+    def load(a, b):
+        return tracks.decode_part(find_ffmpeg(), path, stream, a - offset, b - offset)
+
+    return {"cut": CUTTER.cut((path, os.path.getmtime(path), stream, offset), load, float(d["start"]), float(d["end"]),
+                              str(d["text"]), float(d["t"]), bool(d.get("playing")), MODEL_DIR)}
 
 
 def safe_name(s):
@@ -469,6 +482,11 @@ class Handler(BaseHTTPRequestHandler):
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
                           {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))})
                 return self._json({"ok": True})
+            if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
+                threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
+                return self._json({"ok": True})
+            if url.path == "/api/split":
+                return self._json(split_line(data))
             if url.path == "/api/font/download":
                 capfonts.download(str(data.get("id", "")))
                 return self._json({"ok": True})

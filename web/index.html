@@ -250,8 +250,17 @@ mark{background:#facc15;color:#111;border-radius:2px}
 .card textarea{display:block;width:100%;padding:8px 12px;resize:vertical;font:inherit;color:inherit}
 .textin{width:100%;height:36px;padding:0 12px}
 :is(.fixrow input,.card textarea,.textin):focus{border-color:var(--focus)}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
-.keys kbd{place-self:start}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;margin-top:12px}
+.keys h4{margin:0;padding:8px 0;font-size:12px;font-weight:600;color:var(--dim)}
+.krow{display:flex;align-items:center;gap:4px;height:44px;border-top:1px solid var(--line)}
+.krow>span{flex:1;min-width:0;line-height:16px}
+.krow small{display:block;font-size:12px;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.krow small:empty{display:none}
+.kbtn{flex:none;min-width:112px;height:28px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);font-family:var(--mono);font-size:12px;cursor:pointer;white-space:nowrap}
+.kbtn:hover{background:var(--hover)}
+.kbtn.rec{border-color:var(--solid);color:var(--sub);font-family:inherit}
+.kbtn.bad{border-color:var(--warn);color:var(--warn);background:rgba(248,113,113,.12)}
+.krow .ib{width:28px;height:28px}
 kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 6px;font-size:12px;white-space:nowrap}
 
 /* 我的專案：縮圖自己說話，不包外框 */
@@ -604,26 +613,14 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 
 <!-- 快捷鍵 -->
 <div class="modal" id="mKeys" hidden>
-  <div class="card" style="width:540px">
+  <div class="card" style="width:720px">
     <h3>快捷鍵</h3>
-    <div class="keys">
-      <kbd>空白鍵</kbd><span>播放／暫停</span>
-      <kbd>← →</kbd><span>倒退／前進 1 秒（加 Shift 為 5 秒）</span>
-      <kbd>↑ ↓</kbd><span>上一句／下一句</span>
-      <kbd>Enter</kbd><span>編輯這句的文字（編輯中按 Enter 完成，Esc 取消；播放中會先暫停，改完從這句繼續播放）</span>
-      <kbd>[ ]</kbd><span>把開始／結束時間設成播放位置</span>
-      <kbd>N</kbd><span>在播放位置新增一句</span>
-      <kbd>S</kbd><span>在播放位置切開這句</span>
-      <kbd>M</kbd><span>和下一句合併</span>
-      <kbd>Delete</kbd><span>刪除這句</span>
-      <kbd>Ctrl+Z / Ctrl+Y</kbd><span>復原／重做</span>
-      <kbd>Ctrl+S</kbd><span>立即儲存</span>
-      <kbd>Ctrl+F</kbd><span>搜尋字幕</span>
-      <kbd>Ctrl+滾輪</kbd><span>在時間軸上縮放</span>
-    </div>
+    <p class="note">點一下右邊的按鍵，再按你想要的新按鍵，馬上就會生效。按 Esc 取消。</p>
+    <div class="keys" id="keyList"></div>
+    <p class="note">固定的按鍵：編輯文字時按 Enter 完成、Esc 取消；在時間軸上按 Ctrl+滾輪縮放。</p>
     <p class="note">時間軸：點一下跳到該位置；按住字幕方塊中間可以左右移動，拖曳左右邊緣可以拉長或縮短，碰到隔壁那句時它會自動讓位；在空白處點兩下新增一句。自己加入的音軌可以左右拖曳對齊；音軌太多時，按住 Shift 滾動滾輪可以上下捲動。</p>
     <p class="note">字幕清單、預覽畫面、時間軸的交界處都可以拖曳，調整成你要的大小；點兩下恢復預設。</p>
-    <div class="actions"><button class="btn primary" data-close>知道了</button></div>
+    <div class="actions"><button class="btn" id="keysReset" style="margin-right:auto">全部恢復預設</button><button class="btn primary" data-close>完成</button></div>
   </div>
 </div>
 
@@ -795,6 +792,7 @@ async function openPath(p){
   } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
   if (S.path !== p) return;
   S.ready = true; updateImport();
+  if (S.lines.length) api.post("/api/split/warm", {}).catch(() => {});  // 先準備好，按分割時才不用等
   if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
   await loadTracks(p);
 }
@@ -827,7 +825,7 @@ function askImport(){  // 有多個說話者時，只換掉選到的那個人
   const who = multi() ? +$("#impWho").value : 0, n = S.lines.filter(l => laneOf(l) === who).length;
   const mine = multi() ? `「${S.spk[who].name}」` : "這支影片";
   $("#impMsg").textContent = `「${importing.name}」有 ${importing.lines.length} 句字幕。` + (n ? `${mine}現在已經有 ${n} 句，要怎麼處理？` : `${mine}現在還沒有字幕。`);
-  $("#impNote").textContent = n ? "加進去的話，時間重疊的地方會有兩句。兩種都可以按 Ctrl+Z 復原。" : "匯入後可以按 Ctrl+Z 復原。";
+  $("#impNote").textContent = n ? "加進去的話，時間重疊的地方會有兩句。兩種都可以" + undoTip() + "復原。" : "匯入後可以" + undoTip() + "復原。";
   $("#impAdd").hidden = !n; $("#impSwap").textContent = n ? "換掉原本的" : "匯入";
 }
 $("#impWho").onchange = askImport;
@@ -1097,15 +1095,25 @@ function addLine(t, lane = S.lines[S.sel] ? laneOf(S.lines[S.sel]) : 0){
     startEdit(S.sel);
   }
 }
-function splitLine(){
-  const t = now(); let i = lineAt(t); if (i < 0) i = S.sel;
-  const l = S.lines[i];
+let cutting = false;
+async function splitLine(){  // 聽那一句的聲音，切在離播放位置最近的兩個詞中間（cutter.py）
+  if (cutting) return;
+  if (S.busy) return toast("辨識中，完成後才能編輯");
+  const t = now(), playing = !video.paused; let i = lineAt(t); if (i < 0) i = S.sel;
+  const l = S.lines[i], path = S.path;
   if (!l || t <= l.start + 0.1 || t >= l.end - 0.1) return toast("請把播放位置移到要切開的句子中間");
-  const chars = [...l.text];
-  const k = clamp(Math.round(chars.length * (t - l.start) / (l.end - l.start)), 1, chars.length - 1);
-  const a = {...l, start: l.start, end: +t.toFixed(3), text: chars.slice(0, k).join("").trim() || "…"};
-  const b = {...l, start: +t.toFixed(3), end: l.end, text: chars.slice(k).join("").trim() || "…"};
-  commit(() => { S.lines.splice(i, 1, a, b); S.sel = -1; });
+  if ([...l.text.replace(/\s/g, "")].length < 2) return toast("這句只有一個字，不能再切開");
+  const {start, end, text} = l, sp = spkOf(l) || {}; let cut = null;
+  cutting = true;
+  try {
+    cut = (await api.post("/api/split", {path, audio: sp.path || "", stream: sp.stream || 0, offset: sp.offset || 0, start, end, text, t, playing})).cut;
+  } catch (e) { return toast("分割失敗：" + e.message, true); }
+  finally { cutting = false; }
+  // 等的時候這句被改過、或換了影片，就不要切
+  if (S.path !== path || S.busy || holding() || !S.lines.includes(l) || l.start !== start || l.end !== end || l.text !== text) return;
+  if (!cut) return toast("這句太短，不能再切開");
+  const a = {...l, end: cut[2], text: cut[0]}, b = {...l, start: cut[2], text: cut[1]};
+  if (!commit(() => { S.lines.splice(S.lines.indexOf(l), 1, a, b); S.sel = -1; })) return;
   S.sel = S.lines.indexOf(a); markSel(); updateInfo(); draw();
 }
 function mergeLine(){
@@ -1333,7 +1341,7 @@ $("#fillDel").onclick = () => {
     S.lines.forEach(l => l.text = l.text.replace(new RegExp(FILLER, "g"), "").replace(/\s+/g, " ").trim());
     S.lines = S.lines.filter(l => l.text);
   });
-  toast(`已刪除 ${n} 個語助詞，按 Ctrl+Z 可以復原`);
+  toast(`已刪除 ${n} 個語助詞，${undoTip()}可以復原`);
 };
 document.addEventListener("click", e => {
   if (!e.target.closest("#fillMenu")) $("#fillMenu").hidden = true;
@@ -2050,7 +2058,7 @@ function clipMoved(t, old, before){
     const n = S.lines.length;
     S.lines.forEach(l => { if (laneOf(l) === k){ l.start = +(l.start + d).toFixed(3); l.end = +(l.end + d).toFixed(3); } });
     S.lines = S.lines.filter(l => l.end > 0.1); S.lines.forEach(l => l.start = Math.max(0, l.start));
-    if (S.lines.length < n) toast(`有 ${n - S.lines.length} 句移到影片開始之前，已經拿掉。按 Ctrl+Z 可以復原`);
+    if (S.lines.length < n) toast(`有 ${n - S.lines.length} 句移到影片開始之前，已經拿掉。${undoTip()}可以復原`);
   }
   trackChanged(); afterChange(); syncAudio(true);
 }
@@ -2939,7 +2947,7 @@ function applyFixesToLines(){
   const f = fixer(), changed = S.lines.filter(l => f(l.text) !== l.text).length;
   if (!changed) return toast("目前的字幕沒有需要修正的地方");
   commit(() => S.lines.forEach(l => l.text = f(l.text)));
-  toast(`修正了 ${changed} 句，按 Ctrl+Z 可以復原`);
+  toast(`修正了 ${changed} 句，${undoTip()}可以復原`);
 }
 
 // 比較修改前後，找出「錯誤 → 正確」的詞（由後端用斷詞判斷詞的範圍）
@@ -3046,7 +3054,7 @@ $("#bUndo").onclick = undo; $("#bRedo").onclick = redo;
 $("#bAdd").onclick = () => addLine(now());
 $("#bSplit").onclick = splitLine; $("#bMerge").onclick = mergeLine; $("#bDel").onclick = deleteLine;
 $("#bSetStart").onclick = () => setEdge("start"); $("#bSetEnd").onclick = () => setEdge("end");
-$("#bKeys").onclick = () => $("#mKeys").hidden = false;
+$("#bKeys").onclick = () => { stopRec(); $("#mKeys").hidden = false; };
 // 視窗、選單關起來時會淡出一下子才消失，這段時間不能再收到按鍵（例如連按兩次 Enter）
 new MutationObserver(all => {
   for (const {target: el} of all) if (el.hidden && el.contains(document.activeElement)) document.activeElement.blur();
@@ -3064,47 +3072,159 @@ for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
 }, true);
 // 空白鍵只用來播放／暫停。打字的地方、勾選框、下拉選單和跳出來的視窗維持原本的用法
 const ownSpace = el => el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && el.type !== "range") || !!el.closest?.(".modal:not([hidden])");
+const plainSpace = e => (e.key === " " || e.code === "Space") && !e.ctrlKey && !e.altKey && !e.metaKey;
 for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
-  if ((e.key !== " " && e.code !== "Space") || e.ctrlKey || e.altKey || e.metaKey || ownSpace(e.target)) return;
+  if (!plainSpace(e) || ownSpace(e.target)) return;
   e.preventDefault();
-  if (type === "keydown" && !e.repeat && !holding() && !document.querySelector(".modal:not([hidden])") && !document.body.classList.contains("home")) togglePlay();
+  if (type === "keydown") pressKey(e, false, false);
 }, true);
 
+// 每個功能的快捷鍵。key：預設的按鍵；more：預設的另一個按鍵（這個功能改過按鍵就不算）；any：打字時、在首頁也可以用；once：按住不放只算一次
+// 按鍵用鍵盤上的位置記（KeyS、ArrowLeft…），開著注音輸入法也認得
+const nudge = d => { seekTo(now() + d, true); ensureVisible(now()); };
+const KEYS = {
+  play:  {name: "播放／暫停", key: "Space", more: "Shift+Space", once: true, run: () => togglePlay(), at: "#play"},
+  back:  {name: "倒退 1 秒", key: "ArrowLeft", run: () => nudge(-1)},
+  fwd:   {name: "前進 1 秒", key: "ArrowRight", run: () => nudge(1)},
+  back5: {name: "倒退 5 秒", key: "Shift+ArrowLeft", run: () => nudge(-5)},
+  fwd5:  {name: "前進 5 秒", key: "Shift+ArrowRight", run: () => nudge(5)},
+  undo:  {name: "復原", key: "Ctrl+KeyZ", run: () => undo(), at: "#bUndo"},
+  redo:  {name: "重做", key: "Ctrl+KeyY", more: "Ctrl+Shift+KeyZ", run: () => redo(), at: "#bRedo"},
+  save:  {name: "立即儲存", key: "Ctrl+KeyS", any: true, run: () => { if (S.path && !S.busy) forceSave(); }},
+  find:  {name: "搜尋字幕", key: "Ctrl+KeyF", any: true, run: () => { $("#q").focus(); $("#q").select(); }},
+  open:  {name: "開啟影片", key: "Ctrl+KeyO", any: true, run: () => openFile(), at: "#bOpen"},
+  prev:  {name: "上一句", key: "ArrowUp", run: () => select(Math.max(0, S.sel - 1))},
+  next:  {name: "下一句", key: "ArrowDown", run: () => select(Math.min(S.lines.length - 1, S.sel + 1))},
+  edit:  {name: "編輯文字", key: "Enter", more: "F2", can: () => S.sel >= 0, run: () => startEdit(S.sel)},
+  start: {name: "設定開始時間", key: "BracketLeft", run: () => setEdge("start"), at: "#bSetStart"},
+  end:   {name: "設定結束時間", key: "BracketRight", run: () => setEdge("end"), at: "#bSetEnd"},
+  add:   {name: "新增一句", key: "KeyN", run: () => addLine(now()), at: "#bAdd"},
+  split: {name: "分割這句", key: "KeyS", run: () => splitLine(), at: "#bSplit"},
+  merge: {name: "合併下一句", key: "KeyM", run: () => mergeLine(), at: "#bMerge"},
+  del:   {name: "刪除這句", key: "Delete", run: () => deleteLine(), at: "#bDel"},
+};
+const KEY_GROUPS = [[["播放", ["play", "back", "fwd", "back5", "fwd5"]], ["一般", ["undo", "redo", "save", "find", "open"]]],
+                    [["字幕", ["prev", "next", "edit", "start", "end", "add", "split", "merge", "del"]]]];
+let myKeys = {};  // 使用者改過的：{功能: 按鍵}
+try { for (const [id, k] of Object.entries(JSON.parse(localStorage.keys || "{}"))) if (KEYS[id] && typeof k === "string" && k) myKeys[id] = k; } catch {}
+const keyFor = id => myKeys[id] || KEYS[id].key;
+const sameKey = id => Object.keys(KEYS).filter(x => x !== id && keyFor(x) === keyFor(id));  // 和哪些功能重複
+
+const CODE_NAME = {Space: "空白鍵", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", BracketLeft: "[", BracketRight: "]", Minus: "-", Equal: "=",
+  Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backslash: "\\", IntlBackslash: "\\", Backquote: "`",
+  NumpadAdd: "數字鍵盤 +", NumpadSubtract: "數字鍵盤 -", NumpadMultiply: "數字鍵盤 *", NumpadDivide: "數字鍵盤 /", NumpadDecimal: "數字鍵盤 ."};
+const keyName = k => k.split("+").map(c => CODE_NAME[c] || c.replace(/^(Key|Digit)(?=.$)/, "").replace(/^Numpad(?=\d$)/, "數字鍵盤 ")).join("+");
+const undoTip = () => `按 ${keyName(keyFor("undo"))} `;
+const MODS = /^(Control|Shift|Alt|AltGraph|Meta|OS)$/;
+// 按了哪個按鍵，例如 "Ctrl+Shift+KeyK"。只按著 Ctrl、Shift、Alt 或認不出來的話回傳空字串
+function comboOf(e){
+  if (MODS.test(e.key)) return "";
+  let c = e.code;
+  if (!c || (/^Numpad/.test(c) && e.key.length > 1)){  // 數字鍵盤的 Enter、關掉 NumLock 時的方向鍵，和一般的一樣
+    c = /^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : /^\d$/.test(e.key) ? "Digit" + e.key : e.key === " " ? "Space" : /^[A-Z][A-Za-z0-9]+$/.test(e.key) && !/^(Process|Unidentified|Dead)$/.test(e.key) ? e.key : "";
+  }
+  return c && (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + c;
+}
+// typing：正在打字；control：焦點在滑桿、下拉選單上
+function pressKey(e, typing, control){
+  const k = comboOf(e); if (!k) return;
+  const ctrl = e.ctrlKey || e.metaKey, away = !!document.querySelector(".modal:not([hidden])") || document.body.classList.contains("home");
+  const strong = ctrl || e.altKey || /^F\d+$/.test(e.code);  // 不會打出字的按鍵
+  const forText = typing && !control && /^Ctrl\+(Shift\+)?(Key[ACVXYZ]|Arrow\w+|Backspace|Delete|Home|End)$/.test(k);  // 打字時留給文字用的
+  const allowed = id => KEYS[id].any ? (strong ? !forText : !typing && !away) : !((typing && !(ctrl && control)) || holding() || away);
+  let ids = Object.keys(KEYS).filter(id => keyFor(id) === k);
+  if (!ids.length) ids = Object.keys(KEYS).filter(id => !myKeys[id] && KEYS[id].more === k);
+  // 這幾個沒有設給任何功能時，也不要跑出瀏覽器自己的功能（存網頁、尋找列…）
+  if (!ids.length && (/^Ctrl\+Key[SFO]$/.test(k) || (!typing && /^Ctrl\+(Shift\+)?Key[ZY]$/.test(k)))) return e.preventDefault();
+  const twice = ids.length > 1, n = ids.length; ids = ids.filter(allowed); if (!ids.length) return;
+  if (twice){  // 重複了：不知道要做哪一個，都不做
+    e.preventDefault();
+    if (!e.repeat) toast(`「${keyName(k)}」設給了 ${n} 個功能，所以沒有作用`, true, [{label: "去修改", fn: () => $("#bKeys").click()}]);
+    return;
+  }
+  const a = KEYS[ids[0]]; if (a.can && !a.can()) return;
+  e.preventDefault();
+  if (!(a.once && e.repeat)) a.run();
+}
 document.addEventListener("keydown", e => {
-  const tag = e.target.tagName, typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.target.isContentEditable;
-  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
-  if (k === "Escape"){
+  const el = e.target, tag = el.tagName;
+  // 滑桿只會用到方向鍵那幾個，其他按鍵照樣可以用
+  const slider = tag === "INPUT" && el.type === "range" && !/^(Arrow|Home|End|Page)/.test(e.key);
+  const typing = ((tag === "INPUT" && !slider) || tag === "SELECT" || tag === "TEXTAREA" || el.isContentEditable);
+  if (e.key === "Escape"){
     document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#trkMenu", "#hidMenu"].forEach(m => $(m).hidden = true);
     if (styleOpen()) closeStyle();
-    if (typing) e.target.blur(); return;
+    if (typing || slider) el.blur(); return;
   }
-  if (ctrl && k.toLowerCase() === "f"){ e.preventDefault(); $("#q").focus(); $("#q").select(); return; }
-  if (ctrl && k.toLowerCase() === "o"){ e.preventDefault(); openFile(); return; }
-  if (ctrl && k.toLowerCase() === "s"){ e.preventDefault(); if (S.path && !S.busy) forceSave(); return; }
+  if (plainSpace(e)) return;  // 上面處理過了
   // 焦點還在滑桿或下拉選單上時，Ctrl+Z、Ctrl+Y 也要有用（文字框裡的留給文字自己復原）
-  const control = tag === "SELECT" || (tag === "INPUT" && /^(range|checkbox|color)$/.test(e.target.type));
-  if ((typing && !(ctrl && control)) || holding() || document.querySelector(".modal:not([hidden])") || document.body.classList.contains("home")) return;
-  if (ctrl && k.toLowerCase() === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-  if (ctrl && k.toLowerCase() === "y"){ e.preventDefault(); redo(); return; }
-  if (ctrl) return;
-  const step = e.shiftKey ? 5 : 1;
-  switch (k){
-    case "ArrowLeft": e.preventDefault(); seekTo(now() - step, true); ensureVisible(now()); break;
-    case "ArrowRight": e.preventDefault(); seekTo(now() + step, true); ensureVisible(now()); break;
-    case "ArrowUp": e.preventDefault(); select(Math.max(0, S.sel - 1)); break;
-    case "ArrowDown": e.preventDefault(); select(Math.min(S.lines.length - 1, S.sel + 1)); break;
-    case "Enter": case "F2": if (S.sel >= 0){ e.preventDefault(); startEdit(S.sel); } break;
-    case "Delete": deleteLine(); break;
-    case "[": setEdge("start"); break;
-    case "]": setEdge("end"); break;
-    default:
-      switch (k.toLowerCase()){
-        case "n": addLine(now()); break;
-        case "s": splitLine(); break;
-        case "m": mergeLine(); break;
-      }
-  }
+  pressKey(e, typing, tag === "SELECT" || (tag === "INPUT" && /^(range|checkbox|color)$/.test(el.type)));
 });
+
+// ---- 自訂快捷鍵 ----
+const ICON_RESET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5"/></svg>';
+let recId = null, recSwallow = null;  // 正在等哪個功能的新按鍵；剛設好的按鍵，放開時不要再觸發別的
+const KROW = {};
+(function buildKeys(){
+  for (const col of KEY_GROUPS){
+    const box = document.createElement("div"); $("#keyList").append(box);
+    for (const [title, ids] of col){
+      const h = document.createElement("h4"); h.textContent = title; box.append(h);
+      for (const id of ids){
+        const row = document.createElement("div"); row.className = "krow";
+        row.innerHTML = `<span>${esc(KEYS[id].name)}<small></small></span><button class="kbtn" title="點一下，再按新的按鍵"></button><button class="ib">${ICON_RESET}</button>`;
+        const [btn, undoBtn] = row.querySelectorAll("button"); box.append(row);
+        KROW[id] = {btn, reset: undoBtn, note: row.querySelector("small")};
+        undoBtn.title = `恢復預設（${keyName(KEYS[id].key)}）`; undoBtn.setAttribute("aria-label", `${KEYS[id].name}：恢復預設`);
+        btn.onclick = () => { if (recId === id) return stopRec(); recId = id; showKeys(); btn.focus(); };
+        undoBtn.onclick = () => { recId = null; setKey(id, KEYS[id].key); };
+      }
+    }
+  }
+})();
+function showKeys(oops = ""){
+  for (const [id, r] of Object.entries(KROW)){
+    const rec = recId === id, same = sameKey(id);
+    r.btn.textContent = rec ? "請按新的按鍵…" : keyName(keyFor(id));
+    r.btn.classList.toggle("rec", rec); r.btn.classList.toggle("bad", !rec && same.length > 0);
+    r.btn.setAttribute("aria-label", `${KEYS[id].name}：${r.btn.textContent}`);
+    r.note.textContent = rec ? oops : same.length ? `和「${same.map(x => KEYS[x].name).join("」「")}」重複` : "";
+    r.note.title = r.note.textContent;
+    r.reset.disabled = !myKeys[id];
+    // 按鈕的提示也要換成新的按鍵
+    if (KEYS[id].at){ const b = $(KEYS[id].at); b.title = b.title.replace(/（[^（）]*）$/, "") + `（${keyName(keyFor(id))}）`; }
+  }
+  $("#keysReset").disabled = !Object.keys(myKeys).length;
+  $(".search kbd").textContent = keyName(keyFor("find"));
+}
+function stopRec(){ recId = null; showKeys(); }
+function setKey(id, k){
+  if (k === KEYS[id].key) delete myKeys[id]; else myKeys[id] = k;
+  localStorage.keys = JSON.stringify(myKeys); showKeys();
+}
+$("#keysReset").onclick = () => {
+  const old = myKeys; recId = null; myKeys = {}; localStorage.keys = "{}"; showKeys();
+  toast("快捷鍵都恢復預設了", false, [{label: "復原", fn: () => { myKeys = old; localStorage.keys = JSON.stringify(old); showKeys(); }}]);
+};
+// 等新按鍵的時候，所有按鍵都先攔下來，才不會做出別的事
+window.addEventListener("keydown", e => {
+  if (!recId) return;
+  if ($("#mKeys").hidden) return stopRec();
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.repeat || MODS.test(e.key)) return;
+  recSwallow = e.code;
+  if (e.key === "Escape") return stopRec();
+  const k = comboOf(e);
+  if (!k || e.metaKey || /(^|\+)(Tab|CapsLock|NumLock|ScrollLock|PrintScreen|ContextMenu|Escape)$|^Alt\+(Space|F4)$/.test(k)) return showKeys("這個按鍵不能用，換一個");
+  const id = recId; recId = null; setKey(id, k);
+}, true);
+window.addEventListener("keyup", e => {
+  if (!recId && recSwallow !== e.code) return;
+  e.preventDefault(); e.stopImmediatePropagation(); if (recSwallow === e.code) recSwallow = null;
+}, true);
+document.addEventListener("mousedown", e => { if (recId && e.target !== KROW[recId].btn) stopRec(); }, true);
+showKeys();
+
 // 拖放檔案（實際的檔案路徑由視窗程式處理）
 let dragDepth = 0;
 document.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
