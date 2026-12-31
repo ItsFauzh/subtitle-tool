@@ -89,7 +89,8 @@ def build_concat(lines, total, fps="60"):
     """
     entries, t = [], 0.0
     for line in sorted(lines, key=lambda x: float(x["start"])):
-        s, e = max(t, float(line["start"])), min(float(line["end"]), total)
+        # 先取到百萬分之一秒再相減，很多小段加起來才不會慢慢偏掉
+        s, e = max(t, round(float(line["start"]), 6)), round(min(float(line["end"]), total), 6)
         if e - s < 0.001:
             continue
         if s - t > 0.0005:
@@ -142,7 +143,7 @@ class Render:
                      "info": info, "ffmpeg": ffmpeg}
         self.status, self.message, self.progress, self.out = "preparing", "", 0.0, ""
         self.stop.clear()
-        return {"id": tid, **{k: info[k] for k in ("width", "height", "fps", "duration")}}
+        return {"id": tid, **{k: info[k] for k in ("width", "height", "fps", "fps_value", "duration")}}
 
     def _task(self, tid):
         if not self.task or self.task["id"] != tid:

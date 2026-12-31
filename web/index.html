@@ -338,6 +338,7 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 .fbody{padding:4px 8px 8px 16px;max-height:calc(100vh - 190px);overflow-y:auto;scrollbar-gutter:stable}
 .fpanel>.actions{margin:0;padding:12px 16px;border-top:1px solid var(--line)}
 .fbody h4{margin:16px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
+.fbody h4.with{display:flex;align-items:center;justify-content:space-between}
 .looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .looks.five{grid-template-columns:repeat(5,1fr)}
 .look{position:relative;padding:0;border:0;border-radius:8px;background:#565a62;cursor:pointer;height:44px;overflow:hidden;color:var(--text);font-size:12px}
@@ -354,6 +355,7 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 .frow,.card .lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 #stFont{display:flex;align-items:center;justify-content:space-between;gap:8px;width:230px;height:36px;padding:0 12px;border-radius:8px;border:0;background:var(--panel2);color:var(--text);cursor:pointer}
 #stFont:hover{background:var(--hover)}
+.card #stAnim{width:230px}
 #stFont>svg{width:16px;height:16px;flex:none;color:var(--dim);stroke-width:1.75;transition:rotate var(--t) var(--ease)}
 #stFont[aria-expanded=true]>svg{rotate:180deg}
 #fontList{height:264px;overflow-y:auto;background:var(--panel2);border-radius:8px}
@@ -655,7 +657,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <div class="looks five" id="lkOurs"></div>
     <h4>常見樣式</h4>
     <div class="looks" id="lkMore"></div>
-    <h4>我的樣式</h4>
+    <h4 class="with">我的樣式<button class="btn small" id="stPr" title="匯入 Premiere 匯出的文字樣式（.prtextstyle），也可以直接把檔案拖進視窗">匯入 PR 樣式</button></h4>
     <div class="looks" id="lkMine"></div>
     <div class="frow">字型
       <button id="stFont" aria-haspopup="listbox" aria-expanded="false" aria-controls="fontList"><span id="stFontName"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
@@ -663,9 +665,10 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label>大小 <span class="rng"><input type="range" id="stSize" min="2" max="20" step="0.25"><span class="val" id="stSizeV"></span></span></label>
     <label>離底部 <span class="rng"><input type="range" id="stPos" min="0" max="95" step="0.5"><span class="val" id="stPosV"></span></span></label>
     <label>水平位置 <span class="rng"><input type="range" id="stX" min="0" max="100" step="0.5"><span class="val" id="stXV"></span></span></label>
+    <label>出現動畫 <select id="stAnim"><option value="">無</option><option value="pop">彈跳</option></select></label>
     <details id="stMore"><summary>細部調整</summary><div id="stParts"></div></details>
     <p class="note">也可以直接在影片上<b>拖曳字幕</b>移動位置，拖<b>右下角的小方塊</b>改大小；拖到中間附近會自動對齊。</p>
-    <p class="note">預覽、匯出的字幕影片和燒進影片都會用這個樣式（SRT 檔本身沒辦法帶顏色和字型）。</p>
+    <p class="note">預覽、匯出的字幕影片和燒進影片都會用這個樣式（SRT 檔本身沒辦法帶顏色、字型和動畫）。</p>
   </div>
   <div class="actions">
     <button class="btn" id="stCenter">水平置中</button>
@@ -2229,8 +2232,10 @@ async function addTracks(files){
   await prepTracks(p, added);
 }
 $("#bAddTrk").onclick = async () => { if (S.path && py()) addTracks(await py().open_audio()); };
-// 拖進視窗：聲音檔加到目前的專案，.srt 匯入成字幕，影片就開啟
+// 拖進視窗：聲音檔加到目前的專案，.srt 匯入成字幕，Premiere 的文字樣式加到我的樣式，影片就開啟
 async function dropFiles(files){
+  const styles = files.filter(f => /\.prtextstyle$/i.test(f)); files = files.filter(f => !styles.includes(f));
+  if (styles.length) await importPr(styles);
   const isSrt = f => /\.srt$/i.test(f), au = files.filter(f => AUDIO_EXT.test(f)), vi = files.filter(f => !AUDIO_EXT.test(f) && !isSrt(f));
   const same = f => f.replace(/\\/g, "/").toLowerCase();
   let subs = files.filter(isSrt);
@@ -2286,7 +2291,7 @@ function tick(ts){
     lastT = t; updateClock(); needDraw = true;
     const i = lineAt(t);
     capLines = multi() ? linesAt(t) : i >= 0 ? [S.lines[i]] : [];
-    const key = JSON.stringify(capLines.map(l => [l.text, l.spk, l.start]));
+    const key = JSON.stringify(capLines.map(l => [l.text, l.spk, l.start, popNow(l, t)]));
     if (key !== lastCap){ lastCap = key; drawCap(); }
     if (!video.paused){
       if (i >= 0 && i !== S.sel && !editing){ S.sel = i; markSel(); updateInfo(); }
@@ -2324,10 +2329,12 @@ const CAP_FONTS = [  // 有安裝的才會出現在選單
   {id: "jhenghei-b", label: "微軟正黑體 粗", family: "Microsoft JhengHei", weight: 700, reg: "Microsoft JhengHei Bold"},
 ];
 // 一個樣式的外觀。數字 0 = 沒有；color 是主要顏色（多人字幕時是每個人的顏色），tint 決定它用在哪個部分
+//   join 外框的邊角：round 圓的、miter 尖的（Premiere 的預設，尖角的長度限制也是它的 2.5）
+//   shadowX、shadowY 陰影的位置，shadowB 模糊，shadowG 比字大多少：都以字高為單位
 //   stroke 外框、stroke2 第二層外框、solid 立體厚度（null = 跟外框一樣）、shadow 陰影、glow 發光、bar 底色條、gap 字距
-const LOOK_KEYS = ["tint", "fillC", "fill2", "stroke", "lineC", "stroke2", "line2C", "solid", "solidC", "shadow", "shadowC", "glow", "glowC", "bar", "barC", "gap"];
-const LOOK0 = {tint: "line", fillC: "#ffffff", fill2: "", stroke: 1, lineC: "#000000", stroke2: 0, line2C: "#ffffff", solid: null, solidC: "",
-  shadow: 0, shadowC: "#000000", glow: 0, glowC: "#19c8ff", bar: 0, barC: "#000000", gap: 0};
+const LOOK_KEYS = ["tint", "fillC", "fill2", "stroke", "lineC", "stroke2", "line2C", "join", "solid", "solidC", "shadow", "shadowC", "shadowX", "shadowY", "shadowB", "shadowG", "glow", "glowC", "bar", "barC", "gap"];
+const LOOK0 = {tint: "line", fillC: "#ffffff", fill2: "", stroke: 1, lineC: "#000000", stroke2: 0, line2C: "#ffffff", join: "round", solid: null, solidC: "",
+  shadow: 0, shadowC: "#000000", shadowX: 0, shadowY: 0.065, shadowB: 0.2, shadowG: 0, glow: 0, glowC: "#19c8ff", bar: 0, barC: "#000000", gap: 0};
 const ROUND = ["gensen2-b", "gensen2-h", "gensen-b", "gensen-h", "huninn"], SQUARE = ["jhenghei-b"];
 const LOOKS = [
   {name: "白字黑邊", fonts: SQUARE, color: "#000000", stroke: 0.95, solid: 0},
@@ -2339,9 +2346,11 @@ const LOOKS = [
   {name: "綜藝漸層字", fonts: ROUND, color: "#5a1d00", stroke: 1.3, solid: 0.85, solidC: "#2a0d00", fillC: "#fff27a", fill2: "#ff9a1f", stroke2: 0.7},
   {name: "霓虹發光", fonts: ROUND, color: "#19c8ff", tint: "glow", stroke: 0.45, solid: 0, lineC: "#0b7fd0", glow: 1},
 ];
-const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, ...LOOK0};
+const CAP_DEFAULT = {color: "#111111", font: "gensen2-b", size: 6, pos: 8, x: 50, anim: "", ...LOOK0};  // anim：字幕出現時的動畫，"" 沒有、"pop" 彈跳
 let CAP = {...CAP_DEFAULT}, INSTALLED = ["jhenghei-b"], fontsKnown = false, FONT_DL = {have: [], sizes: {}, names: {}};
 let PC_FONTS = [], pcFaces = [];  // 電腦裡其他適合繁體中文的字型
+let PR_FONTS = [];  // 匯入的 Premiere 樣式指定的字型，不管適不適合都要列出來
+try { PR_FONTS = (JSON.parse(localStorage.capPrFonts || "[]") || []).filter(n => typeof n === "string"); } catch {}
 const partColor = (st, part) => st.tint === part ? st.color : st[part + "C"];
 var styleSpk = 0;  // 樣式面板正在改誰的顏色
 function curColor(){ return multi() ? S.spk[styleSpk].color : CAP.color; }
@@ -2385,8 +2394,25 @@ function capLayout(c, text, fw, fh, st = CAP){
   return {lines, fs, line, outer, off, gap, lh, x, last: bottom - off - outer - desc - py,  // last：最後一行的基線
           box: {x: x - tw / 2 - outer - px, y: bottom - bh, w: bw, h: bh}};
 }
+// 彈跳：和 Premiere 的「彈跳字幕」預設一樣，0.05 秒從 90% 放大到 110%，再 0.05 秒回到 100%。t：出現了幾秒
+const POP = 0.1;
+function popScale(t){
+  if (t < 0 || t > POP - 1e-4) return 1;
+  return Math.round((t < POP / 2 ? 0.9 + 4 * t : 1.1 - 2 * (t - POP / 2)) * 1e4) / 1e4;
+}
+// 預覽現在要用的大小：播放時才有動畫，停下來就是正常大小，才好調整樣式
+let popShow = 1;  // 在樣式面板選了動畫，先動一次給使用者看
+const popNow = (l, t = now()) => CAP.anim !== "pop" ? 1 : video.paused ? popShow : popScale(t - l.start);
+function showPop(){
+  const t0 = performance.now();
+  (function step(){
+    popShow = CAP.anim === "pop" ? popScale((performance.now() - t0) / 1000) : 1; drawCap();
+    if (popShow !== 1) requestAnimationFrame(step);
+  })();
+}
 // 由下往上：底色條 → 發光、陰影 → 立體 → 第二層外框 → 外框 → 字
-function drawCaption(c, text, fw, fh, st = CAP){
+// scale：動畫播到一半的大小，以字幕自己的中心縮放
+function drawCaption(c, text, fw, fh, st = CAP, scale = 1){
   st = {...LOOK0, ...st};
   const L = capLayout(c, text, fw, fh, st);
   if (!L) return null;
@@ -2397,7 +2423,11 @@ function drawCaption(c, text, fw, fh, st = CAP){
     each((l, y) => { if (w > 0) c.strokeText(l, x + dx, y + dy); c.fillText(l, x + dx, y + dy); });
   };
   c.save();
-  c.textAlign = "center"; c.textBaseline = "alphabetic"; c.lineJoin = "round"; c.lineCap = "round";
+  if (scale !== 1){
+    const cx = L.box.x + L.box.w / 2, cy = L.box.y + L.box.h / 2;
+    c.translate(cx, cy); c.scale(scale, scale); c.translate(-cx, -cy);
+  }
+  c.textAlign = "center"; c.textBaseline = "alphabetic"; c.lineJoin = st.join; c.miterLimit = 2.5; c.lineCap = "round";
   if (st.bar){
     c.globalAlpha = st.bar; c.fillStyle = partColor(st, "bar");
     c.beginPath(); c.roundRect(L.box.x, L.box.y, L.box.w, L.box.h, fs * 0.15); c.fill(); c.globalAlpha = 1;
@@ -2409,7 +2439,17 @@ function drawCaption(c, text, fw, fh, st = CAP){
     c.shadowColor = "transparent"; c.shadowBlur = c.shadowOffsetY = 0;
   };
   if (st.glow) soft(partColor(st, "glow"), fs * 0.44 * st.glow, 0, 3);
-  if (st.shadow) soft(partColor(st, "shadow") + Math.round(st.shadow * 255).toString(16).padStart(2, "0"), fs * 0.2, fs * 0.065, 1);
+  if (st.shadow){
+    const color = partColor(st, "shadow") + Math.round(st.shadow * 255).toString(16).padStart(2, "0");
+    if (!st.shadowX && !st.shadowG) soft(color, fs * st.shadowB, fs * st.shadowY, 1);
+    else {  // 往旁邊或比字大的陰影：字畫在畫面外面，只留下陰影
+      const far = fw * 2;
+      c.shadowColor = color; c.shadowBlur = fs * st.shadowB * px;
+      c.shadowOffsetX = (far + fs * st.shadowX) * px; c.shadowOffsetY = fs * st.shadowY * px;
+      ring(outer + fs * st.shadowG, color.slice(0, 7), -far);
+      c.shadowColor = "transparent"; c.shadowBlur = c.shadowOffsetX = c.shadowOffsetY = 0;
+    }
+  }
   // 立體陰影：外框的形狀往右下一路疊過去。黑色配黑陰影，其他顏色配深一點的同色陰影
   if (off > 0){
     const edge = st.stroke2 ? st.line2C : partColor(st, "line"), shade = st.solidC || (isDarkColor(edge) ? edge : shadeColor(edge, 0.8));
@@ -2448,7 +2488,7 @@ function drawCaptions(c, items, fw, fh, base = CAP){
   for (const it of items){
     let lift = 0;
     for (let k = up ? 0 : 1; k < it.slot + (up ? 0 : 1); k++) lift += h(k);
-    const L = drawCaption(c, it.text, fw, fh, {...base, color: it.color, pos: base.pos + (up ? 1 : -1) * lift / fh * 100});
+    const L = drawCaption(c, it.text, fw, fh, {...base, color: it.color, pos: base.pos + (up ? 1 : -1) * lift / fh * 100}, it.scale);
     if (!L) continue;
     const b = L.box;
     if (!u) u = {...b};
@@ -2479,12 +2519,12 @@ const styleOpen = () => !$("#pStyle").hidden;
 function capItems(){
   if (capLines.length){
     const slots = multi() ? capSlots() : null;
-    return capLines.map(l => ({text: l.text, color: colorOf(l), slot: slots ? slots.get(l) || 0 : 0}));
+    return capLines.map(l => ({text: l.text, color: colorOf(l), slot: slots ? slots.get(l) || 0 : 0, scale: popNow(l)}));
   }
   if (!styleOpen() && !capDrag) return [];
   const mine = l => l && (!multi() || laneOf(l) === styleSpk);
   const l = mine(S.lines[S.sel]) ? S.lines[S.sel] : S.lines.find(mine);
-  return [{text: l ? l.text : "字幕預覽 這還會溺死哦", color: curColor(), slot: 0}];
+  return [{text: l ? l.text : "字幕預覽 這還會溺死哦", color: curColor(), slot: 0, scale: CAP.anim ? popShow : 1}];
 }
 function drawCap(){
   const b = $("#vbox"), d = devicePixelRatio || 1, bw = b.clientWidth, bh = b.clientHeight;
@@ -2602,7 +2642,7 @@ function usePcFonts(found){
       const face = new FontFace(family, [f.full, f.ps].filter(Boolean).map(n => `local(${JSON.stringify(n)})`).join(", "), {weight: String(f.weight)});
       document.fonts.add(face); pcFaces.push(face);
     }
-    return {id: `pc:${f.full}:${f.weight}`, label: f.label + (alone ? "" : " " + name(f.weight)), family, weight: f.weight};
+    return {id: `pc:${f.full}:${f.weight}`, label: f.label + (alone ? "" : " " + name(f.weight)), family, weight: f.weight, ps: f.ps};
   });
   INSTALLED.push(...PC_FONTS.map(f => f.id));
 }
@@ -2636,11 +2676,11 @@ async function getFont(id){
 // 問後端裝了哪些字型，更新字型選單
 async function loadFonts(){
   try {
-    const got = await api.get("/api/fonts"), names = got.fonts.map(n => n.toLowerCase());
+    const got = await api.get("/api/fonts?also=" + encodeURIComponent(PR_FONTS.join("|"))), names = got.fonts.map(n => n.toLowerCase());
     FONT_DL = {have: [], sizes: got.sizes, names: got.names};
     for (const id of got.have) await useFont(id).catch(() => {});
     INSTALLED = CAP_FONTS.filter(f => FONT_DL.have.includes(f.id) || names.some(n => n.startsWith(f.reg.toLowerCase()))).map(f => f.id);
-    usePcFonts(got.pc); fontsKnown = true;
+    usePcFonts([...got.pc, ...got.also.filter(f => !got.pc.some(p => p.full === f.full && p.weight === f.weight))]); fontsKnown = true;
   } catch {}
   if (!INSTALLED.includes("jhenghei-b")) INSTALLED.push("jhenghei-b");
   $("#stFont").dataset.id = "";  // 清單讀完了，選到的字型名稱要重新顯示
@@ -2676,17 +2716,19 @@ function syncStyleForm(){
   $("#stSize").value = CAP.size; $("#stSizeV").textContent = CAP.size + "%";
   $("#stPos").value = CAP.pos; $("#stPosV").textContent = CAP.pos + "%";
   $("#stX").value = CAP.x; $("#stXV").textContent = CAP.x + "%";
+  $("#stAnim").value = CAP.anim;
 }
 
 // ---------- 樣式的小圖 ----------
 const lookOf = st => Object.fromEntries(LOOK_KEYS.map(k => [k, st[k] ?? LOOK0[k]]));
 const sameLook = (a, b) => JSON.stringify(lookOf(a)) === JSON.stringify(lookOf(b));
 const pickFont = list => list.find(f => INSTALLED.includes(f)) || CAP.font;
-let MINE = [];  // 我的樣式：[{color, font, 外觀…}]
+let MINE = [];  // 我的樣式：[{color, font, 外觀…}]；從 Premiere 匯入的還有 name 和 px（字的大小，像素）
 try { MINE = (JSON.parse(localStorage.capMine || "[]") || []).filter(m => m && typeof m === "object"); } catch {}
 function applyLook(look, font){
   Object.assign(CAP, lookOf(look));
   if (font) CAP.font = font;
+  if (look.px) CAP.size = clamp(Math.round(look.px / (video.videoHeight || 1080) * 1e4) / 100, 2, 20);  // 和 Premiere 裡一樣大
   if (!multi()) CAP.color = look.color;  // 多人字幕：每個人的顏色不變
   document.fonts.load(capFont(CAP, 40)).catch(() => {}).finally(styleChanged);
 }
@@ -2723,12 +2765,58 @@ function buildLooks(){
   $("#lkMore").replaceChildren(...LOOKS.map(k => { const font = pickFont(k.fonts); return lookTile(k.name, {...k, font}, () => applyLook(k, font)); }));
   buildMine();
 }
+// ---------- 匯入 Premiere 的文字樣式 ----------
+const plain = s => s.toLowerCase().replace(/[\s_-]/g, "");
+// 樣式指定的字型（PostScript 名稱）在這台電腦上是哪一個；沒有的話回傳 ""
+function prFont(ps){
+  const n = plain(ps), pc = PC_FONTS.find(f => f.ps && plain(f.ps) === n);
+  if (pc) return pc.id;
+  const heavy = {900: "black", 700: "bold"}, f = CAP_FONTS.find(f => INSTALLED.includes(f.id) && (plain(f.reg) === n || plain(f.reg) + heavy[f.weight] === n));
+  return f ? f.id : "";
+}
+// 長度從像素換成軟體用的單位（以字高為準，外框的 1 是字高的 7%）
+function prLook(s){
+  const em = v => Math.round(v / s.px * 1e4) / 1e4, [a, b] = s.lines, line = x => Math.round(x.w / s.px / 0.07 * 1e3) / 1e3;
+  const look = {...LOOK0, solid: 0, fillC: s.fill, fill2: s.fill2, join: s.join, tint: a ? "line" : "fill", color: a ? a.color : s.fill, stroke: a ? line(a) : 0};
+  if (a) look.lineC = a.color;
+  if (b) Object.assign(look, {stroke2: line(b), line2C: b.color});
+  if (s.shadow) Object.assign(look, {shadow: s.shadow.opacity, shadowC: s.shadow.color, shadowX: em(s.shadow.x), shadowY: em(s.shadow.y), shadowB: em(s.shadow.blur), shadowG: em(s.shadow.grow)});
+  if (s.bar) Object.assign(look, {bar: s.bar.opacity, barC: s.bar.color});
+  return look;
+}
+async function importPr(files){
+  const got = [], bad = [];
+  for (const f of files){
+    try { got.push(...(await api.get("/api/prstyle?path=" + encodeURIComponent(f))).styles); }
+    catch (e) { bad.push(basename(f) + "：" + e.message); }
+  }
+  if (!got.length) return bad.length && toast("匯入失敗。" + bad.join("；"), true);
+  PR_FONTS = [...new Set([...PR_FONTS, ...got.map(s => s.font)])].filter(Boolean); localStorage.capPrFonts = JSON.stringify(PR_FONTS);
+  await loadFonts();
+  const notes = bad.slice(); let last;
+  for (const s of got){
+    let font = prFont(s.font);
+    if (!font){
+      font = pickFont(/round|maru|yuan/i.test(s.font) ? ROUND : SQUARE);
+      notes.push(`電腦裡沒有「${s.font}」這個字型，先用「${fontOf(font).label}」代替`);
+    }
+    if (s.left.length) notes.push(`「${s.name}」的${s.left.join("、")}沒有帶進來`);
+    last = {...prLook(s), font, name: s.name, px: s.px};
+    const k = MINE.findIndex(m => m.px && m.name === s.name);  // 同一個樣式再匯入一次：換成新的
+    if (k < 0) MINE.push(last); else MINE[k] = last;
+  }
+  buildMine();
+  if (S.path) applyLook(last, last.font);
+  const names = got.map(s => `「${s.name}」`).join("");
+  toast(`已匯入${names}，放在「我的樣式」${S.path ? "" : "，開啟影片後可以在「字幕樣式」套用"}${notes.length ? "。" + notes.join("；") : ""}`, false,
+        S.path && !styleOpen() ? [{label: "字幕樣式", fn: openStyle}] : []);
+}
 function buildMine(){
   localStorage.capMine = JSON.stringify(MINE);
   const add = document.createElement("button"); add.className = "look add"; add.textContent = "＋ 存起來"; add.title = "把現在的樣式存成我的樣式";
   add.onclick = () => { MINE.push({...lookOf(CAP), color: curColor(), font: CAP.font}); buildMine(); syncStyleForm(); };
   $("#lkMine").replaceChildren(...MINE.map((m, i) => {
-    const b = lookTile("我的樣式 " + (i + 1), m, () => applyLook(m, INSTALLED.includes(m.font) ? m.font : ""));
+    const b = lookTile(m.name || "我的樣式 " + (i + 1), m, () => applyLook(m, INSTALLED.includes(m.font) ? m.font : ""));
     const x = document.createElement("span"); x.className = "del"; x.textContent = "×"; x.title = "刪除";
     x.onclick = e => {
       e.stopPropagation(); MINE.splice(i, 1); buildMine(); syncStyleForm();
@@ -2829,6 +2917,8 @@ $("#stDone").onclick = closeStyle;
   });
   for (const [id, key] of [["#stSize", "size"], ["#stPos", "pos"], ["#stX", "x"]])
     $(id).addEventListener("input", e => { CAP[key] = +e.target.value; styleChanged(); });
+  $("#stPr").onclick = async () => { if (py()) importPr(await py().open_prstyle()); };
+  $("#stAnim").onchange = e => { CAP.anim = e.target.value; styleChanged(); if (video.paused) showPop(); };
   $("#stCenter").onclick = () => { CAP.x = 50; styleChanged(); };
   $("#stReset").onclick = () => {
     CAP = {...CAP_DEFAULT};
@@ -2857,16 +2947,30 @@ function showRender(text, p, indet = false){
   $("#rjobBar").classList.toggle("indet", indet);
   $("#rjobBar").firstElementChild.style.width = (p * 100) + "%";
 }
-// 把時間切成一段一段，每段記下要畫哪些字幕（多人同時講話時一段會有好幾句）
+// 把時間切成一段一段，每段記下要畫哪些字幕（多人同時講話時一段會有好幾句）。from：每句是什麼時候開始的
 function capSegments(lines){
-  if (!multi()) return lines.map(l => ({start: l.start, end: l.end, items: [{text: l.text.trim(), color: CAP.color, slot: 0}]}));
+  if (!multi()) return lines.map(l => ({start: l.start, end: l.end, from: [l.start], items: [{text: l.text.trim(), color: CAP.color, slot: 0}]}));
   const slots = capSlots(), cuts = [...new Set(lines.flatMap(l => [l.start, l.end]))].sort((a, b) => a - b), out = [];
   let k = 0, active = [];
   for (let i = 0; i < cuts.length - 1; i++){
     active = active.filter(l => l.end > cuts[i]);
     while (k < lines.length && lines[k].start <= cuts[i]) active.push(lines[k++]);
-    if (active.length) out.push({start: cuts[i], end: cuts[i + 1],
+    if (active.length) out.push({start: cuts[i], end: cuts[i + 1], from: active.map(l => l.start),
       items: active.map(l => ({text: l.text.trim(), color: colorOf(l), slot: slots.get(l)}))});
+  }
+  return out;
+}
+// 彈跳：字幕剛出現的那幾格，每格各一段，大小不一樣。只有剛開始的那句會動
+function popSegments(segs, fps){
+  if (CAP.anim !== "pop") return segs;
+  const at = t => Math.round(t * fps), out = [];  // 第幾格開始看得到（和 ffmpeg 換圖的算法一樣）
+  for (const g of segs){
+    let start = g.start;
+    for (let k = at(g.start); start < g.end; k++){
+      const scale = g.from.map(t => popScale((k - at(t)) / fps)), end = scale.some(s => s !== 1) ? Math.min(g.end, (k + 1) / fps) : g.end;
+      out.push({start, end, items: g.items.map((it, i) => scale[i] === 1 ? it : {...it, scale: scale[i]})});
+      start = end;
+    }
   }
   return out;
 }
@@ -2886,7 +2990,7 @@ async function exportStyled(mode){
     const job = await api.post("/api/render/begin", {path: S.path, mode, out, audio: mode === "mp4" ? exportAudio() : null});
     // 每句畫成一張和影片一樣大的透明圖（文字一樣的句子共用一張）
     const oc = document.createElement("canvas"); oc.width = job.width; oc.height = job.height;
-    const c = oc.getContext("2d"), names = new Map(), style = {...CAP}, segs = capSegments(lines);
+    const c = oc.getContext("2d"), names = new Map(), style = {...CAP}, segs = popSegments(capSegments(lines), job.fps_value);
     const keyOf = g => JSON.stringify(g.items);
     let batch = [{name: "blank", png: oc.toDataURL("image/png")}];
     for (let i = 0; i < segs.length; i++){

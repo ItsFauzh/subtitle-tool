@@ -37,6 +37,7 @@ import capfonts
 import cutter
 import download
 import pcfonts
+import prstyle
 import premiere
 import projects
 import render
@@ -516,8 +517,14 @@ class Handler(BaseHTTPRequestHandler):
                     })
             if url.path == "/api/render/status":
                 return self._json(RENDER.state())
+            if url.path == "/api/prstyle":  # Premiere 匯出的文字樣式（只讀）
+                try:
+                    return self._json({"styles": prstyle.read(path)})
+                except ValueError as e:
+                    return self._error(str(e))
             if url.path == "/api/fonts":
-                return self._json({"fonts": render.installed_fonts(), "pc": pcfonts.scan(), **capfonts.state(),
+                return self._json({"fonts": render.installed_fonts(), "pc": pcfonts.scan(),
+                                   "also": pcfonts.find(q.get("also", [""])[0].split("|")), **capfonts.state(),
                                    "names": json.loads((WEB_DIR / "fontnames.json").read_text(encoding="utf-8"))})
             if url.path == "/api/font":
                 p = capfonts.path(q.get("id", [""])[0])
@@ -753,6 +760,12 @@ class Api:
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, directory=directory or "",
                                            file_types=("Premiere 專案 (*.prproj)",))
         return result[0] if result else None
+
+    def open_prstyle(self):
+        """選一個或多個 Premiere 匯出的文字樣式。"""
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
+                                           file_types=("Premiere 文字樣式 (*.prtextstyle)",))
+        return list(result) if result else []
 
     def open_audio(self):
         """選一個或多個聲音檔，加到時間軸變成新的音軌。"""

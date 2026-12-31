@@ -153,6 +153,31 @@ def _look(path):
     return out
 
 
+WEIGHTS = {"thin": 100, "light": 300, "regular": 400, "medium": 500, "bold": 700, "black": 900}
+CALLED = {"Microsoft YaHei": "微軟雅黑", "Microsoft YaHei UI": "微軟雅黑 UI"}  # 沒有繁體名稱，但大家都這樣叫的
+
+
+def find(names):
+    """用 PostScript 名稱找電腦裡的字型，不管適不適合繁體中文（匯入的 Premiere 樣式指定的）。格式和 scan 一樣。"""
+    want, out = {n.lower(): n for n in names if n}, []
+    for path in _files() if want else []:
+        try:
+            with open(path, "rb") as f:
+                for table in _tables(f):
+                    n = _names(table(b"name"))
+                    ps = (n.get((6, EN)) or "").lower()
+                    span = _weights(table(b"fvar")) if any(w.split("-")[0] == ps.split("-")[0] for w in want) else None
+                    for w in [w for w in want if w == ps or (span and w.split("-")[0] == ps.split("-")[0])]:
+                        family = n.get((16, EN)) or n.get((1, EN)) or ps
+                        weight = WEIGHTS.get(w.split("-")[-1], 400) if span else struct.unpack(">H", table(b"OS/2")[4:6])[0]
+                        out.append({"family": family, "label": n.get((16, TW)) or n.get((1, TW)) or CALLED.get(family, family),
+                                    "full": n.get((4, EN)) or want[w], "ps": want.pop(w),
+                                    "weight": max(1, min(1000, weight)), "variable": bool(span)})
+        except (OSError, struct.error, IndexError, ValueError):
+            continue
+    return out
+
+
 def scan(files=None):
     """電腦裡適合繁體中文的字型：[{family, label, full, ps, weight, variable}, ...]。讀過的檔案會記住。"""
     out, seen = [], set()
