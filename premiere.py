@@ -12,6 +12,7 @@ Premiere 匯出的影片裡會帶著一份剪接紀錄（XMP）：每個片段�
 只換掉一部分的（疊了好幾層、只剪了聲音），就直接看那一格的畫面有沒有變。
 """
 
+import functools
 import hashlib
 import json
 import math
@@ -288,18 +289,44 @@ def _settle(ffmpeg, path, sure, maybe, fps, should_stop=lambda: False):
 
 # ---------------- 用使用者選的專案檔 ----------------
 LENGTH = 0.12   # 序列和影片的長度差幾秒以內，才可能是同一支
-LOOSE = 1.0     # 威力導演匯出的長度不一定剛好：有夠多剪接點可以抽查的話，差這麼多秒以內都看看
+LOOSE = 1.0     # 威力導演匯出的長度不一定剛好，專案裡也只有一條時間軸：差這麼多秒以內都看看
 CHECK, ENOUGH = 24, 0.7  # 抽查幾個剪接點、至少要有多少真的有換畫面
 
 
 def _video_info(ffmpeg, path):
     """回傳 (長度, 每秒幾格)；只有聲音的檔案，每秒幾格是 None。"""
-    ffprobe = render.find_ffprobe(ffmpeg)
-    try:
-        info = render.probe(ffprobe, path)
-        return info["duration"], info["fps_value"]
-    except RuntimeError:
-        return tracks.audio_info(ffprobe, path)["duration"], None
+    ffprobe, ext = render.find_ffprobe(ffmpeg), os.path.splitext(path)[1].lower()
+    if ext not in AUDIO:  # 聲音檔裡的封面圖不是畫面
+        try:
+            info = render.probe(ffprobe, path)
+            return info["duration"], info["fps_value"]
+        except RuntimeError:
+            pass
+    length = tracks.audio_info(ffprobe, path)["duration"]
+    return (_count_length(ffmpeg, path) or length) if ext in (".mp3", ".aac") else length, None
+
+
+def _still(ffmpeg, path, length, fps):
+    """整支影片幾乎都是同一個畫面（全黑，或只放一張圖），看不出哪裡有剪。"""
+    def one(t):
+        try:
+            return _frames(ffmpeg, path, t, fps)[:1]
+        except (OSError, subprocess.SubprocessError):
+            return []
+    with ThreadPoolExecutor(4) as pool:
+        got = [f[0] for f in pool.map(one, np.linspace(.04, .96, 12) * length) if len(f)]
+    if len(got) < 6:
+        return False
+    got = np.array(got, np.float32)
+    moved = (np.abs(got - np.median(got, 0)).max(3) > 10).mean((1, 2))  # 每一張有多大一部分和平常的畫面不一樣
+    return float(np.mean(moved < .2)) >= .75  # 只有片頭、片尾或字幕在動的也算
+
+
+def _count_length(ffmpeg, path):
+    """mp3 和 aac 常常沒寫多長，ffprobe 用猜的會差幾十秒：從頭數到尾（不用解碼，很快）。數不出來是 0。"""
+    out = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "null", "-progress", "-", "-"],
+                         capture_output=True, creationflags=NO_WINDOW).stdout
+    return max((int(x) for x in re.findall(rb"out_time_us=(\d+)", out)), default=0) / 1e6
 
 
 def _is_pds(project):
@@ -310,20 +337,17 @@ def _old_versions(project):
     return [] if _is_pds(project) else prproj.old_versions(project)
 
 
-def _candidates(ffmpeg, path, project, length, fps):
-    """專案裡和這支影片對得起來的序列。內容一樣的只留一個。"""
+def _candidates(ffmpeg, path, project, length, fps, still):
+    """專案裡和這支影片對得起來的序列。內容一樣的只留一個。still()：這支影片是不是沒有畫面可以比對。"""
     out = []
     other = _is_pds(project)
     for seq in (pdproj if other else prproj).read(project):
-        off = abs(seq["length"] - length)
-        if off > (LOOSE if other else LENGTH) or not seq["clips"]:
+        if abs(seq["length"] - length) > (LOOSE if other else LENGTH) or not seq["clips"]:
             continue
         sure, maybe = edit_points(seq["clips"])
-        if off > LENGTH and (len(sure) < 3 or not fps):
-            continue
         if any(x["points"] == (sure, maybe) for x in out):
             continue
-        if fps and len(sure) >= 3 and _agree(ffmpeg, path, sure, fps, CHECK) < ENOUGH:
+        if fps and len(sure) >= 3 and _agree(ffmpeg, path, sure, fps, CHECK) < ENOUGH and not still():
             continue
         out.append({**seq, "points": (sure, maybe)})
     return out
@@ -334,20 +358,21 @@ def pick(ffmpeg, path, project, sequence=None, file=None):
     用選的專案檔找剪接點，找到就記住，下次不用再選。回傳 {"status": ...}：
       ok        "cuts"、"project" 名稱；用的是自動儲存的話，"saved" 是什麼時候存的
       choose    好幾個序列都符合，"sequences" 讓使用者選，再帶著 sequence 和 file 呼叫一次
-      mismatch  沒有對得起來的序列
+      mismatch  沒有對得起來的序列；威力導演的專案長度不一樣的話，"lengths" 是 [影片, 專案] 各幾秒
       bad       不是 Premiere 或威力導演的專案檔
     """
     length, fps = _video_info(ffmpeg, path)
+    still = functools.cache(lambda: _still(ffmpeg, path, length, fps))
     versions = [(project, None)] if not file or file == project else [x for x in _old_versions(project) if str(x[0]) == file]
     try:
-        found = _candidates(ffmpeg, path, versions[0][0], length, fps) if versions else []
+        found = _candidates(ffmpeg, path, versions[0][0], length, fps, still) if versions else []
     except (prproj.NotAProject, OSError):
         return {"status": "bad"}
     file, when = versions[0] if versions else (project, None)
     if not found and not sequence:  # 專案後來改過：找長度一樣的自動儲存
         for file, when in _old_versions(project):
             try:
-                found = _candidates(ffmpeg, path, file, length, fps)
+                found = _candidates(ffmpeg, path, file, length, fps, still)
             except (prproj.NotAProject, OSError):
                 continue
             if found:
@@ -355,7 +380,8 @@ def pick(ffmpeg, path, project, sequence=None, file=None):
     if sequence:
         found = [x for x in found if x["id"] == sequence]
     if not found:
-        return {"status": "mismatch"}
+        ends = [x["length"] for x in pdproj.read(project)] if _is_pds(project) else []
+        return {"status": "mismatch", **({"lengths": [length, ends[0]]} if len(ends) == 1 and abs(ends[0] - length) > LOOSE else {})}
     if len(found) > 1:
         return {"status": "choose", "file": str(file),
                 "sequences": [{"id": x["id"], "name": x["name"], "cuts": len(x["points"][0])} for x in found]}

@@ -943,6 +943,7 @@ async function useProject(project, choice = {}){
   if (S.path !== p) return;
   if (d.error) return toast("讀不到專案：" + d.error, true);
   if (d.status === "bad") return toast(`「${name}」不是 Premiere 或威力導演的專案檔，或是檔案壞了`, true);
+  if (d.lengths) return toast(`「${name}」和你開的檔案不一樣長（檔案 ${fmtDur(d.lengths[0])}，專案 ${fmtDur(d.lengths[1])}），字幕沒有動。請確認是同一支影片，或用這個專案重新匯出`, true);
   if (d.status === "mismatch") return toast(`「${name}」和這支影片對不起來，字幕沒有動。請確認是不是這支影片的專案`, true);
   if (d.status === "choose") return askSequence(project, d);
   setCuts(d);
