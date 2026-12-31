@@ -296,37 +296,61 @@ class Reader:
             time.sleep(0.2)
         raise RuntimeError("斷句模型啟動太久")
 
-    def _call(self, path, body=None, timeout=180):
-        req = urllib.request.Request(
+    def _open(self, path, body=None, timeout=180):
+        return urllib.request.urlopen(urllib.request.Request(
             self.url + path, data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key}), timeout=timeout)
+
+    def _call(self, path, body=None, timeout=180):
+        with self._open(path, body, timeout) as r:
             return json.load(r)
+
+    def _steps(self, body):
+        """讓模型一邊寫一邊傳回來：每寫一小段就給一次（那一段的文字和機率），不用等它全部寫完。"""
+        with self._open("/completion", {**body, "stream": True}) as r:
+            for line in r:
+                if line.startswith(b"data: {"):
+                    yield from json.loads(line[6:]).get("completion_probabilities") or []
 
     def close(self):
         if self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(10)
 
-    def breaks(self, tokens, on_progress=None, should_stop=None):
+    def breaks(self, tokens, on_progress=None, should_stop=None, on_sure=None):
         """
         tokens：[(文字, 前面有沒有空格), ...]，一個中文字或一個英文單字。
         回傳每個 token 後面「是一句話結尾」「是句子中的停頓」的機率 [(p, q), ...]。
+        on_sure(a, 機率)：從第 a 個字開始的這幾個字已經確定了（最後一個字是一句話的結尾），不用等全部做完。
         """
         out, i, n = [(0.0, 0.0)] * len(tokens), 0, len(tokens)
         while i < n:
             if should_stop and should_stop():
                 raise InterruptedError
             part = tokens[i:i + WINDOW]
-            got = self._ask(part)
-            if i + len(part) >= n:
+            last, told, seen = i + len(part) >= n, 0, []
+            limit = len(part) - (0 if last else AHEAD)  # 再後面的下一次還會重看，不算確定
+
+            def token(p):
+                nonlocal told
+                seen.append(p)
+                if p[0] >= 0.5 and len(seen) <= limit:
+                    on_sure(i + told, seen[told:])
+                    told = len(seen)
+
+            got = self._ask(part, token if on_sure else None)
+            if last:
                 out[i:] = got
+                if on_sure and told < len(got):
+                    on_sure(i + told, got[told:])
                 break
             # 下一次從這一段最後一個完整的句子後面開始
             safe = range(len(part) - AHEAD, len(part) // 2, -1)
             cut = (next((k for k in safe if got[k - 1][0] >= 0.5), None)
                    or max(safe, key=lambda k: sum(got[k - 1])))
             out[i:i + cut] = got[:cut]
+            if on_sure and told < cut:
+                on_sure(i + told, got[told:cut])
             i += cut
             if on_progress:
                 on_progress(i / n)
@@ -334,7 +358,8 @@ class Reader:
             on_progress(1.0)
         return out
 
-    def _ask(self, part):
+    def _ask(self, part, on_token=None):
+        """on_token(機率)：每決定好一個字就呼叫一次，照順序。"""
         quote = lambda s: json.dumps(s, ensure_ascii=False)  # noqa: E731
         source = "".join((" " if sp and k else "") + t for k, (t, sp) in enumerate(part))
         # 文法：照順序輸出原本的每一個字，字和字之間可以加一個標點
@@ -342,7 +367,7 @@ class Reader:
         prompt = self._call("/apply-template", {
             "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": source}],
             "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
-        res = self._call("/completion", {
+        steps = self._steps({
             "prompt": prompt, "grammar": f"root ::= {rule}\np ::= [{SOFT}{HARD}]?", "temperature": 0,
             "n_predict": len(source) * 3 + 50, "n_probs": 12, "cache_prompt": True})
         ends, pos = {}, 0  # 第幾個字（不算空格）是哪個 token 的結尾
@@ -351,8 +376,8 @@ class Reader:
             ends[pos] = k
         import codecs
         decode = codecs.getincrementaldecoder("utf-8")("ignore").decode  # 少見的字會被拆成好幾個 token
-        out, pos, marked = [(0.0, 0.0)] * len(part), 0, False
-        for step in res["completion_probabilities"]:
+        out, pos, marked, told = [(0.0, 0.0)] * len(part), 0, False, 0
+        for step in steps:
             if pos in ends and not marked:
                 p = q = 0.0
                 for c in step["top_logprobs"]:
@@ -361,12 +386,18 @@ class Reader:
                         p += math.exp(c["logprob"])
                     elif head and head in SOFT:
                         q += math.exp(c["logprob"])
+                while on_token and told < ends[pos]:  # 同一個字可能會算兩次（後面有空格），往下一個字走了才算數
+                    on_token(out[told])
+                    told += 1
                 out[ends[pos]] = (p, q)
             text = decode(bytes(step["bytes"]) if step.get("bytes") else step["token"].encode("utf-8"))
             marked = text.strip()[-1:] in tuple(HARD + SOFT) or (marked and not text.strip())
             pos += sum(1 for ch in text if not ch.isspace() and ch not in HARD + SOFT)
         if pos != sum(len(t) for t, _ in part):
             raise RuntimeError("斷句模型的輸出不完整")
+        while on_token and told < len(out):
+            on_token(out[told])
+            told += 1
         return out
 
 
@@ -401,8 +432,8 @@ class SmartBreaker:
         except Exception as e:  # noqa: BLE001  交給 finish() 回報
             self.error = e
 
-    def finish(self, tokens, report=lambda f: None, should_stop=lambda: False):
-        """回傳 (時間重新對過的句子, 每個字後面的斷句機率)。被中止時丟出 InterruptedError。"""
+    def finish(self, tokens, report=lambda f: None, should_stop=lambda: False, on_sure=None):
+        """on_sure：見 Reader.breaks。回傳 (時間重新對過的句子, 每個字後面的斷句機率)。被中止時丟出 InterruptedError。"""
         self.inbox.put(None)
         total, share = max(1, len(self.heard)), 0.0
 
@@ -414,7 +445,7 @@ class SmartBreaker:
         try:
             reader = Reader(self.root, self.engine_dir, should_stop=should_stop)
             try:
-                breaks = reader.breaks(tokens, tell, should_stop)
+                breaks = reader.breaks(tokens, tell, should_stop, on_sure)
             finally:
                 reader.close()
             while self.thread.is_alive():

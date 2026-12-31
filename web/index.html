@@ -49,19 +49,16 @@ header{display:flex;align-items:center;gap:4px;margin:0 -16px;padding:0 16px;box
 #bTrans,body.home #bOpen{margin-left:8px} #bExport{margin-left:4px}
 body.home :is(#bImport,#bTrans,#bExport){display:none}
 
-/* 辨識進度 */
-#job,#rjob{display:flex;align-items:center;gap:12px;height:32px;margin-left:12px;padding:0 4px 0 12px;background:var(--panel2);border-radius:8px}
-#job[hidden],#rjob[hidden]{display:none}
-#jobText,#rjobText{font-size:12px;white-space:nowrap}
-:is(#job,#rjob) .btn{height:24px;padding:0 8px;border-radius:4px;background:var(--groove)}
+/* 輸出影片、下載新版本的進度 */
+#rjob{display:flex;align-items:center;gap:12px;height:32px;margin-left:12px;padding:0 4px 0 12px;background:var(--panel2);border-radius:8px}
+#rjob[hidden]{display:none}
+#rjobText{font-size:12px;white-space:nowrap}
+#rjob .btn{height:24px;padding:0 8px;border-radius:4px;background:var(--groove)}
 .jbar{width:160px;height:4px;border-radius:2px;background:var(--groove);overflow:hidden}
 .jbar i{display:block;height:100%;width:0;background:var(--solid);transition:width .3s}
 .jbar.indet i{width:30%;animation:indet 1.2s infinite ease-in-out}
-/* 視窗不寬、又正在辨識或輸出：上面的按鈕只留圖示，才放得下 */
-/* 下載模型的說明比較長：早一點把按鈕縮成圖示；視窗很窄就不放進度條（文字裡有百分比） */
-@media(max-width:1480px){body:has(#job.get:not([hidden])) header .btn:not(.small,#bExport){font-size:0;gap:0}}
-@media(max-width:1100px){#job.get .jbar{display:none}}
-@media(max-width:1320px){body:has(#job:not([hidden]),#rjob:not([hidden])) header{& .btn:not(.small,#bExport){font-size:0;gap:0} & .jbar{width:80px}} body:has(#job:not([hidden])):has(#rjob:not([hidden])) .jbar{display:none}}
+/* 視窗不寬、又正在輸出：上面的按鈕只留圖示，才放得下 */
+@media(max-width:1320px){body:has(#rjob:not([hidden])) header{& .btn:not(.small,#bExport){font-size:0;gap:0} & .jbar{width:80px}}}
 @keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
@@ -69,17 +66,17 @@ body.home :is(#bImport,#bTrans,#bExport){display:none}
 /* 動畫。關起來的東西會先淡出，才真的消失（display 也一起延後），淡出時點不到 */
 button,.search,.textin,.spk{transition:background-color .25s,border-color .25s,color .25s,opacity .25s,box-shadow .25s,scale .25s var(--ease)}
 button:active:not(:disabled){scale:.95}
-.modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow,#fontList{transition:opacity var(--t) var(--ease),translate var(--t) var(--ease),scale var(--t) var(--ease),height var(--t) var(--ease),margin-top var(--t) var(--ease),display var(--t) allow-discrete}
+.modal,.menu,.fpanel,#rjob,#bUpd,#replRow,#fontList{transition:opacity var(--t) var(--ease),translate var(--t) var(--ease),scale var(--t) var(--ease),height var(--t) var(--ease),margin-top var(--t) var(--ease),display var(--t) allow-discrete}
 .modal>.card{transition:translate var(--t) var(--ease),scale var(--t) var(--ease)}
-.modal[hidden],.menu[hidden],.fpanel[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden],#replRow[hidden],#fontList[hidden]{opacity:0;pointer-events:none}
-.menu[hidden],#job[hidden],#rjob[hidden],#bUpd[hidden]{translate:0 -8px}
+.modal[hidden],.menu[hidden],.fpanel[hidden],#rjob[hidden],#bUpd[hidden],#replRow[hidden],#fontList[hidden]{opacity:0;pointer-events:none}
+.menu[hidden],#rjob[hidden],#bUpd[hidden]{translate:0 -8px}
 .modal[hidden]>.card,.fpanel[hidden]{translate:0 14px;scale:.97}
 #replRow{height:36px;overflow:hidden}
 #replRow[hidden]{height:0;margin-top:-8px}
 @starting-style{
-  .modal,.menu,.fpanel,#job,#rjob,#bUpd,#replRow,#fontList{opacity:0}
+  .modal,.menu,.fpanel,#rjob,#bUpd,#replRow,#fontList{opacity:0}
   #fontList{height:0}
-  .menu,#job,#rjob,#bUpd{translate:0 -8px}
+  .menu,#rjob,#bUpd{translate:0 -8px}
   .modal>.card,.fpanel{translate:0 14px;scale:.97}
   #replRow{height:0;margin-top:-8px}
 }
@@ -234,6 +231,49 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #mTrans .card{padding-bottom:0}
 #mTrans .actions{position:sticky;bottom:0;margin-top:16px;padding:16px 0 24px;background:var(--panel);border-top:1px solid var(--line)}
 #mTrans .actions .note{margin:0 auto 0 0;line-height:20px}
+/* 產生字幕的進度：中間是影片的波形，藍線是聽到哪裡 */
+#mJob .card{width:720px;outline:0;overflow:visible}
+.jhead{display:flex;align-items:baseline;justify-content:space-between;gap:24px}
+#mJob h3{flex:none;max-width:70%;margin:0;font-size:24px;line-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jFile{color:var(--dim);line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jMeta{margin:4px 0 0;min-height:20px;font-size:14px;line-height:20px;color:var(--sub);font-variant-numeric:tabular-nums}
+#jStage{position:relative;height:var(--jh,216px);margin-top:20px;border-radius:8px;background:var(--bg);overflow:hidden}
+#jBig{position:absolute;inset:20px 24px auto;text-align:center;text-wrap:balance;transition:opacity var(--t) var(--ease)}
+#jBig b{display:block;font-size:32px;line-height:44px;font-weight:600;font-variant-numeric:tabular-nums}
+#jBig span{display:block;margin-top:4px;font-size:14px;line-height:20px;color:var(--sub);overflow-wrap:anywhere}
+#jCut{position:absolute;left:0;top:8px;width:100%;height:96px;transition:opacity var(--t) var(--ease);mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
+#jCut canvas{position:absolute;top:0;height:100%}
+#jCut canvas:nth-child(2){opacity:.35}
+#jStage #jCut .at{top:10px;height:76px}
+#jBig.off,#jCut.off,#jStage .cap,.jrow .at,#jNow.off,#jEnd.off{opacity:0}
+#jStage .cap{position:absolute;left:0;top:8px;width:100%;height:96px;translate:0 8px;transition:opacity var(--t) var(--ease),translate var(--t) var(--ease)}
+#jStage .cap.on{opacity:1;translate:0}
+#jRows{position:absolute;inset:0;transition:translate var(--t) var(--ease),opacity var(--t) var(--ease)}
+#jStage.wait #jRows{translate:0 -36px} #jStage.gone #jRows{opacity:0}
+.jrow{position:absolute;left:24px;right:24px;display:flex;align-items:center;gap:8px;color:var(--sub);transition:color .25s}
+.jrow.on{color:var(--text)}
+.jrow span{width:88px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jrow .dot{flex:none;width:8px;height:8px;border-radius:50%}
+.jwave{position:relative;flex:1;height:100%}
+.jwave canvas{position:absolute;inset:0;width:100%;height:100%}
+.jwave .lit,.jwave .at,#jNow{transition:clip-path .8s var(--ease),translate .8s var(--ease),opacity var(--t) var(--ease)}
+#jStage .at{position:absolute;left:-6px;top:-12px;width:12px;height:calc(100% + 20px);color:var(--accent)}
+#jStage .at::before{content:"";position:absolute;inset:0 0 auto;height:7px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)}
+#jStage .at::after{content:"";position:absolute;left:5px;top:4px;bottom:0;width:2px;background:currentColor}
+.jrow.on .at.show{opacity:1}
+#jNow,#jEnd{position:absolute;bottom:12px;font:12px/16px var(--mono)}
+#jNow{left:-40px;width:80px;text-align:center} #jEnd{right:24px;color:var(--dim);transition:opacity var(--t)}
+#jSteps{list-style:none;display:flex;gap:8px;margin:20px 0 0;padding:0}
+#jSteps li{flex:1;color:var(--dim);line-height:20px;transition:color .25s}
+#jSteps li.done{color:var(--sub)} #jSteps li.on{color:var(--text);font-weight:600}
+#jSteps .jbar{width:auto;margin-bottom:8px}
+#jSteps .jbar i{border-radius:2px;transition:width .8s var(--ease)}
+#jSteps .jbar.indet i{width:40%}
+#mJob.bad #jSteps li.on i{background:var(--warn)}
+#mJob .actions span{flex:1;min-width:0;color:var(--dim);line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mJob .btn[hidden]{display:none}
+#mJob .actions.ask span{font-size:14px;color:var(--text)}
+#mJob.bad :is(#jBig,.actions span){user-select:text}
 .swt{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:#45474d;position:relative;cursor:pointer;transition:background-color .2s}
 .swt::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .2s var(--ease),background-color .2s}
 .swt:checked{background:var(--solid)}
@@ -408,11 +448,6 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <button class="btn quiet" id="bHome" title="回到我的專案">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>我的專案</button>
     <div class="fname" id="fname"></div>
-    <div id="job" hidden>
-      <span id="jobText">準備中…</span>
-      <div class="jbar" id="jobBar"><i></i></div>
-      <button class="btn small" id="jobStop">停止</button>
-    </div>
     <div id="rjob" hidden>
       <span id="rjobText">準備中…</span>
       <div class="jbar" id="rjobBar"><i></i></div>
@@ -564,6 +599,23 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <button class="btn" data-close>取消</button>
       <button class="btn primary" id="optGo">開始辨識</button>
     </div>
+  </div>
+</div>
+
+<!-- 正在產生字幕 -->
+<div class="modal" id="mJob" hidden>
+  <div class="card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="jTitle">
+    <div class="jhead"><h3 id="jTitle"></h3><span id="jFile"></span></div>
+    <p id="jMeta"></p>
+    <div id="jStage">
+      <div id="jBig" class="off"><b></b><span></span></div>
+      <canvas class="cap"></canvas><canvas class="cap"></canvas>
+      <div id="jCut" class="off"><canvas></canvas><canvas></canvas><i class="at"></i></div>
+      <div id="jRows"></div>
+      <span id="jNow" class="off"></span><span id="jEnd" class="off"></span>
+    </div>
+    <ol id="jSteps"></ol>
+    <div class="actions"><span id="jNote"></span><button class="btn" id="jStop">停止</button><button class="btn primary" id="jGo" hidden></button></div>
   </div>
 </div>
 
@@ -3092,69 +3144,279 @@ $("#optGo").onclick = async () => {
   setSpeakers(speakers); S.got = 0; S.rev = 0; S.keep = keep.slice();
   S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
+  openJob(picked, opts.cuts);
   poll();
 };
-$("#jobStop").onclick = async () => { S.stopping = true; $("#jobText").textContent = "正在停止…"; await api.post("/api/stop", {}).catch(() => {}); };
 let jobStart = 0;
 async function poll(){
   let d;
-  try { d = await api.get(`/api/job?since=${S.got}&rev=${S.rev}`); }
+  try { d = await api.get(`/api/job?since=${S.got}&rev=${S.rev}&cut=${jCut ? jCut.got : 0}`); }
   catch (e) { setTimeout(poll, 1000); return; }
   if (d.rev !== S.rev){  // 智慧斷句完成：字幕整批換掉
     S.rev = d.rev; S.got = 0; S.lines = S.keep.slice(); S.sel = -1;
   }
   if (d.lines.length){
     S.got += d.lines.length;
-    S.lines.push(...d.lines);
+    S.lines.push(...d.lines); S.said = d.lines[d.lines.length - 1];
     if (S.spk.length) S.lines.sort((a, b) => a.start - b.start);  // 第二個人開始，字幕會插在前面的字幕中間
     renderList(); draw();
     if (!multi()) glideScroll(list, 1e9);
     else { const k = S.lines.indexOf(d.lines[d.lines.length - 1]), row = list.querySelector(`.row[data-i="${k}"]`); if (row) showRow(row); }
   }
-  const bar = $("#jobBar");
-  $("#job").classList.toggle("get", d.status === "loading" && d.download != null);
-  if (S.stopping){ if (d.status === "loading" || d.status === "running") return setTimeout(poll, 200); }  // 等它停下來，「正在停止…」不要被蓋掉
-  else if (d.status === "running"){
-    if (!jobStart && d.progress > 0) jobStart = performance.now() - 1;
-    bar.classList.remove("indet");
-    bar.firstElementChild.style.width = (d.progress * 100) + "%";
-    let eta = "";
-    if (jobStart && d.progress > 0.03){
-      const el = (performance.now() - jobStart) / 1000; eta = " · 約剩 " + fmtDur(el / d.progress - el);
-    }
-    $("#jobText").textContent = `${d.stage || "辨識中"}${d.who ? "：" + d.who : ""} ${Math.round(d.progress * 100)}%${eta}`;
-  } else if (d.status === "loading"){
-    const known = d.download != null;  // 正在下載模型，知道下載了幾成
-    bar.classList.toggle("indet", !known); bar.firstElementChild.style.width = known ? (d.download * 100) + "%" : "";
-    $("#jobText").textContent = d.message;
-  }
-  if (d.status === "loading" || d.status === "running") setTimeout(poll, 400);
-  else finishJob(d);
+  if (d.status !== "loading" && d.status !== "running") return finishJob(d);
+  if (!jobStart && d.progress > 0) jobStart = performance.now() - 1;
+  showJob(d);
+  setTimeout(poll, S.stopping ? 200 : 400);
 }
 function finishJob(d){
   S.busy = false; setBusyUI(); projDirty(true);
-  if (d.status === "stopped" && !d.total){  // 還沒辨識出字幕就停止：回到按「產生字幕」之前的樣子，檔案也沒有動過
+  if (d.status !== "done" && !d.total){  // 還沒辨識出字幕就停止或失敗：回到按「產生字幕」之前的樣子，檔案也沒有動過
     restore(S.before.snap); S.undo = S.before.undo; S.redo = S.before.redo;
     updateUndo(); renderList(); draw(); refreshCap();
+    if (d.status === "error") return failJob(d);
+    closeJob();
     return toast(S.lines.length ? "已停止，原本的字幕沒有變" : "已停止");
   }
   const out = basename(srtPath());
   if (d.status === "done" || d.status === "stopped"){
+    closeJob();
     const n = S.lines.length, note = d.note ? "。" + d.note : "";
     if (d.spare) tellSpare(d.status === "done" ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
     else toast(d.status === "done" ? `完成！共 ${n} 句，已存成 ${out}${note}` : `已停止，辨識好的 ${n} 句已存成 ${out}`);
     setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
   }
-  else { toast("辨識失敗：" + d.message, true); if (S.spk.length && S.lines.length) scheduleSave(); }  // 已經辨識好的先存起來
+  else { failJob(d); scheduleSave(); }  // 已經辨識好的先存起來
   renderList(); draw();
 }
+
+// ---- 進度視窗：開始辨識就打開，做完自動關閉；失敗的話留著，看得到原因 ----
+const JOB_STEPS = ["準備模型", "讀取聲音", "辨識聲音", "智慧斷句", "對齊剪接點"], [J_MODEL, J_SOUND, J_LISTEN, J_SPLIT, J_ALIGN] = [0, 1, 2, 3, 4];
+let jRows = [], jSaid = null, jAsk = false;  // 每條波形、畫面上那句字幕、正在問要不要停止
+const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
+  if (el.textContent === text) return;
+  el.textContent = text; el.animate([{opacity: 0}, {opacity: 1}], {duration: 350, easing: "ease-out"});
+};
+const timeLeft = s => s < 60 ? "剩不到 1 分鐘" : s < 3600 ? `大約還要 ${Math.round(s / 60)} 分鐘` : `大約還要 ${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分鐘`;
+function openJob(picked, cuts){
+  const many = picked.length > 1, step = picked.length > 2 ? 32 : 48, high = many ? step - (step > 32 ? 8 : 4) : 64;
+  $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 124 + step * picked.length) : 216) + "px");
+  $("#jFile").textContent = $("#fname").textContent;
+  $("#jSteps").replaceChildren(...JOB_STEPS.slice(0, cuts ? 5 : 4).map(name => {
+    const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}`; return li;
+  }));
+  jRows = (picked.length ? picked : [null]).map((t, i) => {
+    const row = document.createElement("div"); row.className = "jrow";
+    row.style.top = (many ? 100 + i * step : 112) + "px"; row.style.height = high + "px";
+    row.innerHTML = (many ? `<i class="dot" style="background:${t.color}"></i><span>${esc(t.name)}</span>` : "") +
+      '<div class="jwave"><canvas></canvas><canvas class="lit"></canvas><i class="at"></i></div>';
+    return {t, row, wave: row.querySelector(".jwave"), lit: row.querySelector(".lit"), at: row.querySelector(".at"), peaks: undefined};
+  });
+  $("#jRows").replaceChildren(...jRows.map(r => r.row));
+  document.querySelectorAll("#jStage .cap").forEach(c => c.classList.remove("on"));
+  jSaid = jCut = null; jAsk = false; $("#mJob").classList.remove("bad"); $("#jStage").classList.remove("gone");
+  video.pause(); closeStyle();  // 後面的畫面接下來都不能操作
+  document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = true);
+  $("#mJob").hidden = false; $("#mJob .card").focus({preventScroll: true});
+  showJob({step: J_MODEL, part: null, progress: 0, heard: 0, turn: 0, who: "", download: null});
+}
+function closeJob(){
+  $("#mJob").hidden = true; jCut = null;
+  document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = false);
+}
+function showJob(d){
+  const {step, download: get} = d, n = S.got, who = jRows.length > 1 || (S.spk.length > 1 && d.who) ? d.who : "";
+  const listening = step === J_LISTEN, after = step > J_LISTEN;
+  if (S.stopping){
+    jSet($("#jTitle"), "正在停止"); jSet($("#jMeta"), n ? "辨識好的字幕會留下來" : "原本的字幕不會變");
+  } else {
+    jSet($("#jTitle"), get ? "正在下載模型" : ["正在載入模型", who ? `正在讀取${who}的聲音` : "正在讀取聲音", who ? `正在辨識${who}的聲音` : "正在辨識聲音",
+      who ? `正在幫${who}重新斷句` : "正在重新斷句", "正在對齊剪接點"][step]);
+    const spent = (performance.now() - jobStart) / 1000, left = jobStart && d.progress > 0.03 ? timeLeft(spent / d.progress - spent) : "";
+    const about = get ? get.tail || (get.size ? "正在估計還要多久" : "正在準備下載") : step === J_MODEL ? "載入好就會開始聽" : step === J_SOUND ? "讀好就會開始聽" : step === J_ALIGN ? "快好了" : left || "正在估計還要多久";
+    const many = jRows.length > 1 && step > J_MODEL && step < J_ALIGN;
+    jSet($("#jMeta"), (many ? `第 ${d.turn + 1} 個人，共 ${jRows.length} 個人，` : "") + (step === J_SPLIT ? (many ? "" : `${n} 句都聽完了，`) + "正在決定要切在哪裡，" : "") + about);
+  }
+  // 五個步驟
+  [...$("#jSteps").children].forEach((li, i) => {
+    const on = i === step, part = i < step ? 1 : on ? get ? get.share : d.part : 0, bar = li.firstElementChild;
+    li.className = on ? "on" : i < step ? "done" : "";
+    bar.classList.toggle("indet", part === null); bar.firstElementChild.style.width = part === null ? "" : part * 100 + "%";
+  });
+  // 中間的大字：下載了多少、一共有幾句
+  const big = get && get.size ? [get.size, "第一次使用才要下載" + (get.of > 1 ? `，這是第 ${get.nth} 個，共 ${get.of} 個` : "")]
+    : step === J_ALIGN ? [`${n} 句`, "正在看影片換畫面的時間"] : null;
+  $("#jBig").classList.toggle("off", !big);
+  if (big){ $("#jBig b").textContent = big[0]; $("#jBig span").textContent = big[1]; }
+  // 波形：聽過的是亮的，藍線是聽到哪裡
+  const all = dur(), at = listening && all ? clamp(d.heard / all, 0, 1) : 0;
+  jRows.forEach((r, i) => {
+    const mine = i === d.turn && step > J_MODEL, heard = step === J_ALIGN || i < d.turn || (mine && after) ? 1 : mine ? at : 0;
+    drawJobWave(r, all);
+    r.row.classList.toggle("on", mine || jRows.length < 2); r.at.classList.toggle("show", mine && listening);
+    r.lit.style.clipPath = `inset(0 ${(1 - heard) * 100}% 0 0)`; r.at.style.translate = heard * r.wave.clientWidth + "px";
+  });
+  const now = $("#jNow"), row = jRows[Math.min(d.turn, jRows.length - 1)];
+  now.classList.toggle("off", !listening); $("#jEnd").classList.toggle("off", !all || step < J_LISTEN || (listening && at > 0.88));
+  if (listening) now.textContent = fmtDur(at * all);
+  now.style.translate = 24 + row.wave.offsetLeft + at * row.wave.clientWidth + "px"; $("#jEnd").textContent = fmtDur(all);
+  const l = listening && n ? S.said : null;
+  $("#jStage").classList.toggle("wait", !big && step < J_LISTEN && jRows.length < 2);
+  sayLine(l); showCut(step === J_SPLIT ? d : null);
+  jobButtons();
+}
+// 波形縮成幾根細柱。平均音量幾乎都差不多，所以把最小聲到最大聲拉開，才看得出高低
+function drawJobWave(r, all){
+  const p = r.t && PEAKS.get(tkey(r.t)), w = r.wave.clientWidth, h = r.wave.clientHeight;
+  if (r.peaks === p && r.w === w && r.all === all) return;
+  r.peaks = p; r.w = w; r.all = all;
+  const bars = Math.floor(w / 4), off = r.t && r.t.offset || 0, v = new Array(bars).fill(0);
+  if (p && all) for (let k = 0; k < bars; k++){
+    const a = Math.max(0, Math.floor((k / bars * all - off) * p.rate)), b = Math.min(p.peaks.length, Math.floor(((k + 1) / bars * all - off) * p.rate));
+    let sum = 0; for (let i = a; i < b; i++) sum += p.peaks[i];
+    if (b > a) v[k] = sum / (b - a);
+  }
+  const order = [...v].sort((a, b) => a - b), low = order[Math.floor(bars * 0.05)] * 0.55, top = order[Math.floor(bars * 0.98)];
+  r.wave.querySelectorAll("canvas").forEach((cv, i) => {
+    const c = fitCanvas(cv, w, h); c.fillStyle = i ? "#c9cbd1" : "#4a4c52"; c.beginPath();
+    v.forEach((x, k) => { const b = Math.max(4, (top > low ? clamp((x - low) / (top - low), 0, 1) : 0) * h); c.roundRect(k * 4, (h - b) / 2, 2, b, 1); });
+    c.fill();
+  });
+}
+function fitCanvas(cv, w, h){
+  const k = window.devicePixelRatio || 1; cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const c = cv.getContext("2d"); c.scale(k, k); return c;
+}
+// 剛聽到的那句，用使用者自己的字幕樣式畫出來；兩張輪流淡入淡出
+function sayLine(l){
+  if (l === jSaid) return;
+  jSaid = l;
+  const [a, b] = document.querySelectorAll("#jStage .cap"), next = a.classList.contains("on") ? b : a, w = a.clientWidth, h = a.clientHeight;
+  a.classList.remove("on"); b.classList.remove("on");
+  if (!l) return;
+  const c = fitCanvas(next, w, h), st = {...CAP, color: colorOf(l), size: 40 / h * 100, x: 50, pos: 0}, L = capLayout(c, l.text, w, h, st);
+  if (!L) return;
+  drawCaption(c, l.text, w, h, {...st, pos: Math.max(0, (h - L.box.h) / 2 / h * 100)});
+  next.classList.add("on");
+}
+// 智慧斷句的動畫：連在一起的話往左走，走到藍線就切開一句。左邊切好的是亮的，右邊還沒切的是暗的。
+// 切的是模型真的決定好的句子。它想得比動畫快，所以會在右邊看不到的地方跳過一些，一直演最新的
+const CUT_SIZE = 32, CUT_AT = 408, CUT_LEFT = 28, CUT_RIGHT = 10;  // 字的大小、藍線的位置、切開時左右各讓開多少
+const cjkGap = /(?<=[^\x00-\x7f]) (?=[^\x00-\x7f])/;  // 中文字中間的空格：還沒切的時候是連在一起的
+let jCut = null;  // got 拿到第幾句；queue 還沒排進畫面的句子；rest 還沒切的字；parts 畫面上的字；phase 現在在做什麼
+function showCut(d){
+  const box = $("#jCut"), fresh = d && !jCut;
+  box.classList.toggle("off", !d);
+  if (!d) return void (jCut = null);
+  if (fresh){
+    const w = box.clientWidth, h = box.clientHeight, [a, b] = box.querySelectorAll("canvas");
+    a.style.cssText = `left:0;width:${CUT_AT}px`; b.style.cssText = `left:${CUT_AT}px;width:${w - CUT_AT}px`;
+    box.querySelector(".at").style.left = CUT_AT - 6 + "px";
+    jCut = {got: 0, queue: [], rest: "", parts: [], phase: "wait", p: 0, len: 1, w, h, last: 0, dirty: true,
+            color: multi() ? jRows[d.turn].t.color : CAP.color, ctx: [fitCanvas(a, CUT_AT, h), fitCanvas(b, w - CUT_AT, h)]};
+    const c = jCut.ctx[0]; c.font = capFont(CAP, CUT_SIZE); jCut.space = c.measureText(" ").width;
+  }
+  const k = jCut; k.got += d.split.length; k.queue.push(...d.split); k.rest = d.rest;
+  if (d.split.length && k.parts.length && !k.parts.at(-1).sure) k.parts.pop();  // 知道這幾個字怎麼切了：同樣的位置換成切好的
+  fillCut();
+  if (fresh) requestAnimationFrame(cutTick);
+}
+// 右邊快要沒有字了就接下一句；看不到的地方才跳過
+function fillCut(){
+  const k = jCut, end = () => { const z = k.parts.at(-1); return z && !z.done ? z.to + z.w : CUT_AT + CUT_RIGHT; };
+  while (end() < k.w + 320){
+    if (!k.queue.length){ if (k.rest && k.parts.at(-1)?.sure !== false) cutPart(k.rest.split(cjkGap).join(""), false); return; }
+    if (end() >= k.w && k.queue.length > 3) k.queue.splice(0, k.queue.length - 3);
+    k.queue.shift().split(cjkGap).forEach((t, i, all) => cutPart(t, true, i === all.length - 1));
+  }
+}
+function cutPart(text, sure, last = false){
+  const k = jCut, m = k.ctx[0], gap = CUT_SIZE * CAP.gap;
+  m.font = capFont(CAP, CUT_SIZE); m.letterSpacing = gap + "px";
+  const w = m.measureText(text).width, fw = w * 1.08 + CUT_SIZE * 2;
+  // 字、字後面的光和陰影、底色分開放：畫的時候先畫全部的底色，再畫光，最後畫字，才不會蓋到前一段的字
+  const at = more => {
+    const st = {...CAP, color: k.color, size: CUT_SIZE / k.h * 100, x: 50, pos: 0, ...more}, L = capLayout(m, text, fw, k.h, st);
+    return L && {...st, pos: Math.max(0, (k.h - L.box.h) / 2 / k.h * 100)};
+  };
+  const layer = more => { const cv = document.createElement("canvas"); drawCaption(fitCanvas(cv, fw, k.h), text, fw, k.h, at({bar: 0, ...more})); return cv; };
+  if (!at()) return;
+  const layers = [...(CAP.glow || CAP.shadow ? [layer()] : [null]), layer({glow: 0, shadow: 0})], bar = CAP.bar ? capLayout(m, text, fw, k.h, at()).box : null;
+  const z = k.parts.at(-1), x = p => !z || z.done ? CUT_AT + CUT_RIGHT : z[p] + z.w + (/[\x00-\x7f]$/.test(z.text) || /^[\x00-\x7f]/.test(text) ? k.space : 0);
+  k.parts.push({text, sure, last, w, layers, bar, fw, off: (w - gap - fw) / 2, from: x("from"), to: x("to"), done: false}); k.dirty = true;
+}
+function cutPhase(name, len){ const k = jCut; k.parts.forEach(z => z.from = z.to); k.phase = name; k.p = 0; k.len = len; }
+function cutNext(){
+  const k = jCut, a = k.parts.findIndex(z => !z.done), b = k.parts.findIndex(z => !z.done && z.last);
+  if (k.phase === "go"){  // 走到藍線了：切開。句子裡的空格也在這時候張開
+    cutPhase("cut", 400);
+    k.parts.forEach((z, i) => { if (i > b) z.to += CUT_RIGHT; else { z.to -= CUT_LEFT + k.space * (b - Math.max(i, a)); z.done = true; } });
+  } else if (k.phase === "cut") cutPhase("hold", 300);
+  else if (b >= 0){
+    k.parts = k.parts.filter(z => z.to + z.w > -CUT_SIZE);
+    const z = k.parts.find(z => !z.done && z.last), far = z.to + z.w - CUT_AT;
+    cutPhase("go", 550 + far / 0.64);
+    k.parts.forEach(z => z.to -= far); fillCut();
+  } else if (k.phase !== "wait") cutPhase("wait", 1);
+}
+function cutTick(t){
+  const k = jCut; if (!k) return;
+  k.p += k.last ? Math.min(50, t - k.last) : 0; k.last = t;
+  if (k.p >= k.len || k.phase === "wait") cutNext();
+  if (k.dirty || k.phase === "go" || k.phase === "cut"){
+    const f = 1 - (1 - Math.min(1, k.p / k.len)) ** 3; k.dirty = false;
+    k.ctx.forEach((c, i) => {
+      const left = i * CUT_AT, wide = i ? k.w - CUT_AT : CUT_AT; c.clearRect(0, 0, wide, k.h);
+      const seen = k.parts.map(z => [z, z.from + (z.to - z.from) * f + z.off - left]).filter(([z, x]) => x < wide && x + z.fw > 0);
+      if (CAP.bar){  // 底色連成一片，一次塗完，重疊的地方才不會變深
+        c.globalAlpha = CAP.bar; c.fillStyle = partColor({...LOOK0, ...CAP, color: k.color}, "bar"); c.beginPath();
+        for (const [{bar: b}, x] of seen) c.roundRect(x + b.x, b.y, b.w, b.h, CUT_SIZE * 0.15);
+        c.fill(); c.globalAlpha = 1;
+      }
+      for (const j of [0, 1]) for (const [z, x] of seen) if (z.layers[j]) c.drawImage(z.layers[j], x, 0, z.fw, k.h);
+    });
+  }
+  requestAnimationFrame(cutTick);
+}
+// 停止：還沒有字幕就直接停；有的話先問一次。「繼續辨識」放在原本「停止」的位置，不小心連點兩下也不會停掉
+function jobButtons(){
+  const bad = $("#mJob").classList.contains("bad"), box = $("#mJob .actions"), ask = jAsk && !S.stopping && !bad;
+  if (!bad) jSet($("#jNote"), S.stopping ? "停好會自動關閉" : ask ? `要停止嗎？已經辨識好的 ${S.got} 句會留下來` : "做完會自動關閉");
+  $("#jStop").hidden = bad; $("#jStop").disabled = !!S.stopping;
+  $("#jGo").hidden = !(ask || bad); $("#jGo").textContent = bad ? "關閉" : "繼續辨識";
+  if (box.classList.contains("ask") !== ask){
+    box.classList.toggle("ask", ask);
+    box.querySelectorAll(".btn").forEach(b => b.animate([{opacity: 0}, {opacity: 1}], {duration: 250, easing: "ease-out"}));
+  }
+}
+$("#jStop").onclick = async () => {
+  if (S.stopping) return;
+  if (S.got && !jAsk){ jAsk = true; jobButtons(); return $("#jGo").focus(); }  // 再按到空白鍵也是繼續
+  S.stopping = true; jAsk = false; jobButtons(); jSet($("#jTitle"), "正在停止");
+  await api.post("/api/stop", {}).catch(() => {});
+};
+$("#jGo").onclick = () => { if ($("#mJob").classList.contains("bad")) return closeJob(); jAsk = false; jobButtons(); $("#mJob .card").focus(); };
+function failJob(d){
+  const who = d.who && d.message.startsWith(d.who + "：") ? d.who + "：" : "", msg = d.message.slice(who.length);
+  const why = msg.match(/^([^，。：]{2,14})[，：](.+)$/s), n = d.total;  // 前半句當標題，後半句是說明
+  S.stopping = jAsk = false; $("#mJob").classList.add("bad");
+  jSet($("#jTitle"), "沒有完成"); jSet($("#jMeta"), n ? `已經辨識好的 ${n} 句還在` : S.lines.length ? "原本的字幕沒有變" : "");
+  $("#jBig b").textContent = who + (why ? why[1] : ["模型沒有準備好", "聲音讀不到", "辨識到一半停住了", "斷句沒有完成", "剪接點沒有對齊"][d.step]);
+  $("#jBig span").textContent = why ? why[2] : msg;
+  $("#jBig").classList.remove("off"); $("#jStage").classList.remove("wait"); sayLine(null); showCut(null);
+  $("#jStage").classList.toggle("gone", $("#jBig").offsetHeight > 84);  // 原因很長的話，波形讓位
+  jRows.forEach(r => r.at.classList.remove("show")); $("#jNow").classList.add("off"); $("#jEnd").classList.add("off");
+  [...$("#jSteps").children].forEach((li, i) => {
+    li.className = i === d.step ? "on" : i < d.step ? "done" : "";
+    li.firstElementChild.classList.remove("indet"); li.querySelector("i").style.width = i <= d.step ? "100%" : "0";
+  });
+  $("#jNote").textContent = "詳細紀錄在 " + d.log; $("#jNote").title = d.log;
+  jobButtons();
+}
 function setBusyUI(){
-  $("#job").hidden = !S.busy;
   $("#bTrans").disabled = S.busy || !S.path;
   $("#bOpen").disabled = S.busy; updateImport();
   ["#bAdd", "#bSplit", "#bMerge", "#bDel", "#bSetStart", "#bSetEnd"].forEach(s => $(s).disabled = S.busy);
   updateUndo();
-  if (S.busy){ $("#jobText").textContent = "準備中…"; $("#jobBar").classList.add("indet"); }
 }
 
 // ================= 我的詞庫 =================
@@ -3324,6 +3586,14 @@ for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
 }, true);
 // 空白鍵只用來播放／暫停。打字的地方、勾選框、下拉選單和跳出來的視窗維持原本的用法
 const ownSpace = el => el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && el.type !== "range") || !!el.closest?.(".modal:not([hidden])");
+const jobOpen = () => !$("#mJob").hidden;
+document.addEventListener("keydown", e => {  // 正在產生字幕：Esc 不會關掉視窗，其他快捷鍵都沒有作用
+  if (!jobOpen()) return;
+  e.stopImmediatePropagation();
+  if (e.key === "Escape" && !$("#jGo").hidden) $("#jGo").click();  // 問要不要停止時＝繼續辨識；失敗時＝關閉
+  else if (/^F\d+$/.test(e.code) || ((e.ctrlKey || e.metaKey) && e.code !== "KeyC")) e.preventDefault();
+  else if (e.key === " " && e.target.tagName !== "BUTTON") e.preventDefault();
+}, true);
 const plainSpace = e => (e.key === " " || e.code === "Space") && !e.ctrlKey && !e.altKey && !e.metaKey;
 for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
   if (!plainSpace(e) || ownSpace(e.target)) return;
@@ -3479,11 +3749,12 @@ showKeys();
 
 // 拖放檔案（實際的檔案路徑由視窗程式處理）
 let dragDepth = 0;
-document.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+document.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; if (!jobOpen()) document.body.classList.add("dragging"); });
 document.addEventListener("dragleave", () => { if (--dragDepth <= 0){ dragDepth = 0; document.body.classList.remove("dragging"); } });
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", async e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  if (jobOpen()) return toast("正在產生字幕，完成後再拖進來");
   const files = e.dataTransfer.files, names = [...files].map(f => f.name);
   if (!names.length || !py()) return;
   chrome.webview.postMessageWithAdditionalObjects("FilesDropped", files);  // 先把檔案交給 pywebview，才問得到完整的位置

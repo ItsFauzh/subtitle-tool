@@ -48,11 +48,12 @@ def stoppable(stop):
 class Meter:
     """
     一段下載的進度，可以包含好幾個檔案。total：全部有多大，不知道就填 0（開始下載後才會知道）。
+    nth、of：這是第幾個模型、一共要下載幾個。
     should_stop()：使用者按了停止。是的話，下一次回報進度時丟出 InterruptedError，下載就會中斷。
     """
 
-    def __init__(self, label, total=0, clock=time.monotonic, should_stop=lambda: False):
-        self.label, self.total, self.clock, self.should_stop = label, total, clock, should_stop
+    def __init__(self, total=0, nth=1, of=1, clock=time.monotonic, should_stop=lambda: False):
+        self.total, self.nth, self.of, self.clock, self.should_stop = total, nth, of, clock, should_stop
         self.lock = threading.Lock()
         self.finished = self.current = 0  # 前面的檔案、目前這個檔案，各下載了多少
         self.moved = clock()              # 上次收到東西是什麼時候
@@ -110,28 +111,24 @@ class Meter:
 
         return Bar
 
-    def share(self):
-        """下載了幾成（0～1）；還不知道總共多大（或很小）的話是 None。"""
-        with self.lock:
-            return min(1.0, (self.finished + self.current) / self.total) if self.total > SMALL else None
-
-    def text(self):
-        """「正在下載 Breeze：1.2／2.9 GB（41%），大約還要 6 分鐘」"""
+    def state(self):
+        """
+        給介面顯示的：{"size": "1.2／2.9 GB", "share": 0.41, "tail": "大約還要 6 分鐘", "nth": 第幾個, "of": 共幾個}
+        還不知道總共多大（或很小）的話，size 是空的、share 是 None。
+        """
         with self.lock:
             now, done = self.clock(), self.finished + self.current
             since, before = self.marks[0]
             speed = (done - before) / (now - since) if now - since >= 5 else 0
             total, stalled = self.total, now - self.moved >= STALLED
-        name = f" {self.label}" if self.label[:1].isascii() else self.label  # 英文名稱前面空一格
         if total and done >= total:
-            tail = ""  # 都收到了，正在寫進硬碟
+            tail = "下載好了，正在存進硬碟"
         elif stalled:
-            tail = "，沒有進度，請檢查網路"
+            tail = "沒有進度，請檢查網路"
         elif speed > 0 and total:
-            tail = "，" + _remaining((total - done) / speed)
+            tail = _remaining((total - done) / speed)
         else:
             tail = ""
-        if total <= SMALL:
-            return f"正在準備下載{name}{tail or '…'}"
-        share = "" if stalled and done < total else f"（{min(99 if done < total else 100, int(done / total * 100))}%）"
-        return f"正在下載{name}：{done / GB:.1f}／{total / GB:.1f} GB{share}{tail}"
+        known = total > SMALL
+        return {"size": f"{done / GB:.1f}／{total / GB:.1f} GB" if known else "", "share": min(1.0, done / total) if known else None,
+                "tail": tail, "nth": self.nth, "of": self.of}

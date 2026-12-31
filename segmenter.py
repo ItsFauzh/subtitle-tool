@@ -13,6 +13,7 @@
 斷句方式有兩種：LineBuilder（句首的「哇、欸、OK」可以自己一句）、FlowBuilder（一口氣一句，預設）。
 """
 
+import copy
 import math
 import re
 
@@ -593,14 +594,51 @@ class _Collector(LineBuilder):
         return []
 
 
-def spoken_tokens(sentences):
-    """把辨識結果拆成一個一個字（英文是一個單字），給智慧斷句用：[(文字, 前面有沒有空格), ...]。"""
+def spoken_units(sentences):
+    """把辨識結果拆成一個一個字（英文是一個單字）。"""
     c = _Collector()
     for words in sentences:
         for k, (text, start, end) in enumerate(words):
             c.add_word(text, start, end, seg_first=(k == 0))
     c.finish()
-    return [(u.text, u.space) for u in c.all]
+    return c.all
+
+
+def spoken_tokens(units):
+    """給智慧斷句用：[(文字, 前面有沒有空格), ...]。"""
+    return [(u.text, u.space) for u in units]
+
+
+class Draft:
+    """
+    智慧斷句一邊決定，一邊算出會切成哪幾句。給進度視窗的動畫看的，用和字幕一樣的規則切；
+    時間還沒重新對過，所以有些地方會和最後的字幕不一樣。units：spoken_units() 的結果。
+    """
+
+    def __init__(self, units, max_chars=16, convert=lambda s: s, solo=False):
+        self.units, self.convert, self.breaks, self.at = units, convert, [], 0  # at：前面這幾個字已經切好了
+        self.builder = LineBuilder(max_chars, convert, [], solo=True) if solo else FlowBuilder(max_chars, convert, [])
+
+    def add(self, breaks):
+        """接下來這幾個字後面的斷句機率。回傳 (新切好的幾句, 接下來還沒切的字)。"""
+        self.breaks += breaks
+        units = [copy.copy(u) for u in self.units[self.at:len(self.breaks)]]
+        for u, b in zip(units, settle_breaks(spoken_tokens(units), self.breaks[self.at:])):
+            u.sem = b
+        spans = self.builder._split(units) if units else []
+        if len(self.breaks) < len(self.units):
+            spans = spans[:-1]  # 最後一句可能還會和後面的字接在一起，下次再說
+        lines = [self.builder._make_line(units[i:j], (i, j) in self.builder.alone)["text"] for i, j in spans]
+        if spans:
+            self.builder.last = units[spans[-1][1] - 1]
+            self.at += spans[-1][1]
+        return lines, run_on(self.units[self.at:self.at + 40], self.convert)
+
+
+def run_on(units, convert=lambda s: s):
+    """還沒斷句的字連在一起的樣子。"""
+    return convert("".join((" " if k and (u.space or u.ascii != units[k - 1].ascii) else "") + u.text + u.tail
+                           for k, u in enumerate(units)))
 
 
 def settle_breaks(tokens, breaks):

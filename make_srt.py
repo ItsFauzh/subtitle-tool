@@ -35,7 +35,8 @@ from opencc import OpenCC  # noqa: E402
 import lexicon  # noqa: E402
 import mcwords  # noqa: E402
 from aligner import Realigner, Voice, polish  # noqa: E402
-from segmenter import FlowBuilder, LineBuilder, add_words, settle_breaks, spoken_tokens  # noqa: E402
+from segmenter import (Draft, FlowBuilder, LineBuilder, add_words, settle_breaks,  # noqa: E402
+                       spoken_tokens, spoken_units)
 from srt_io import format_time, write_srt  # noqa: E402
 
 # 介面上的模型名稱 → 實際下載的模型
@@ -208,7 +209,8 @@ REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（
 
 
 def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
-                     report=lambda stage, progress: None, should_stop=lambda: False, split="flow", upper=True):
+                     report=lambda stage, progress, part: None, should_stop=lambda: False, split="flow", upper=True,
+                     on_cut=lambda lines, rest: None):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
@@ -218,7 +220,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
     split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
     upper：英文轉成大寫。
-    report(階段名稱, 進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
+    report(階段名稱, 全部的進度 0~1, 這個階段的進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
+    on_cut(剛切好的幾句, 接下來還沒切的字)：智慧斷句做到哪裡，給進度視窗的動畫用。
     """
     if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
         model.model.load_model()
@@ -274,7 +277,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
                 words = corrected(words)
             if smart:
                 smart.hear(words)
-            report("辨識中", min(seg.end / info.duration, 1.0) * (REC_SHARE if smart else 1) if info.duration else 0)
+            part = min(seg.end / info.duration, 1.0) if info.duration else 0
+            report("辨識中", part * (REC_SHARE if smart else 1), part)
             yield words
 
     def aligned(source, realigner):
@@ -306,11 +310,21 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
 
     def improve(voice):
         try:
-            report("智慧斷句中", REC_SHARE)
-            tokens = spoken_tokens(smart.heard)
+            report("智慧斷句中", REC_SHARE, 0)
+            units = spoken_units(smart.heard)
+            tokens = spoken_tokens(units)
+            draft = Draft(units, max_chars, fix, split == "solo")
+
+            def sure(at, got):
+                try:
+                    on_cut(*draft.add(got))
+                except Exception:  # noqa: BLE001  只是給進度視窗看的，出問題也不能影響字幕
+                    pass
+
+            sure(0, [])
             model.model.unload_model()  # 語意模型也要用顯示卡，先把記憶體讓出來；下次辨識再載入
             timed, breaks = smart.finish(
-                tokens, lambda f: report("智慧斷句中", REC_SHARE + (1 - REC_SHARE) * f), should_stop)
+                tokens, lambda f: report("智慧斷句中", REC_SHARE + (1 - REC_SHARE) * f, f), should_stop, sure)
             better = list(polish(lines(timed, voice, settle_breaks(tokens, breaks)), voice))
         except InterruptedError:
             return

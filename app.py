@@ -167,6 +167,9 @@ def clean_tracks(items):
 
 
 # ---------------- 語音辨識工作 ----------------
+MODEL, SOUND, LISTEN, SPLIT, ALIGN = range(5)  # 進度視窗的五個步驟：準備模型、讀取聲音、辨識聲音、智慧斷句、對齊剪接點
+
+
 class Job:
     def __init__(self):
         self.lock = threading.Lock()
@@ -178,14 +181,18 @@ class Job:
 
     def reset(self):
         self.status = "idle"  # idle / loading / running / done / stopped / error
-        self.message = ""
-        self.progress = 0.0
+        self.message = ""  # 失敗的原因
+        self.progress = 0.0  # 全部做了多少
+        self.step = MODEL  # 正在做哪個步驟
+        self.part = None  # 這個步驟做了多少（0～1），不知道就是 None
+        self.heard = 0.0  # 聽到第幾秒
+        self.split, self.rest = [], ""  # 智慧斷句：已經切好的每一句、接下來還沒切的字（進度視窗的動畫）
         self.lines = []
         self.rev = 0  # 字幕整批換掉（智慧斷句）就加一，介面要從頭重新拿
-        self.stage = "辨識中"
         self.note = ""  # 完成後要告訴使用者的事
         self.spare = False  # 影片旁邊存不進去，字幕存在備用位置
         self.who = ""  # 多人分軌：正在辨識誰
+        self.turn = 0  # 多人分軌：這次要辨識的人裡，正在辨識第幾個（從 0 開始）
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
         self.download = None  # 正在下載模型的話，是它的進度（download.Meter）
@@ -202,7 +209,6 @@ class Job:
             self._find_cuts(path)
         self.status = "loading"
         only = list(range(len(speakers or []))) if only is None else only  # 沒指定就全部辨識
-        self.message = "正在啟動辨識引擎…"
         self.thread = threading.Thread(
             target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)
         self.thread.start()
@@ -251,7 +257,7 @@ class Job:
             return
         thread, found = self.cuts
         if thread.is_alive():
-            self.stage = "正在看影片的剪接點"
+            self.step, self.part = ALIGN, None
             thread.join()
         if self.stop.is_set():
             return
@@ -273,15 +279,22 @@ class Job:
         """辨識一條聲音，字幕放進 self.lines；spk 是第幾個說話者。part、parts：進度條用。"""
         tag, stop = {} if spk is None else {"spk": spk}, self.stop
 
-        def report(stage, f):
-            self.stage, self.progress = stage, (part + f) / parts
+        def report(stage, f, share):
+            self.step, self.part, self.progress = SPLIT if stage == "智慧斷句中" else LISTEN, share, (part + f) / parts
+            if self.step == LISTEN:
+                self.heard = share * seconds
 
+        def on_cut(lines, rest):
+            with self.lock:
+                self.split, self.rest = self.split + lines, rest
+
+        self.step, self.part, self.heard, self.split, self.rest = SOUND, None, 0.0, [], ""
         try:
-            _, gen = self._wait(lambda: self.engine.transcribe_lines(
-                model, audio, taiwan, max_chars, vocab, report=report, should_stop=stop.is_set, **self.looks))
+            seconds, gen = self._wait(lambda: self.engine.transcribe_lines(
+                model, audio, taiwan, max_chars, vocab, report=report, should_stop=stop.is_set, on_cut=on_cut, **self.looks))
         except InterruptedError:
             return
-        self.status, self.stage = "running", "辨識中"
+        self.status, self.step, self.part = "running", LISTEN, 0.0
         for line in gen:
             if self.stop.is_set():
                 gen.close()
@@ -329,8 +342,8 @@ class Job:
 
         for i, k in enumerate(only):
             sp = speakers[k]
-            self.who = f"{sp['name']}（{i + 1}/{n}）" if n > 1 else sp["name"]
-            self.status, self.message = "loading", f"正在讀取 {sp['name']} 的聲軌…"
+            self.who, self.turn = sp["name"], i
+            self.status, self.step, self.part, self.heard = "loading", SOUND, None, 0.0
             try:
                 audio = self._wait(tracks.decode, find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
             except InterruptedError:
@@ -369,24 +382,21 @@ class Job:
         left = self.engine.smart_break_left()
         both = bool(need and left)
         if need:
-            self._download({"breeze": "Breeze"}.get(name, f"Whisper {name}") + "（1/2）" * both, 0,
-                           lambda bar: self.engine.download_model(name, bar, stop.is_set), stop)
+            self._download(0, lambda bar: self.engine.download_model(name, bar, stop.is_set), stop, 1, 1 + both)
             check()
         if name not in self.models:
-            self.message = "正在載入模型…"
             self.models[name] = self.engine.load_model(name)
             check()
         elif not self.models[name][0].model.model_is_loaded:  # 上次智慧斷句時，把顯示卡的記憶體讓出來了
-            self.message = "正在載入模型…"
             self.models[name][0].model.load_model()
             check()
         if left:
-            self._download("斷句模型" + "（2/2）" * both, left, self.engine.download_smart_break, stop)
+            self._download(left, self.engine.download_smart_break, stop, 1 + both, 1 + both)
             check()
         return self.models[name]
 
-    def _download(self, label, total, work, stop):
-        self.download = download.Meter(label, total, should_stop=stop.is_set)
+    def _download(self, total, work, stop, nth, of):
+        self.download = download.Meter(total, nth, of, should_stop=stop.is_set)
         try:
             with download.stoppable(stop):
                 work(self.download.bar())
@@ -402,7 +412,6 @@ class Job:
                 self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
                 self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
                 return
-            self.message = "正在分析音訊…"
             self._lines_from(model, path, taiwan, max_chars, vocab,
                              on_line=lambda: len(self.lines) % 20 or self._save_part(path))
             self._align_cuts()
@@ -420,7 +429,7 @@ class Job:
         except Exception as e:  # noqa: BLE001
             log_error()
             self.status = "error"
-            self.message = f"{e}（詳細內容在 {LOG_FILE}）"
+            self.message = str(e) or type(e).__name__
 
 
 JOB = Job()
@@ -568,10 +577,12 @@ class Handler(BaseHTTPRequestHandler):
                     if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
                         since = 0
                     return self._json({
-                        "rev": JOB.rev, "stage": JOB.stage, "note": JOB.note, "spare": JOB.spare,
-                        "status": JOB.status, "message": getting.text() if getting else JOB.message,
-                        "download": getting.share() if getting else None,  # 下載模型的進度，0～1
-                        "progress": JOB.progress, "device": JOB.device, "who": JOB.who,
+                        "rev": JOB.rev, "note": JOB.note, "spare": JOB.spare,
+                        "status": JOB.status, "message": JOB.message, "log": str(LOG_FILE),
+                        "step": JOB.step, "part": JOB.part, "heard": JOB.heard,
+                        "download": getting.state() if getting else None,  # 正在下載模型的話，下載了多少
+                        "progress": JOB.progress, "device": JOB.device, "who": JOB.who, "turn": JOB.turn,
+                        "split": JOB.split[int(q.get("cut", ["0"])[0]):] if JOB.step == SPLIT else [], "rest": JOB.rest,
                         "total": len(JOB.lines), "lines": JOB.lines[since:],
                     })
             if url.path == "/api/render/status":
