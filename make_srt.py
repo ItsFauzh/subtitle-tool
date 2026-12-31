@@ -34,7 +34,7 @@ from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
 import mcwords  # noqa: E402
-from aligner import Realigner, Voice, polish  # noqa: E402
+from aligner import Realigner, Trimmed, Voice, polish  # noqa: E402
 from segmenter import (Draft, FlowBuilder, LineBuilder, add_words, settle_breaks,  # noqa: E402
                        spoken_tokens, spoken_units)
 from srt_io import format_time, write_srt  # noqa: E402
@@ -241,20 +241,21 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     if should_stop():
         raise InterruptedError
     settings = {"language": "zh", "beam_size": 5, "initial_prompt": prompt}
-    segments, info = model.transcribe(
-        audio,
+    seconds = audio.size / 16000
+    trimmed = Trimmed(audio)  # 自動跳過沒有人聲的片段
+    segments, _ = model.transcribe(
+        trimmed.audio,
         **settings,
-        vad_filter=True,  # 自動跳過沒有人聲的片段
-        vad_parameters={"min_silence_duration_ms": 500},
         word_timestamps=True,  # 每個字的時間點，用來斷句
         hotwords=" ".join(words_list) or None,
     )
 
     smart = None  # 真的開始辨識才準備（run），中途停止時才收得掉
+    heard = []  # 辨識出來的每一句（影片裡的時間），智慧斷句要再用一次
 
     def listen(start, end, hints):
         """把一小段重新聽一次，hints：可能是哪幾個詞。"""
-        clip = audio[int(max(0.0, start - 0.3) * 16000):int((end + 0.3) * 16000)]
+        clip = trimmed.audio[int(max(0.0, start - 0.3) * 16000):int((end + 0.3) * 16000)]
         again, _ = model.transcribe(clip, **settings, hotwords=" ".join(hints), temperature=0,
                                     condition_on_previous_text=False)
         return ToTraditional()("".join(s.text for s in again))
@@ -266,7 +267,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         except Exception:  # noqa: BLE001
             return words
 
-    def recognized():
+    def recognized(voice):
         """辨識出來的每一句。"""
         for seg in segments:
             if should_stop():
@@ -276,8 +277,10 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             if minecraft:
                 words = corrected(words)
             if smart:
-                smart.hear(words)
-            part = min(seg.end / info.duration, 1.0) if info.duration else 0
+                smart.hear(words)  # 給它剪過的聲音裡的時間：空白前後的字才分得清楚
+            words = trimmed.restore(words, voice)
+            heard.append(words)
+            part = min(words[-1][2] / seconds, 1.0) if seconds else 0
             report("辨識中", part * (REC_SHARE if smart else 1), part)
             yield words
 
@@ -298,11 +301,11 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
 
     def run():
         nonlocal smart
-        smart = start_smart_break(audio)
+        smart = start_smart_break(trimmed.audio)
         try:
             voice = Voice(audio)
-            yield from polish(lines(recognized(), voice), voice)
-            if smart and smart.heard and not should_stop():
+            yield from polish(lines(recognized(voice), voice), voice)
+            if smart and heard and not should_stop():
                 yield from improve(voice)
         finally:
             if smart:
@@ -311,7 +314,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     def improve(voice):
         try:
             report("智慧斷句中", REC_SHARE, 0)
-            units = spoken_units(smart.heard)
+            units = spoken_units(heard)
             tokens = spoken_tokens(units)
             draft = Draft(units, max_chars, fix, split == "solo")
 
@@ -325,6 +328,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             model.model.unload_model()  # 語意模型也要用顯示卡，先把記憶體讓出來；下次辨識再載入
             timed, breaks = smart.finish(
                 tokens, lambda f: report("智慧斷句中", REC_SHARE + (1 - REC_SHARE) * f, f), should_stop, sure)
+            timed = [trimmed.restore(words, voice, rough) for words, rough in zip(timed, smart.heard)]
             better = list(polish(lines(timed, voice, settle_breaks(tokens, breaks)), voice))
         except InterruptedError:
             return
@@ -335,7 +339,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             return
         yield {"replace": better}
 
-    return info.duration, run()
+    return seconds, run()
 
 
 def transcribe_to_srt(model, src, out, taiwan_phrases=False,

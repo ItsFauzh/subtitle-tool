@@ -9,6 +9,8 @@
 最後修正段落開頭和結尾的時間；段落裡面的字保留原本的時間。
 """
 
+from bisect import bisect_left, bisect_right
+
 import numpy as np
 
 from segmenter import BAD_END, BAD_START, PARTICLES, dangling, word_spans
@@ -22,6 +24,10 @@ MAX_MOVE = 1.6       # 字最多移動幾秒
 # 各項規則的比重（用實際影片調出來的）：時間、字太多、字太少、拆開詞、原本就有停頓
 W_TIME, W_TIGHT, W_LOOSE, W_SPLIT, W_PAUSE = 3.0, 1.2, 0.6, 2.0, 1.5
 LATE, TAIL = 0.2, 0.6  # 字比有聲音的地方晚開始／早結束超過這麼多秒：多出來的是笑聲、雜音，不是在講話
+FOLLOW = {"了", "的", "們", "们"}  # 自己是一個詞的時候，一定跟著前面的字
+MIN_QUIET = 500        # 沒人講話超過這麼多毫秒，辨識前就剪掉
+OVER, HEARD = 0.25, 0.05  # 字超過剪接處這麼多秒，或後面有這麼多秒的人聲：是空白後面那句的字
+FAR = 0.8              # 重新對時間的時候，字移動超過這麼多秒就不可信（剪過的聲音裡沒有長的空白）
 
 
 def _energy(audio):
@@ -82,7 +88,12 @@ class Voice:
         self.regions = [(a / 100, b / 100) for a, b in regions if b - a >= MIN_SPEECH * 100]
 
     def between(self, a, b):
-        return [r for r in self.regions if r[1] > a and r[0] < b]
+        # 照時間排好的，用二分搜尋：長影片要查上萬次
+        return self.regions[bisect_right(self.regions, a, key=lambda r: r[1]):bisect_left(self.regions, b, key=lambda r: r[0])]
+
+    def spoken(self, a, b):
+        """a 到 b 之間，真的有人講話的時間一共幾秒。"""
+        return sum(min(q, b) - max(p, a) for p, q in self.between(a, b))
 
     def dip(self, t, span=0.12):
         """t 附近最安靜的時間點。"""
@@ -93,6 +104,117 @@ class Voice:
             return t
         cost = self.db[a:b] + np.abs(np.arange(a, b) - c) * 0.35
         return (a + int(cost.argmin())) / 100 + 0.005
+
+
+class Trimmed:
+    """
+    辨識之前剪掉沒人講話的地方，辨識完再把每個字換回影片裡的時間。
+
+    剪掉以後，前一句和後一句是黏在一起的。模型常常把後一句的第一個字，算成從前一句講完就開始，
+    只看字的中間在哪一邊的話，這個字就會跑到十幾秒前的上一句。所以要看空白的哪一邊真的有聲音。
+    """
+
+    def __init__(self, audio):
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        kept = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=MIN_QUIET))
+        self.audio = np.concatenate([audio[c["start"]:c["end"]] for c in kept] or [audio[:0]])
+        self.start = [c["start"] / RATE for c in kept]  # 每一段在影片裡從哪裡開始
+        self.end = [c["end"] / RATE for c in kept]
+        self.at = [0.0]                                 # 每一段在剪過的聲音裡從哪裡開始，最後是總長度
+        for a, b in zip(self.start, self.end):
+            self.at.append(self.at[-1] + b - a)
+
+    def restore(self, words, voice, rough=None):
+        """
+        words：一句話 [(文字, 開始, 結束), ...]，剪過的聲音裡的時間 → 影片裡的時間。
+        rough：words 是重新對過時間的話，這是辨識模型原本給的時間。兩個說法不一樣時，看哪個比較可信。
+        """
+        if not self.start:
+            return words
+        picks = []  # 每個字：[在第幾段, 可能在哪幾段, {第幾段: 用哪個時間}]
+        far = self._far(words, rough) if rough else []
+        for n, (_, s, e) in enumerate(words):
+            k = self._part(s, e, voice)
+            may, use, sure = self._span(s, e), {k: (s, e)}, self._heard(s, e, k, voice)
+            if rough:
+                _, s0, e0 = rough[n]
+                rk = self._part(s0, e0, voice)
+                may |= self._span(s0, e0)
+                if rk != k:
+                    sure, use[rk] = False, (s0, e0)
+                    if self._trust_rough((s, e, k), (s0, e0, rk), far[n], voice):
+                        k = rk
+                elif far[n]:
+                    use[k] = s0, e0
+            picks.append([k, {k} if sure else may | set(use), use, (s, e)])
+        if picks[0][0] != picks[-1][0]:
+            self._keep_words(words, picks)
+        out, last = [], 0
+        for (text, _, _), (k, _, use, own) in zip(words, picks):
+            s, e = use.get(k, own)
+            k = last = max(k, last)
+            a, b = self.at[k], self.at[k + 1]
+            s, e = min(max(s, a), b), min(max(e, a), b)
+            s = max(self.start[k] + s - a, out[-1][2] if out else 0.0)
+            out.append((text, s, max(s, self.start[k] + e - a)))
+        return out
+
+    def _span(self, s, e):
+        """這個時間碰到哪幾段。"""
+        last = len(self.start) - 1
+        first = min(max(bisect_right(self.at, s) - 1, 0), last)
+        return set(range(first, min(max(bisect_left(self.at, e) - 1, first), last) + 1))
+
+    @staticmethod
+    def _far(words, rough):
+        """重新對時間的時候，哪些字移動得太遠：同一個詞連講好幾次的時候常常對錯，那一串都用原本的時間。"""
+        move = [abs(s + e - s0 - e0) / 2 for (_, s, e), (_, s0, e0) in zip(words, rough)]
+        far = [m > FAR for m in move]
+        for order in (range(1, len(far)), range(len(far) - 2, -1, -1)):
+            for n in order:
+                far[n] = far[n] or (move[n] > FAR / 2 and far[n - order.step])
+        return far
+
+    def _trust_rough(self, new, rough, far, voice):
+        """兩個說法在不同段：要不要用辨識模型原本的時間。"""
+        heard, before = self._heard(*new, voice), self._heard(*rough, voice)
+        if heard != before:
+            return before
+        return heard and (far or len(self._span(*rough[:2])) < len(self._span(*new[:2])))
+
+    @staticmethod
+    def _keep_words(words, picks):
+        """不要讓空白把一個詞切開（「哇／塞」「完蛋／了」）。只移動不確定的字，確定聽到在哪一邊的不動。"""
+        owner = [n for n, (text, _, _) in enumerate(words) for _ in text]
+        for a, b in word_spans("".join(text for text, _, _ in words)):
+            n = owner[a]
+            if b - a == 1 and n and words[n][0].strip() in FOLLOW and picks[n - 1][0] in picks[n][1]:
+                picks[n][0] = picks[n - 1][0]
+            inside = [picks[n] for n in sorted(set(owner[a:b]))]
+            if len({p[0] for p in inside}) > 1:
+                both = set.intersection(*(p[1] for p in inside))
+                if both:
+                    k = min(both, key=lambda k: (sum(p[0] != k for p in inside), -k))
+                    for p in inside:
+                        p[0] = k
+
+    def _heard(self, s, e, k, voice):
+        """第 k 段的這個時間，是不是真的有人聲。"""
+        a, move = self.at[k], self.start[k] - self.at[k]
+        return voice.spoken(max(s, a) + move, min(e, self.at[k + 1]) + move) >= HEARD
+
+    def _part(self, s, e, voice):
+        """這個字是在第幾段講的。"""
+        last = len(self.start) - 1
+        first = min(max(bisect_right(self.at, s) - 1, 0), last)
+        for k in range(min(max(bisect_left(self.at, e) - 1, first), last), first, -1):
+            over, a = e - self.at[k], self.start[k]
+            if over >= OVER or voice.spoken(a, a + over) >= HEARD:
+                return k
+            b = self.end[k - 1]
+            if over > self.at[k] - s and voice.spoken(b - (self.at[k] - s), b) < HEARD:
+                return k  # 兩邊都聽不出來：看字比較靠近哪一邊
+        return first
 
 
 def _weight(text):

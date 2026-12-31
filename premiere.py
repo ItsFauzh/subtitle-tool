@@ -4,7 +4,8 @@
 Premiere 匯出的影片裡會帶著一份剪接紀錄（XMP）：每個片段放在時間軸的哪裡、用了素材的哪一段。
 這份紀錄是匯出當下的，所以專案檔後來改過、搬走或刪掉都沒關係。
   find()   找出影片裡每個換畫面的時間
-  pick()   影片裡沒有紀錄（例如後來又壓縮過）：改用使用者選的專案檔（prproj.py）
+  pick()   影片裡沒有紀錄（後來又壓縮過，或是用別的軟體剪的）：改用使用者選的專案檔
+           （Premiere 是 prproj.py，威力導演是 pdproj.py）
   align()  把離剪接點很近的字幕頭尾挪到剪接點上
 
 紀錄裡沒寫一個片段是畫面還是聲音。前後的片段完全不同，一定是換畫面；
@@ -25,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+import pdproj
 import projects
 import prproj
 import render
@@ -286,6 +288,7 @@ def _settle(ffmpeg, path, sure, maybe, fps, should_stop=lambda: False):
 
 # ---------------- 用使用者選的專案檔 ----------------
 LENGTH = 0.12   # 序列和影片的長度差幾秒以內，才可能是同一支
+LOOSE = 1.0     # 威力導演匯出的長度不一定剛好：有夠多剪接點可以抽查的話，差這麼多秒以內都看看
 CHECK, ENOUGH = 24, 0.7  # 抽查幾個剪接點、至少要有多少真的有換畫面
 
 
@@ -299,13 +302,25 @@ def _video_info(ffmpeg, path):
         return tracks.audio_info(ffprobe, path)["duration"], None
 
 
+def _is_pds(project):
+    return os.path.splitext(project)[1].lower() == ".pds"
+
+
+def _old_versions(project):
+    return [] if _is_pds(project) else prproj.old_versions(project)
+
+
 def _candidates(ffmpeg, path, project, length, fps):
     """專案裡和這支影片對得起來的序列。內容一樣的只留一個。"""
     out = []
-    for seq in prproj.read(project):
-        if abs(seq["length"] - length) > LENGTH or not seq["clips"]:
+    other = _is_pds(project)
+    for seq in (pdproj if other else prproj).read(project):
+        off = abs(seq["length"] - length)
+        if off > (LOOSE if other else LENGTH) or not seq["clips"]:
             continue
         sure, maybe = edit_points(seq["clips"])
+        if off > LENGTH and (len(sure) < 3 or not fps):
+            continue
         if any(x["points"] == (sure, maybe) for x in out):
             continue
         if fps and len(sure) >= 3 and _agree(ffmpeg, path, sure, fps, CHECK) < ENOUGH:
@@ -320,17 +335,17 @@ def pick(ffmpeg, path, project, sequence=None, file=None):
       ok        "cuts"、"project" 名稱；用的是自動儲存的話，"saved" 是什麼時候存的
       choose    好幾個序列都符合，"sequences" 讓使用者選，再帶著 sequence 和 file 呼叫一次
       mismatch  沒有對得起來的序列
-      bad       不是 Premiere 的專案檔
+      bad       不是 Premiere 或威力導演的專案檔
     """
     length, fps = _video_info(ffmpeg, path)
-    versions = [(project, None)] if not file or file == project else [x for x in prproj.old_versions(project) if str(x[0]) == file]
+    versions = [(project, None)] if not file or file == project else [x for x in _old_versions(project) if str(x[0]) == file]
     try:
         found = _candidates(ffmpeg, path, versions[0][0], length, fps) if versions else []
     except (prproj.NotAProject, OSError):
         return {"status": "bad"}
     file, when = versions[0] if versions else (project, None)
     if not found and not sequence:  # 專案後來改過：找長度一樣的自動儲存
-        for file, when in prproj.old_versions(project):
+        for file, when in _old_versions(project):
             try:
                 found = _candidates(ffmpeg, path, file, length, fps)
             except (prproj.NotAProject, OSError):
@@ -345,6 +360,8 @@ def pick(ffmpeg, path, project, sequence=None, file=None):
         return {"status": "choose", "file": str(file),
                 "sequences": [{"id": x["id"], "name": x["name"], "cuts": len(x["points"][0])} for x in found]}
     sure, maybe = found[0]["points"]
+    if _is_pds(project) and fps:  # 專案和影片每秒的格數常常不一樣（29.97 和 60）：畫面是下一格才換
+        sure, maybe = ([math.ceil(round(t * fps, 2)) / fps for t in x] for x in (sure, maybe))
     cuts = _settle(ffmpeg, path, sure, maybe, fps or 60.0)
     name = os.path.splitext(os.path.basename(project))[0]
     projects.save_cuts(path, {"video": _stamp(path), "project": str(project), "name": name, "file": str(file),

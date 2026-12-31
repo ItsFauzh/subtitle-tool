@@ -591,7 +591,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label class="set"><span><b>每行最多字數</b></span><input type="number" id="optMax" min="6" max="40" value="16"></label>
     <label class="set"><span><b>麥塊詞彙優化</b><small>聽錯的麥塊名詞會自動換成正確的詞</small></span><input type="checkbox" class="swt" id="optMc"></label>
     <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
-    <label class="set"><span><b>對齊剪接點</b><small>字幕跟著換畫面的時間切換（Premiere 匯出的影片，或選過 PR 專案的影片）</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
+    <label class="set"><span><b>對齊剪接點</b><small>字幕跟著換畫面的時間切換（Premiere 匯出的影片，或選過剪輯專案的影片）</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
     <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
     <div class="set"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <div class="actions">
@@ -741,7 +741,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <div class="menu" id="hidMenu" hidden></div>
 <div class="menu" id="cutMenu" hidden>
   <button id="cutAuto">自動對齊<div class="sub" id="cutFrom"></div></button>
-  <button id="cutPick">選擇 PR 專案…<div class="sub">影片裡沒有剪接紀錄的時候用，專案檔不會被改到</div></button>
+  <button id="cutPick">選擇剪輯專案…<div class="sub">Premiere 或威力導演的專案檔，不會被改到</div></button>
 </div>
 <div class="menu" id="fillMenu" hidden>
   <div class="hint" id="fillHint"></div>
@@ -895,8 +895,8 @@ function showCutFrom(){
   const d = S.cutInfo;
   $("#cutAuto").disabled = !S.cuts.length;
   $("#cutFrom").textContent = !d ? "正在看影片的剪接點…" : d.project ? `用選好的專案「${d.project}」`
-    : d.status === "mismatch" ? "影片裡的剪接紀錄和畫面對不起來，請選擇 PR 專案"
-    : d.status !== "ok" ? "這支影片裡沒有剪接紀錄，請選擇 PR 專案" : S.cuts.length ? "用影片裡的剪接紀錄" : "這支影片沒有剪接點";
+    : d.status === "mismatch" ? "影片裡的剪接紀錄和畫面對不起來，請選擇剪輯專案"
+    : d.status !== "ok" ? "這支影片裡沒有剪接紀錄，請選擇剪輯專案" : S.cuts.length ? "用影片裡的剪接紀錄" : "這支影片沒有剪接點";
 }
 $("#bCuts").onclick = e => {
   e.stopPropagation(); e.currentTarget.blur();
@@ -926,11 +926,11 @@ async function alignLines(note = ""){
   if (t !== undefined){ S.sel = d.lines.reduce((a, l, i) => Math.abs(l.start - t) < Math.abs(d.lines[a].start - t) ? i : a, 0); markSel(true, true); updateInfo(); draw(); }
   toast(`${note}挪了 ${d.changed} 句，對齊換畫面的地方。${undoTip()}可以復原`);
 }
-// 自己選這支影片的 Premiere 專案
+// 自己選這支影片的剪輯專案（Premiere 的 .prproj、威力導演的 .pds）
 $("#cutPick").onclick = async () => {
   $("#cutMenu").hidden = true; if (cutBusy()) return;
   if (!py()) return toast("視窗還在啟動，請稍候再試");
-  const f = await py().open_prproj(localStorage.prDir || dirname(S.path)); if (!f) return;
+  const f = await py().open_project(localStorage.prDir || dirname(S.path)); if (!f) return;
   localStorage.prDir = dirname(f); useProject(f);
 };
 async function useProject(project, choice = {}){
@@ -942,7 +942,7 @@ async function useProject(project, choice = {}){
   b.disabled = false; b.querySelector("span").textContent = "對齊剪接";
   if (S.path !== p) return;
   if (d.error) return toast("讀不到專案：" + d.error, true);
-  if (d.status === "bad") return toast(`「${name}」不是 Premiere 的專案檔，或是檔案壞了`, true);
+  if (d.status === "bad") return toast(`「${name}」不是 Premiere 或威力導演的專案檔，或是檔案壞了`, true);
   if (d.status === "mismatch") return toast(`「${name}」和這支影片對不起來，字幕沒有動。請確認是不是這支影片的專案`, true);
   if (d.status === "choose") return askSequence(project, d);
   setCuts(d);

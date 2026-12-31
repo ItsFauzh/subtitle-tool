@@ -252,7 +252,7 @@ class Job:
         self.cuts = thread, found
 
     def _align_cuts(self):
-        """字幕都好了：把頭尾對齊影片的剪接點。不是 Premiere 匯出的影片就什麼都不做。"""
+        """字幕都好了：把頭尾對齊影片的剪接點。不是 Premiere 匯出、也沒選過剪輯專案的影片就什麼都不做。"""
         if self.cuts is None or self.stop.is_set():
             return
         thread, found = self.cuts
@@ -650,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
                 threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
                 return self._json({"ok": True})
-            if url.path == "/api/cuts/pick":  # 使用者自己選這支影片的 Premiere 專案
+            if url.path == "/api/cuts/pick":  # 使用者自己選這支影片的剪輯專案
                 if not Path(data["project"]).is_file():
                     return self._error("找不到專案檔")
                 return self._json(premiere.pick(find_ffmpeg(), data["path"], str(data["project"]),
@@ -827,9 +827,10 @@ class Api:
                                            file_types=("SRT 字幕 (*.srt)",))
         return result[0] if result else None
 
-    def open_prproj(self, directory=""):
+    def open_project(self, directory=""):
+        """選這支影片的剪輯專案（Premiere 或威力導演）。"""
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, directory=directory or "",
-                                           file_types=("Premiere 專案 (*.prproj)",))
+                                           file_types=("剪輯專案 (*.prproj;*.pds)",))
         return result[0] if result else None
 
     def open_prstyle(self):
