@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import webview
+from webview.dom import _dnd_state
 
 import capfonts
 import cutter
@@ -689,8 +690,9 @@ class Handler(BaseHTTPRequestHandler):
 MEDIA_FILTER = ("影片或音訊 (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.flv;"
                 "*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg)", "所有檔案 (*.*)")
 
+# 括號前面的說明只能用文字和空格，有標點符號的話 pywebview 會出錯，視窗打不開
 AUDIO_FILTER = ("聲音檔 (*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.opus;*.wma;*.aif;*.aiff)",
-                "影片（取出裡面的聲音） (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.flv)", "所有檔案 (*.*)")
+                "影片裡的聲音 (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.flv)", "所有檔案 (*.*)")
 
 
 class Api:
@@ -713,6 +715,11 @@ class Api:
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=AUDIO_FILTER)
         return list(result) if result else []
 
+    def dropped(self, names):
+        """拖進視窗的檔案在電腦的哪裡。網頁只知道檔名，完整的位置在 pywebview 收到的清單裡。"""
+        paths, _dnd_state["paths"] = _dnd_state["paths"], []
+        return [path for name, path in paths if name in names]
+
     def choose_folder(self, directory=""):
         result = WINDOW.create_file_dialog(webview.FileDialog.FOLDER, directory=directory or "")
         if not result:
@@ -732,23 +739,6 @@ class Api:
             return None
         path = result if isinstance(result, str) else result[0]
         return path if path.lower().endswith(ext) else path + ext
-
-
-def bind_drop():
-    """讓使用者可以把檔案拖進視窗。"""
-    try:
-        from webview.dom import DOMEventHandler
-
-        def on_drop(e):
-            files = e.get("dataTransfer", {}).get("files", [])
-            paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
-            if paths:
-                WINDOW.evaluate_js(f"window.app && app.dropFiles({json.dumps(paths)})")
-
-        WINDOW.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
-        WINDOW.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
-    except Exception:  # noqa: BLE001
-        log_error()
 
 
 def block_key_menu():
@@ -826,7 +816,9 @@ def main():
         "字幕產生器", url, js_api=Api(),
         width=1440, height=900, min_size=(1000, 680), background_color="#131416",
         maximized=True, text_select=True)
-    WINDOW.events.loaded += bind_drop
+    # 不用 pywebview 的拖曳事件：檔案每拖過一下，它就把整個畫面複製一份傳過來，字幕多的時候會卡死。
+    # 改由網頁在放開時才把檔案傳過來（index.html 的 drop），這裡只告訴 pywebview 要收
+    _dnd_state["num_listeners"] += 1
     WINDOW.events.before_show += block_key_menu
     try:  # 讓工作列顯示自己的圖示，而不是 Python 的
         import ctypes

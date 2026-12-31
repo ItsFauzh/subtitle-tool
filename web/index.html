@@ -3343,7 +3343,13 @@ let dragDepth = 0;
 document.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
 document.addEventListener("dragleave", () => { if (--dragDepth <= 0){ dragDepth = 0; document.body.classList.remove("dragging"); } });
 document.addEventListener("dragover", e => e.preventDefault());
-document.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); });
+document.addEventListener("drop", async e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  const files = e.dataTransfer.files, names = [...files].map(f => f.name);
+  if (!names.length || !py()) return;
+  chrome.webview.postMessageWithAdditionalObjects("FilesDropped", files);  // 先把檔案交給 pywebview，才問得到完整的位置
+  dropFiles(await py().dropped(names));
+});
 
 // ================= 啟動 =================
 (function init(){
