@@ -373,7 +373,7 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 .fbody .note{margin-top:8px}
 .card.fpanel .lrow{flex-direction:column;align-items:flex-start;gap:8px}
 body.panelmoving,body.panelmoving *{cursor:move!important;user-select:none}
-#bStyle,#bSnap{display:inline-flex;align-items:center;gap:8px}
+#bStyle,#bSnap,#bCuts:not([hidden]){display:inline-flex;align-items:center;gap:8px}
 #bStyle.on,#bSnap.on{background:var(--panel2);color:var(--text)}
 #styleDot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--focus)}
 /* 影片上可以拖曳的字幕框 */
@@ -508,7 +508,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <div class="spacer"></div>
       <button class="btn small" id="bHid" hidden title="顯示被隱藏的音軌"></button>
       <button class="btn small quiet" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
-      <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線或隔壁字幕的邊緣會自動對齊（點一下開關）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
+      <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線、剪接點或隔壁字幕的邊緣會自動對齊（點一下開關）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
+      <button class="tb" id="bCuts" hidden title="把字幕的開始和結束，對齊影片換畫面的地方（離 0.3 秒以內的才會挪）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 8h5v8H3M21 8h-5v8h5"/></svg>對齊剪接</button>
       <span>縮放</span>
       <input type="range" id="zoom" min="0" max="100" value="55">
       <b id="zoomPct" style="min-width:42px">100%</b>
@@ -548,6 +549,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label class="set"><span><b>每行最多字數</b></span><input type="number" id="optMax" min="6" max="40" value="16"></label>
     <label class="set"><span><b>麥塊詞彙優化</b><small>聽錯的麥塊名詞會自動換成正確的詞</small></span><input type="checkbox" class="swt" id="optMc"></label>
     <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
+    <label class="set"><span><b>對齊剪接點</b><small>Premiere 匯出的影片，字幕會跟著換畫面的時間切換</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
     <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
     <div class="set"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <div class="actions">
@@ -773,7 +775,7 @@ async function openPath(p){
   S.proj = proj;
   S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0; S.ready = false; updateImport();
   resetTracks(); setSpeakers([]);
-  stopMotion(); if (proj.pps) setPps(proj.pps);
+  setCuts([]); stopMotion(); if (proj.pps) setPps(proj.pps);
   S.view = proj.view || 0; S.restorePos = proj.pos || 0;
   $("#fname").textContent = proj.name; $("#fname").title = p;
   $("#vmsg").textContent = "";
@@ -794,9 +796,40 @@ async function openPath(p){
   S.ready = true; updateImport();
   if (S.lines.length) api.post("/api/split/warm", {}).catch(() => {});  // 先準備好，按分割時才不用等
   if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
+  loadCuts(p);
   await loadTracks(p);
 }
 window.app = { openPath, dropFiles };
+
+// ================= 剪接點 =================
+// 影片換畫面的時間（秒，由小到大）。Premiere 匯出的影片裡有剪接紀錄，別的影片就是空的
+S.cuts = [];
+function cutAfter(t){  // 第一個在 t 之後（或剛好在 t）的是第幾個
+  let a = 0, b = S.cuts.length;
+  while (a < b){ const m = (a + b) >> 1; if (S.cuts[m] < t) a = m + 1; else b = m; }
+  return a;
+}
+function setCuts(cuts){ S.cuts = cuts; $("#bCuts").hidden = !cuts.length; draw(); }
+async function loadCuts(p){
+  try { const d = await api.get("/api/cuts?path=" + encodeURIComponent(p)); if (S.path === p) setCuts(d.cuts); }
+  catch (e) { /* 沒有剪接點也可以照常編輯 */ }
+}
+$("#bCuts").onclick = async e => {
+  e.currentTarget.blur();
+  if (S.busy) return toast("辨識中，完成後才能對齊");
+  endEdit();
+  if (!S.lines.length) return toast("還沒有字幕可以對齊");
+  const p = S.path, before = JSON.stringify(S.lines); let d;
+  try { d = await api.post("/api/align", {path: p, lines: S.lines}); }
+  catch (err) { return toast("對齊失敗：" + err.message, true); }
+  if (S.path !== p || S.busy) return;
+  if (JSON.stringify(S.lines) !== before) return toast("字幕剛剛有改動，請再按一次");
+  if (!d.changed) return toast("字幕已經對齊剪接點了");
+  const t = S.lines[S.sel]?.start;
+  if (!commit(() => { S.lines = d.lines; S.sel = -1; })) return;
+  if (t !== undefined){ S.sel = d.lines.reduce((a, l, i) => Math.abs(l.start - t) < Math.abs(d.lines[a].start - t) ? i : a, 0); markSel(true, true); updateInfo(); draw(); }
+  toast(`挪了 ${d.changed} 句，對齊換畫面的地方。${undoTip()}可以復原`);
+};
 
 // ================= 匯入 SRT =================
 let importing = null;  // 等使用者決定要換掉還是加進去的：{video, name, lines}
@@ -903,7 +936,7 @@ async function goHome(){
 }
 function showHome(items){
   stopMotion(); S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.duration = 0; S.undo = []; S.redo = [];
-  resetTracks(); setSpeakers([]);
+  resetTracks(); setSpeakers([]); setCuts([]);
   $("#bTrans").disabled = true; $("#bExport").disabled = true; S.ready = false; updateImport();
   $("#fname").textContent = ""; $("#fname").title = "";
   lastCap = null; closeStyle(); setSave("");
@@ -1495,7 +1528,7 @@ function fmtRuler(t, step){
 const TL = {
   accent: "#5cc8ff", onAccent: "#032539", selTint: "rgba(92,200,255,.07)", tick: "#3a3c41", label: "#8b8d94",
   track: "#202124", clip: "#36383d", clipText: "#e4e5e8", wave: "#75777e", added: "#2a2b2f", past: "#131416",
-  scroll: "#242629", thumb: "#4a4c52",
+  scroll: "#242629", thumb: "#4a4c52", cut: "rgba(228,229,232,.42)",
 };
 const TRACK_H = 30;  // 下方字幕軌的高度
 const laneH = () => !multi() ? TRACK_H : S.spk.length <= 3 ? 24 : 18;  // 多人時每個人一條，矮一點
@@ -1650,6 +1683,9 @@ function paint(){
       ctx.restore();
     }
   });
+  // 剪接點：影片換畫面的地方
+  ctx.fillStyle = TL.cut;
+  for (let k = cutAfter(t0); k < S.cuts.length && S.cuts[k] <= t1; k++) ctx.fillRect(Math.round(xOf(S.cuts[k])), ct - 3, 1, bottom - ct + 3);
   // 拖曳邊緣的提示
   if (hover && hover.edge && S.lines[hover.i]){
     // 線畫在那句的裡面，兩句緊貼時才看得出來會拉到哪一句
@@ -1735,15 +1771,15 @@ function grabLine(i, edge, x){
           from: {start: l.start, end: l.end, prev: prev && prev.end, next: next && next.start},
           grab: tOf(x) - (edge ? l[edge] : l.start)};
 }
-// 吸到播放線或隔壁字幕的邊緣。edges：[這句的哪一邊, 那一邊現在的時間]。回傳要再移動幾秒
+// 吸到播放線、剪接點或隔壁字幕的邊緣。edges：[這句的哪一邊, 那一邊現在的時間]。回傳要再移動幾秒
 function snapBy(edges){
   if (!snapOn) return 0;
   const o = drag.from; let best = 0, far = SNAP_PX / S.pps;
   for (const [edge, t] of edges){
-    const near = edge === "start" ? o.prev : o.next, to = [];
+    const near = edge === "start" ? o.prev : o.next, to = [], k = cutAfter(t);
     if (video.paused) to.push(now());
     // 本來就緊貼著的話，要先拖離開才會再吸回去，不然小小移動會被黏住
-    if (near !== undefined && (drag.left || Math.abs(near - o[edge]) > 0.002)) to.push(near);
+    for (const at of [near, S.cuts[k - 1], S.cuts[k]]) if (at !== undefined && (drag.left || Math.abs(at - o[edge]) > 0.002)) to.push(at);
     for (const at of to) if (Math.abs(at - t) < far){ far = Math.abs(at - t); best = at - t; }
   }
   return best;
@@ -2844,7 +2880,7 @@ $("#optGo").onclick = async () => {
   try { await mcSaving; } catch (e) { return toast("儲存設定失敗：" + e.message, true); }
   $("#mTrans").hidden = true;
   const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked,
-                split: $("#optSplit").value, upper: $("#optUp").checked};
+                split: $("#optSplit").value, upper: $("#optUp").checked, cuts: $("#optCuts").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
   await saveNow();
   try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
@@ -3240,7 +3276,7 @@ document.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; docu
     if (o.max_chars) $("#optMax").value = o.max_chars;
     $("#optTw").checked = !!o.taiwan;
     if (o.split) $("#optSplit").value = o.split;
-    $("#optUp").checked = o.upper !== false;
+    $("#optUp").checked = o.upper !== false; $("#optCuts").checked = o.cuts !== false;
   } catch {}
   applySizes(); loadStyle(); loadFonts();
   setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();

@@ -35,6 +35,7 @@ import webview
 import capfonts
 import cutter
 import pcfonts
+import premiere
 import projects
 import render
 import tracks
@@ -180,20 +181,60 @@ class Job:
         self.who = ""  # 多人分軌：正在辨識誰
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
+        self.cuts = None  # 影片的剪接點（premiere.find 的結果），辨識的同時在背景找
         self.stop = threading.Event()
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None, cuts=True):
         self.reset()
         self.looks = looks or {}
+        if cuts:
+            self._find_cuts(path)
         self.status = "loading"
         only = list(range(len(speakers or []))) if only is None else only  # 沒指定就全部辨識
         self.message = "正在啟動辨識引擎…"
         self.thread = threading.Thread(
             target=self._run, args=(path, model_name, taiwan, max_chars, vocab, speakers or [], only, keep or []), daemon=True)
         self.thread.start()
+
+    def _find_cuts(self, path):
+        found, stop = {}, self.stop
+
+        def work():
+            try:
+                found.update(premiere.find(find_ffmpeg(), path, stop.is_set))
+            except Exception:  # noqa: BLE001  找不到剪接點，字幕還是要做完
+                log_error()
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        self.cuts = thread, found
+
+    def _align_cuts(self):
+        """字幕都好了：把頭尾對齊影片的剪接點。不是 Premiere 匯出的影片就什麼都不做。"""
+        if self.cuts is None or self.stop.is_set():
+            return
+        thread, found = self.cuts
+        if thread.is_alive():
+            self.stage = "正在看影片的剪接點"
+            thread.join()
+        if self.stop.is_set():
+            return
+        if found.get("status") == "mismatch":
+            self._add_note("影片裡的剪接紀錄和畫面對不起來，所以沒有對齊剪接點")
+        elif found.get("cuts"):
+            with self.lock:
+                before = [(x["start"], x["end"]) for x in self.lines]
+                lines = premiere.align(self.lines, found["cuts"])
+                if [(x["start"], x["end"]) for x in lines] != before:
+                    self.lines = lines
+                    self.rev += 1
+                    self._add_note("已對齊影片的剪接點")
+
+    def _add_note(self, text):
+        self.note = f"{self.note}。{text}" if self.note else text
 
     def _lines_from(self, model, audio, taiwan, max_chars, vocab, spk=None, part=0, parts=1, on_line=None):
         """辨識一條聲音，字幕放進 self.lines；spk 是第幾個說話者。part、parts：進度條用。"""
@@ -251,6 +292,7 @@ class Job:
             del audio
             if self.stop.is_set():
                 break
+        self._align_cuts()
         with self.lock:
             save()
 
@@ -274,6 +316,7 @@ class Job:
             out = Path(path).with_suffix(".srt")
             self._lines_from(model, path, taiwan, max_chars, vocab,
                              on_line=lambda: len(self.lines) % 20 or write_srt(out, self.lines))
+            self._align_cuts()
             with self.lock:
                 write_srt(out, self.lines)
                 projects.save_speakers(path, [], self.lines)
@@ -319,6 +362,15 @@ def split_line(d):
 
     return {"cut": CUTTER.cut((path, os.path.getmtime(path), stream, offset), load, float(d["start"]), float(d["end"]),
                               str(d["text"]), float(d["t"]), bool(d.get("playing")), MODEL_DIR)}
+
+
+def align_cuts(d):
+    """把字幕對齊影片的剪接點：{"status", "lines", "changed" 挪了幾句}。只算好交給介面，不會存檔。"""
+    lines = [{**x, "start": float(x["start"]), "end": float(x["end"]), "text": str(x["text"])} for x in d["lines"]]
+    got = premiere.find(find_ffmpeg(), d["path"])
+    out = premiere.align(lines, got["cuts"])
+    times = {(x["start"], x["end"], x["text"]) for x in lines}
+    return {**got, "lines": out, "changed": sum((x["start"], x["end"], x["text"]) not in times for x in out)}
 
 
 def safe_name(s):
@@ -389,6 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/track_kinds":
                 n = min(len(probe_audio(path)["streams"]), tracks.MAX_TRACKS)
                 return self._json({"kinds": tracks.analyze(find_ffmpeg(), path, range(n))})
+            if url.path == "/api/cuts":  # 影片的剪接點，畫在時間軸上（第一次要看畫面，最多大約 20 秒）
+                return self._json(premiere.find(find_ffmpeg(), path))
             if url.path == "/api/audio_info":
                 return self._json(probe_audio(path))
             if url.path == "/api/projects":
@@ -480,11 +534,14 @@ class Handler(BaseHTTPRequestHandler):
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
-                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))})
+                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))},
+                          bool(data.get("cuts", True)))
                 return self._json({"ok": True})
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
                 threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
                 return self._json({"ok": True})
+            if url.path == "/api/align":
+                return self._json(align_cuts(data))
             if url.path == "/api/split":
                 return self._json(split_line(data))
             if url.path == "/api/font/download":

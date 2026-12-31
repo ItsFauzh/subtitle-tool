@@ -80,8 +80,11 @@ def probe(ffprobe, path):
             "fps_value": float(fps), "duration": duration}
 
 
-def build_concat(lines, total):
-    """把每句的圖片依時間排好：沒有字幕的地方放透明的空白圖。"""
+def build_concat(lines, total, fps="60"):
+    """
+    把每句的圖片依時間排好：沒有字幕的地方放透明的空白圖。
+    fps：影片每秒幾格。沒寫的話 ffmpeg 把圖片當成每秒 25 格，字幕會差一格才換。
+    """
     entries, t = [], 0.0
     for line in sorted(lines, key=lambda x: float(x["start"])):
         s, e = max(t, float(line["start"])), min(float(line["end"]), total)
@@ -95,8 +98,8 @@ def build_concat(lines, total):
         entries.append(("blank", max(total - t, 0.04)))
     text = "ffconcat version 1.0\n"
     for name, d in entries:
-        text += f"file '{name}.png'\nduration {d:.6f}\n"
-    return text + f"file '{entries[-1][0]}.png'\n"  # 最後一張要再寫一次，長度才會算進去
+        text += f"file '{name}.png'\noption framerate {fps}\nduration {d:.6f}\n"
+    return text + f"file '{entries[-1][0]}.png'\noption framerate {fps}\n"  # 最後一張要再寫一次，長度才會算進去
 
 
 class Render:
@@ -162,7 +165,7 @@ class Render:
                 raise RuntimeError("少了字幕圖片，請重新匯出")
         if not (t["dir"] / "blank.png").is_file():
             raise RuntimeError("少了空白圖片，請重新匯出")
-        (t["dir"] / "list.txt").write_text(build_concat(lines, t["info"]["duration"]), encoding="utf-8")
+        (t["dir"] / "list.txt").write_text(build_concat(lines, t["info"]["duration"], t["info"]["fps"]), encoding="utf-8")
         self.status, self.message, self.progress = "running", "輸出中…", 0.0
         self.thread = threading.Thread(target=self._run, args=(t,), daemon=True)
         self.thread.start()
