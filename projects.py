@@ -7,6 +7,7 @@
   speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
   speakers/*.fixed.json   哪幾句自動換過麥塊名詞、原本是什麼字
   speakers/*.tracks.json  時間軸上的音軌：名稱、顏色、拖進來的聲音檔和位置
+  speakers/*.premiere.json  這支影片選了哪個 Premiere 專案，和專案裡的剪接點
 """
 
 import hashlib
@@ -123,7 +124,7 @@ def relocate(pid, new_path):
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
-    for which in (speaker_file, tracks_file, fixed_file):
+    for which in (speaker_file, tracks_file, fixed_file, cuts_file):
         if which(p_old_video).exists():
             which(new_path).write_bytes(which(p_old_video).read_bytes())
     old_thumb = thumb_file(pid)
@@ -143,6 +144,28 @@ def tracks_file(video):
 
 def fixed_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.fixed.json"
+
+
+def cuts_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.premiere.json"
+
+
+def load_cuts(video):
+    """使用者替這支影片選的 Premiere 專案；沒選過是 None。"""
+    try:
+        d = json.loads(cuts_file(video).read_text(encoding="utf-8"))
+        return {"video": list(d["video"]), "project": str(d["project"]), "name": str(d["name"]),
+                "cuts": [float(t) for t in d["cuts"]]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_cuts(video, data):
+    f = cuts_file(video)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, f)
 
 
 def load_tracks(video):

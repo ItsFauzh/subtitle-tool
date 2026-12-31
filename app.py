@@ -540,6 +540,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
                 threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
                 return self._json({"ok": True})
+            if url.path == "/api/cuts/pick":  # 使用者自己選這支影片的 Premiere 專案
+                if not Path(data["project"]).is_file():
+                    return self._error("找不到專案檔")
+                return self._json(premiere.pick(find_ffmpeg(), data["path"], str(data["project"]),
+                                                data.get("sequence"), data.get("file")))
             if url.path == "/api/align":
                 return self._json(align_cuts(data))
             if url.path == "/api/split":
@@ -696,6 +701,11 @@ class Api:
     def open_srt(self, directory=""):
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, directory=directory or "",
                                            file_types=("SRT 字幕 (*.srt)",))
+        return result[0] if result else None
+
+    def open_prproj(self, directory=""):
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, directory=directory or "",
+                                           file_types=("Premiere 專案 (*.prproj)",))
         return result[0] if result else None
 
     def open_audio(self):

@@ -297,9 +297,10 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 
 /* 音軌 */
 #trkBox[hidden]{display:none}
-#trkPick{max-height:230px;overflow-y:auto;background:var(--panel2);border-radius:8px;padding:4px 12px;margin:0 0 8px}
-.card #trkPick label{justify-content:flex-start;margin:0;gap:8px;min-height:32px;cursor:pointer}
-#trkPick span{color:var(--dim);font-size:12px;margin-left:auto}
+#trkPick,#seqPick{max-height:230px;overflow-y:auto;background:var(--panel2);border-radius:8px;padding:4px 12px;margin:0 0 8px}
+.card :is(#trkPick,#seqPick) label{justify-content:flex-start;margin:0;gap:8px;min-height:32px;cursor:pointer}
+#trkPick span,#seqPick span{color:var(--dim);font-size:12px;margin-left:auto}
+#seqPick{margin:12px 0 0} #seqPick span{flex:none} .card #seqPick input{flex:none;width:16px;height:16px;margin:0;accent-color:#c9cbd1}
 #trkBox .note{margin:0 0 8px}
 #trkMenu{width:236px;padding:12px}
 #trkMenu .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
@@ -318,11 +319,12 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 .menu[hidden]{display:none}
 .menu button:not(.sw){display:block;width:100%;text-align:left;background:transparent;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
 .menu button:not(.sw):hover{background:var(--hover)}
+.menu button:not(.sw):disabled{background:transparent;color:var(--dim);cursor:default}
 .menu button:not(.sw)[hidden]{display:none}
 .menu .hint{color:var(--dim);font-size:12px;padding:8px 12px 4px}
 .menu .sub{color:var(--dim);font-size:12px;margin-top:2px}
 .menu .textin{background:var(--bg)}
-#exportMenu{min-width:300px}
+#exportMenu,#cutMenu{min-width:300px}
 
 /* 字幕樣式 */
 .fpanel{position:fixed;z-index:45;width:400px;max-height:none;padding:0;overflow:hidden}
@@ -373,7 +375,7 @@ body.dragging .pcard.new .thumb{outline-color:var(--accent)}
 .fbody .note{margin-top:8px}
 .card.fpanel .lrow{flex-direction:column;align-items:flex-start;gap:8px}
 body.panelmoving,body.panelmoving *{cursor:move!important;user-select:none}
-#bStyle,#bSnap,#bCuts:not([hidden]){display:inline-flex;align-items:center;gap:8px}
+#bStyle,#bSnap,#bCuts{display:inline-flex;align-items:center;gap:8px}
 #bStyle.on,#bSnap.on{background:var(--panel2);color:var(--text)}
 #styleDot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--focus)}
 /* 影片上可以拖曳的字幕框 */
@@ -509,7 +511,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <button class="btn small" id="bHid" hidden title="顯示被隱藏的音軌"></button>
       <button class="btn small quiet" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
       <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線、剪接點或隔壁字幕的邊緣會自動對齊（點一下開關）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
-      <button class="tb" id="bCuts" hidden title="把字幕的開始和結束，對齊影片換畫面的地方（離 0.3 秒以內的才會挪）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 8h5v8H3M21 8h-5v8h5"/></svg>對齊剪接</button>
+      <button class="tb" id="bCuts" title="把字幕的開始和結束，對齊影片換畫面的地方（離 0.3 秒以內的才會挪）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 8h5v8H3M21 8h-5v8h5"/></svg><span>對齊剪接</span></button>
       <span>縮放</span>
       <input type="range" id="zoom" min="0" max="100" value="55">
       <b id="zoomPct" style="min-width:42px">100%</b>
@@ -549,7 +551,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label class="set"><span><b>每行最多字數</b></span><input type="number" id="optMax" min="6" max="40" value="16"></label>
     <label class="set"><span><b>麥塊詞彙優化</b><small>聽錯的麥塊名詞會自動換成正確的詞</small></span><input type="checkbox" class="swt" id="optMc"></label>
     <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
-    <label class="set"><span><b>對齊剪接點</b><small>Premiere 匯出的影片，字幕會跟著換畫面的時間切換</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
+    <label class="set"><span><b>對齊剪接點</b><small>字幕跟著換畫面的時間切換（Premiere 匯出的影片，或選過 PR 專案的影片）</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
     <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
     <div class="set"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <div class="actions">
@@ -585,6 +587,16 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label id="impWhoRow" hidden>這是誰的字幕 <select id="impWho"></select></label>
     <p class="note" id="impNote"></p>
     <div class="actions"><button class="btn" data-close>取消</button><button class="btn" id="impAdd">加進去一起用</button><button class="btn primary" id="impSwap">換掉原本的</button></div>
+  </div>
+</div>
+
+<!-- 專案裡有好幾個序列都符合 -->
+<div class="modal" id="mSeq" hidden>
+  <div class="card" style="width:460px">
+    <h3>這支影片是哪一個序列？</h3>
+    <p id="seqMsg" style="margin:0;overflow-wrap:anywhere"></p>
+    <div id="seqPick"></div>
+    <div class="actions"><button class="btn" data-close>取消</button><button class="btn primary" id="seqGo">用這個對齊</button></div>
   </div>
 </div>
 
@@ -669,6 +681,10 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <div class="menu" id="spkMenu" hidden></div>
 <div class="menu" id="trkMenu" hidden></div>
 <div class="menu" id="hidMenu" hidden></div>
+<div class="menu" id="cutMenu" hidden>
+  <button id="cutAuto">自動對齊<div class="sub" id="cutFrom"></div></button>
+  <button id="cutPick">選擇 PR 專案…<div class="sub">影片裡沒有剪接紀錄的時候用，專案檔不會被改到</div></button>
+</div>
 <div class="menu" id="fillMenu" hidden>
   <div class="hint" id="fillHint"></div>
   <button id="fillShow">反白顯示語助詞</button>
@@ -775,7 +791,7 @@ async function openPath(p){
   S.proj = proj;
   S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0; S.ready = false; updateImport();
   resetTracks(); setSpeakers([]);
-  setCuts([]); stopMotion(); if (proj.pps) setPps(proj.pps);
+  setCuts(null); stopMotion(); if (proj.pps) setPps(proj.pps);
   S.view = proj.view || 0; S.restorePos = proj.pos || 0;
   $("#fname").textContent = proj.name; $("#fname").title = p;
   $("#vmsg").textContent = "";
@@ -809,27 +825,88 @@ function cutAfter(t){  // 第一個在 t 之後（或剛好在 t）的是第幾�
   while (a < b){ const m = (a + b) >> 1; if (S.cuts[m] < t) a = m + 1; else b = m; }
   return a;
 }
-function setCuts(cuts){ S.cuts = cuts; $("#bCuts").hidden = !cuts.length; draw(); }
+// info：{status, cuts, project 選過的專案}；null 是還在找
+function setCuts(info){ S.cutInfo = info; S.cuts = info ? info.cuts : []; if (!$("#cutMenu").hidden) showCutFrom(); draw(); }
 async function loadCuts(p){
-  try { const d = await api.get("/api/cuts?path=" + encodeURIComponent(p)); if (S.path === p) setCuts(d.cuts); }
-  catch (e) { /* 沒有剪接點也可以照常編輯 */ }
+  let d;
+  try { d = await api.get("/api/cuts?path=" + encodeURIComponent(p)); }
+  catch (e) { d = {status: "none", cuts: []}; }  // 沒有剪接點也可以照常編輯
+  if (S.path === p) setCuts(d);
 }
-$("#bCuts").onclick = async e => {
-  e.currentTarget.blur();
-  if (S.busy) return toast("辨識中，完成後才能對齊");
-  endEdit();
+function showCutFrom(){
+  const d = S.cutInfo;
+  $("#cutAuto").disabled = !S.cuts.length;
+  $("#cutFrom").textContent = !d ? "正在看影片的剪接點…" : d.project ? `用選好的專案「${d.project}」`
+    : d.status === "mismatch" ? "影片裡的剪接紀錄和畫面對不起來，請選擇 PR 專案"
+    : d.status !== "ok" ? "這支影片裡沒有剪接紀錄，請選擇 PR 專案" : S.cuts.length ? "用影片裡的剪接紀錄" : "這支影片沒有剪接點";
+}
+$("#bCuts").onclick = e => {
+  e.stopPropagation(); e.currentTarget.blur();
+  const m = $("#cutMenu"), r = e.currentTarget.getBoundingClientRect(), open = m.hidden;
+  document.body.click();  // 先關掉其他選單
+  if (!open || !S.path) return;
+  showCutFrom(); m.hidden = false;
+  m.style.top = (r.top - m.offsetHeight - 6) + "px";
+  m.style.left = clamp(r.right - m.offsetWidth, 8, innerWidth - m.offsetWidth - 8) + "px";
+};
+const cutBusy = () => S.busy && !toast("辨識中，完成後才能對齊");
+$("#cutAuto").onclick = () => {
+  $("#cutMenu").hidden = true; if (cutBusy()) return;
   if (!S.lines.length) return toast("還沒有字幕可以對齊");
+  alignLines();
+};
+async function alignLines(note = ""){
+  endEdit();
   const p = S.path, before = JSON.stringify(S.lines); let d;
   try { d = await api.post("/api/align", {path: p, lines: S.lines}); }
   catch (err) { return toast("對齊失敗：" + err.message, true); }
   if (S.path !== p || S.busy) return;
   if (JSON.stringify(S.lines) !== before) return toast("字幕剛剛有改動，請再按一次");
-  if (!d.changed) return toast("字幕已經對齊剪接點了");
+  if (!d.changed) return toast(note + "字幕已經對齊剪接點了");
   const t = S.lines[S.sel]?.start;
   if (!commit(() => { S.lines = d.lines; S.sel = -1; })) return;
   if (t !== undefined){ S.sel = d.lines.reduce((a, l, i) => Math.abs(l.start - t) < Math.abs(d.lines[a].start - t) ? i : a, 0); markSel(true, true); updateInfo(); draw(); }
-  toast(`挪了 ${d.changed} 句，對齊換畫面的地方。${undoTip()}可以復原`);
+  toast(`${note}挪了 ${d.changed} 句，對齊換畫面的地方。${undoTip()}可以復原`);
+}
+// 自己選這支影片的 Premiere 專案
+$("#cutPick").onclick = async () => {
+  $("#cutMenu").hidden = true; if (cutBusy()) return;
+  if (!py()) return toast("視窗還在啟動，請稍候再試");
+  const f = await py().open_prproj(localStorage.prDir || dirname(S.path)); if (!f) return;
+  localStorage.prDir = dirname(f); useProject(f);
 };
+async function useProject(project, choice = {}){
+  if (!S.path || cutBusy()) return;
+  const p = S.path, b = $("#bCuts"), name = basename(project); let d;
+  b.disabled = true; b.querySelector("span").textContent = "比對中…";
+  try { d = await api.post("/api/cuts/pick", {path: p, project, ...choice}); }
+  catch (e) { d = {error: e.message}; }
+  b.disabled = false; b.querySelector("span").textContent = "對齊剪接";
+  if (S.path !== p) return;
+  if (d.error) return toast("讀不到專案：" + d.error, true);
+  if (d.status === "bad") return toast(`「${name}」不是 Premiere 的專案檔，或是檔案壞了`, true);
+  if (d.status === "mismatch") return toast(`「${name}」和這支影片對不起來，字幕沒有動。請確認是不是這支影片的專案`, true);
+  if (d.status === "choose") return askSequence(project, d);
+  setCuts(d);
+  const note = d.saved ? `專案後來改過，用的是 ${d.saved} 的自動儲存。` : "";
+  if (S.busy) return;
+  if (!d.cuts.length) return toast(note + "這個專案裡沒有剪接點");
+  if (S.lines.length) alignLines(note);
+  else toast(`${note}已選好「${d.project}」，產生字幕時會自動對齊`);
+}
+function askSequence(project, d){
+  $("#seqMsg").textContent = `「${basename(project)}」裡有 ${d.sequences.length} 個序列和這支影片一樣長。`;
+  $("#seqPick").replaceChildren(...d.sequences.map((s, i) => {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="radio" name="seq" value="${i}"${i ? "" : " checked"}>${esc(s.name)}<span>${s.cuts} 個剪接點</span>`;
+    return l;
+  }));
+  $("#seqGo").onclick = () => {
+    $("#mSeq").hidden = true;
+    useProject(project, {sequence: d.sequences[+$("#seqPick input:checked").value].id, file: d.file});
+  };
+  $("#mSeq").hidden = false; $("#seqGo").focus();
+}
 
 // ================= 匯入 SRT =================
 let importing = null;  // 等使用者決定要換掉還是加進去的：{video, name, lines}
@@ -936,7 +1013,7 @@ async function goHome(){
 }
 function showHome(items){
   stopMotion(); S.path = null; S.proj = null; S.lines = []; S.sel = -1; S.duration = 0; S.undo = []; S.redo = [];
-  resetTracks(); setSpeakers([]); setCuts([]);
+  resetTracks(); setSpeakers([]); setCuts(null);
   $("#bTrans").disabled = true; $("#bExport").disabled = true; S.ready = false; updateImport();
   $("#fname").textContent = ""; $("#fname").title = "";
   lastCap = null; closeStyle(); setSave("");
@@ -1379,7 +1456,7 @@ $("#fillDel").onclick = () => {
 document.addEventListener("click", e => {
   if (!e.target.closest("#fillMenu")) $("#fillMenu").hidden = true;
   if (!e.target.closest("#spkMenu")) $("#spkMenu").hidden = true;
-  for (const m of ["#trkMenu", "#hidMenu"]) if (!e.target.closest(m)) $(m).hidden = true;
+  for (const m of ["#trkMenu", "#hidMenu", "#cutMenu"]) if (!e.target.closest(m)) $(m).hidden = true;
   if (!e.target.closest("#projMenu")) $("#projMenu").hidden = true;
   if (!e.target.closest("#exportMenu")) $("#exportMenu").hidden = true;
 });
@@ -3188,7 +3265,7 @@ document.addEventListener("keydown", e => {
   const slider = tag === "INPUT" && el.type === "range" && !/^(Arrow|Home|End|Page)/.test(e.key);
   const typing = ((tag === "INPUT" && !slider) || tag === "SELECT" || tag === "TEXTAREA" || el.isContentEditable);
   if (e.key === "Escape"){
-    document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#trkMenu", "#hidMenu"].forEach(m => $(m).hidden = true);
+    document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#trkMenu", "#hidMenu", "#cutMenu"].forEach(m => $(m).hidden = true);
     if (styleOpen()) closeStyle();
     if (typing || slider) el.blur(); return;
   }

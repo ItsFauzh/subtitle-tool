@@ -4,6 +4,7 @@
 Premiere 匯出的影片裡會帶著一份剪接紀錄（XMP）：每個片段放在時間軸的哪裡、用了素材的哪一段。
 這份紀錄是匯出當下的，所以專案檔後來改過、搬走或刪掉都沒關係。
   find()   找出影片裡每個換畫面的時間
+  pick()   影片裡沒有紀錄（例如後來又壓縮過）：改用使用者選的專案檔（prproj.py）
   align()  把離剪接點很近的字幕頭尾挪到剪接點上
 
 紀錄裡沒寫一個片段是畫面還是聲音。前後的片段完全不同，一定是換畫面；
@@ -25,6 +26,9 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 import projects
+import prproj
+import render
+import tracks
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
@@ -36,7 +40,7 @@ SAME = 0.02      # 素材的位置差不到這麼多秒：是同一段接著播�
 MAX_XMP = 64 << 20
 SIDE = 4         # 看畫面時，剪接點前後各看幾格
 SAMPLE = 12      # 抽查幾個剪接點，確認紀錄和影片對得起來
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 NEAR = 0.3       # 離剪接點幾秒以內才挪
 LEAD = 0.07      # 字幕會比聲音早 0.06 秒出現；往後挪超過這個，就會蓋到已經開口的字
@@ -185,6 +189,8 @@ def look(ffmpeg, path, times, fps, should_stop=lambda: False):
     def one(t):
         if should_stop():
             return 0.0, 0.0
+        # 專案和影片每秒的格數可能不一樣，剪接點會落在兩格中間：畫面是下一格才換
+        t = math.ceil(round(t * fps, 2)) / fps
         try:
             f = _frames(ffmpeg, path, t, fps)
         except (OSError, subprocess.SubprocessError):
@@ -213,8 +219,26 @@ def find(ffmpeg, path, should_stop=lambda: False):
       none      影片裡沒有剪接紀錄（不是 Premiere 直接匯出的）
       mismatch  有紀錄，但和畫面對不起來（匯出之後又剪過）
       stopped   中途停止
+    選過專案檔的話，還會有 "project"（專案的名稱），剪接點就是那個專案的。
     每支影片只需要看一次，結果會存起來。
     """
+    chosen = projects.load_cuts(path)
+    if chosen and chosen["video"] == _stamp(path):
+        return {"status": "ok", "cuts": chosen["cuts"], "project": chosen["name"]}
+    result = _find_cached(ffmpeg, path, should_stop)
+    if chosen and not result["cuts"] and result["status"] != "stopped" and os.path.isfile(chosen["project"]):
+        again = pick(ffmpeg, path, chosen["project"])  # 影片重新匯出過：用同一個專案再對一次
+        if again["status"] == "ok":
+            return {k: again[k] for k in ("status", "cuts", "project")}
+    return result
+
+
+def _stamp(path):
+    st = os.stat(path)
+    return [st.st_size, st.st_mtime_ns]
+
+
+def _find_cached(ffmpeg, path, should_stop):
     f = _cache_file(path)
     with _guard:
         lock = _locks[f.name]
@@ -242,14 +266,91 @@ def _find(ffmpeg, path, should_stop):
         return {"status": "none", "cuts": []}
     fps, clips = got
     sure, maybe = edit_points(clips)
-    if len(sure) >= 3:  # 先抽查幾個，確認這份紀錄真的是這支影片的
-        some = [sure[round(i)] for i in np.linspace(0, len(sure) - 1, min(SAMPLE, len(sure)))]
-        if sum(times >= JUMP for times, _ in look(ffmpeg, path, some, fps, should_stop)) < len(some) / 3:
-            return {"status": "mismatch", "cuts": []}
+    if len(sure) >= 3 and _agree(ffmpeg, path, sure, fps, SAMPLE, should_stop) < 1 / 3:
+        return {"status": "mismatch", "cuts": []}
+    return {"status": "ok", "cuts": _settle(ffmpeg, path, sure, maybe, fps, should_stop)}
+
+
+def _agree(ffmpeg, path, sure, fps, count, should_stop=lambda: False):
+    """抽查幾個剪接點，確認真的是這支影片的：畫面有在那一格換掉的占多少（0～1）。"""
+    some = [sure[round(i)] for i in np.linspace(0, len(sure) - 1, min(count, len(sure)))]
+    return sum(times >= JUMP for times, _ in look(ffmpeg, path, some, fps, should_stop)) / len(some)
+
+
+def _settle(ffmpeg, path, sure, maybe, fps, should_stop=lambda: False):
     seen = look(ffmpeg, path, maybe, fps, should_stop)
     cuts = sure + [t for t, (times, area) in zip(maybe, seen) if times >= JUMP and area >= AREA]
     # SRT 只記到毫秒：進位到剪接那一格裡面，放進 Premiere 才不會早一格
-    return {"status": "ok", "cuts": sorted({math.ceil(round(t * 1000, 3)) / 1000 for t in cuts})}
+    return sorted({math.ceil(round(t * 1000, 3)) / 1000 for t in cuts})
+
+
+# ---------------- 用使用者選的專案檔 ----------------
+LENGTH = 0.12   # 序列和影片的長度差幾秒以內，才可能是同一支
+CHECK, ENOUGH = 24, 0.7  # 抽查幾個剪接點、至少要有多少真的有換畫面
+
+
+def _video_info(ffmpeg, path):
+    """回傳 (長度, 每秒幾格)；只有聲音的檔案，每秒幾格是 None。"""
+    ffprobe = render.find_ffprobe(ffmpeg)
+    try:
+        info = render.probe(ffprobe, path)
+        return info["duration"], info["fps_value"]
+    except RuntimeError:
+        return tracks.audio_info(ffprobe, path)["duration"], None
+
+
+def _candidates(ffmpeg, path, project, length, fps):
+    """專案裡和這支影片對得起來的序列。內容一樣的只留一個。"""
+    out = []
+    for seq in prproj.read(project):
+        if abs(seq["length"] - length) > LENGTH or not seq["clips"]:
+            continue
+        sure, maybe = edit_points(seq["clips"])
+        if any(x["points"] == (sure, maybe) for x in out):
+            continue
+        if fps and len(sure) >= 3 and _agree(ffmpeg, path, sure, fps, CHECK) < ENOUGH:
+            continue
+        out.append({**seq, "points": (sure, maybe)})
+    return out
+
+
+def pick(ffmpeg, path, project, sequence=None, file=None):
+    """
+    用選的專案檔找剪接點，找到就記住，下次不用再選。回傳 {"status": ...}：
+      ok        "cuts"、"project" 名稱；用的是自動儲存的話，"saved" 是什麼時候存的
+      choose    好幾個序列都符合，"sequences" 讓使用者選，再帶著 sequence 和 file 呼叫一次
+      mismatch  沒有對得起來的序列
+      bad       不是 Premiere 的專案檔
+    """
+    length, fps = _video_info(ffmpeg, path)
+    versions = [(project, None)] if not file or file == project else [x for x in prproj.old_versions(project) if str(x[0]) == file]
+    try:
+        found = _candidates(ffmpeg, path, versions[0][0], length, fps) if versions else []
+    except (prproj.NotAProject, OSError):
+        return {"status": "bad"}
+    file, when = versions[0] if versions else (project, None)
+    if not found and not sequence:  # 專案後來改過：找長度一樣的自動儲存
+        for file, when in prproj.old_versions(project):
+            try:
+                found = _candidates(ffmpeg, path, file, length, fps)
+            except (prproj.NotAProject, OSError):
+                continue
+            if found:
+                break
+    if sequence:
+        found = [x for x in found if x["id"] == sequence]
+    if not found:
+        return {"status": "mismatch"}
+    if len(found) > 1:
+        return {"status": "choose", "file": str(file),
+                "sequences": [{"id": x["id"], "name": x["name"], "cuts": len(x["points"][0])} for x in found]}
+    sure, maybe = found[0]["points"]
+    cuts = _settle(ffmpeg, path, sure, maybe, fps or 60.0)
+    name = os.path.splitext(os.path.basename(project))[0]
+    projects.save_cuts(path, {"video": _stamp(path), "project": str(project), "name": name, "file": str(file),
+                              "sequence": found[0]["name"], "cuts": cuts})
+    return {"status": "ok", "cuts": cuts, "project": name, "saved": when and when.strftime("%m/%d %H:%M").lstrip("0")}
+
 
 
 # ---------------- 字幕對齊剪接點 ----------------
