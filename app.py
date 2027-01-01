@@ -27,6 +27,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -843,6 +844,10 @@ class Api:
         """選一個或多個聲音檔，加到時間軸變成新的音軌。"""
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=AUDIO_FILTER)
         return list(result) if result else []
+
+    def open_discord(self):
+        """用瀏覽器打開領身分組的頁面：在 Discord 按授權，就會加入群組並拿到「軟體使用者」。"""
+        return webbrowser.open("https://round-truth-44whatusay.fauzh.workers.dev/")
 
     def dropped(self, names):
         """拖進視窗的檔案在電腦的哪裡。網頁只知道檔名，完整的位置在 pywebview 收到的清單裡。"""
