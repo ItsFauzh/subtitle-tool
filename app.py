@@ -14,6 +14,7 @@ if __name__ == "__main__":  # 工作管理員要顯示「你說啥？」：在�
     appname.relaunch()
 
 import functools
+import hashlib
 import glob
 import json
 import mimetypes
@@ -742,8 +743,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/show":
                 show_window(data.get("open"))
                 return self._json({"ok": True})
-            if url.path == "/api/closing":  # 介面都存好了（ok），或是正在問使用者要不要關（沒有 ok）
-                CLOSING.answer.set()
+            if url.path == "/api/closing":  # 介面正在存檔；ask：要先問使用者，不要關；ok：都好了，可以關
+                CLOSING.alive.set()
+                if data.get("ask"):
+                    CLOSING.answer.set()
                 if data.get("ok"):
                     threading.Thread(target=CLOSING.close, daemon=True).start()
                 return self._json({"ok": True})
@@ -1025,23 +1028,37 @@ def wait_for_exit(pid, timeout=15):
 OPENED = DATA_DIR / "opened.json"  # 開著的視窗：{"pid", "port", "token"}，關掉時刪掉
 
 
+def first_window():
+    """是不是只有這個程式開著。用 Windows 的具名鎖：程式一啟動就有，結束或當掉都會自動放開。"""
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype, k32.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    name = "SubtitleTool-" + hashlib.md5(str(DATA_DIR).lower().encode("utf-8")).hexdigest()
+    h = k32.CreateMutexW(None, False, name)
+    if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
+        return True
+    k32.CloseHandle(h)
+    return False
+
+
 def call_opened(file=None):
     """已經開著的話，把那個視窗叫到前面（file：順便開這支影片），回傳 True。"""
     import ctypes
+    end = time.monotonic() + 10
+    while not first_window() and time.monotonic() < end:  # 第一個可能還在啟動（連點了兩下捷徑），或是剛好正在關
+        if _call_opened(file, ctypes.windll.user32):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _call_opened(file, user32):
     try:
         d = json.loads(OPENED.read_text(encoding="utf-8"))
-        pid, k32 = int(d["pid"]), ctypes.windll.kernel32
-        h = k32.OpenProcess(0x00100000, False, pid)  # 先看它還在不在：連到沒有人在聽的連接埠要等兩秒
-        if not h:
-            return False
-        alive = k32.WaitForSingleObject(h, 0) == 0x102
-        k32.CloseHandle(h)
-        if not alive:
-            return False
-        ctypes.windll.user32.AllowSetForegroundWindow(pid)
+        user32.AllowSetForegroundWindow(int(d["pid"]))
         req = urllib.request.Request(f"http://127.0.0.1:{int(d['port'])}/api/show", json.dumps({"open": file}).encode("utf-8"),
                                      {"X-Token": str(d["token"]), "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=3) as r:
+        with urllib.request.urlopen(req, timeout=8) as r:
             return r.status == 200
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -1050,12 +1067,18 @@ def call_opened(file=None):
 def show_window(file=None):
     """另外又開了一次軟體：把這個視窗叫到前面。"""
     import ctypes
+    while WINDOW is None:
+        time.sleep(0.05)
+    WINDOW.events.shown.wait(6)
     user32, hwnd = ctypes.windll.user32, ctypes.c_void_p(WINDOW.native.Handle.ToInt64())
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
     user32.SetForegroundWindow(hwnd)
     if file:
-        threading.Thread(target=WINDOW.evaluate_js, args=(f"app.openPath({json.dumps(str(file))})",), daemon=True).start()
+        def open_it():
+            WINDOW.events.loaded.wait(10)
+            WINDOW.evaluate_js(f"app.openPath({json.dumps(str(file))})")
+        threading.Thread(target=open_it, daemon=True).start()
 
 
 # ---------------- 關視窗 ----------------
@@ -1064,16 +1087,15 @@ class Closing:
     按了關閉：先讓介面把改到一半的字、還沒存的字幕存好（正在辨識或輸出的話會先問），再真的關掉。
     介面當掉沒有回應的話，等幾秒就直接關。
     """
-    WAIT = 4
-
     def __init__(self):
-        self.answer, self.ready = threading.Event(), False
+        self.alive, self.answer, self.ready = threading.Event(), threading.Event(), False
 
     def __call__(self):  # 在視窗的執行緒上，不能等
         import ctypes
         save_window()
         if self.ready or ctypes.windll.user32.GetSystemMetrics(0x2000):  # 電腦正在關機：不要擋
             return True
+        self.alive.clear()
         self.answer.clear()
         threading.Thread(target=self._ask, daemon=True).start()
         threading.Thread(target=self._wait, daemon=True).start()
@@ -1087,7 +1109,7 @@ class Closing:
             self.close()
 
     def _wait(self):
-        if not self.answer.wait(self.WAIT):
+        if not self.alive.wait(4) or not self.answer.wait(20):  # 沒有回應，或存不完（例如網路磁碟斷線）
             self.close()
 
     def close(self):
@@ -1138,7 +1160,10 @@ def main():
     icon = APP_DIR / "icon.ico"
     webview.start(private_mode=False, storage_path=str(DATA_DIR / ".webdata"),
                   icon=str(icon) if icon.is_file() else None)
-    OPENED.unlink(missing_ok=True)
+    try:
+        OPENED.unlink(missing_ok=True)
+    except OSError:
+        pass
     RENDER.cancel()  # 關掉視窗時，也停掉還在輸出的 ffmpeg，等它把做到一半的檔案刪掉
     if RENDER.running():
         RENDER.thread.join(3)

@@ -248,7 +248,7 @@ class Render:
             if self.stop.is_set():
                 self.status, self.message = "stopped", "已停止"
             elif ok:
-                os.replace(t["part"], t["out"])
+                self._put(t)
                 self.status, self.progress, self.out = "done", 1.0, t["out"]
             else:
                 msg = err_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
@@ -267,6 +267,19 @@ class Render:
                     time.sleep(0.1)
             if self.status != "error":
                 shutil.rmtree(t["dir"], ignore_errors=True)
+
+    @staticmethod
+    def _put(t):
+        """做好了，換成正式的檔名。原本同名的檔案正在被別的程式播放的話換不掉，就存成「片名 (2).mp4」，不會白做。"""
+        out, n = Path(t["out"]), 2
+        try:
+            return os.replace(t["part"], out)
+        except OSError:
+            while out.exists():
+                out = Path(t["out"]).with_stem(f"{Path(t['out']).stem} ({n})")
+                n += 1
+            os.replace(t["part"], out)
+            t["out"] = str(out)
 
     def cancel(self):
         self.stop.set()

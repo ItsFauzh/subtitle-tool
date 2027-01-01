@@ -1339,7 +1339,8 @@ async function saveNow(){  // 回傳有沒有存好
 let leaveAnyway = false;
 async function leave(){
   endEdit();
-  const wait = () => api.post("/api/closing", {}).catch(() => {});  // 先不要關
+  const wait = () => api.post("/api/closing", {ask: true}).catch(() => {});  // 先不要關
+  api.post("/api/closing", {}).catch(() => {});  // 還活著，正在存
   const updating = !$("#rjob").hidden && $("#rjobStop").hidden, out = !$("#rjob").hidden;
   if (S.busy || out){
     wait(); if (!$("#mLeave").hidden) return;  // 已經在問了
