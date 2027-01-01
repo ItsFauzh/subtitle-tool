@@ -8,6 +8,7 @@ installed.json（安裝程式寫的）記著：從哪個儲存庫、哪個分支
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import net
 from appname import FILE_NAME, NAME, OLD_NAME
 from paths import APP_DIR, INSTALL_INFO
 
@@ -118,12 +120,12 @@ def _get(path):
         if proc.returncode == 0:
             return proc.stdout
         err = proc.stderr.decode("utf-8", "replace").strip()
-        if "auth" not in err.lower() and "401" not in err:
+        if not re.search("auth|401|x509|certificate|tls", err, re.I):  # 沒登入，或連線的憑證有問題：改用下面的方法
             raise RuntimeError(err.splitlines()[-1] if err else "GitHub 回應錯誤")
     req = urllib.request.Request("https://api.github.com/" + path,
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "subtitle-tool"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with net.urlopen(req, timeout=60) as r:
             return r.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:

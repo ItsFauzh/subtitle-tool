@@ -7,6 +7,7 @@ import os
 import threading
 import urllib.request
 
+import net
 from paths import DATA_DIR
 
 GOOGLE = "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/"
@@ -73,7 +74,7 @@ def _fetch(fid):
         DIR.mkdir(parents=True, exist_ok=True)
         got, digest = 0, hashlib.sha256()
         req = urllib.request.Request(url, headers={"User-Agent": "subtitle-tool"})
-        with urllib.request.urlopen(req, timeout=30) as r, open(tmp, "wb") as f:
+        with net.urlopen(req, timeout=30) as r, open(tmp, "wb") as f:
             while chunk := r.read(1 << 18):
                 f.write(chunk)
                 digest.update(chunk)

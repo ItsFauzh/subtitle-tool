@@ -26,6 +26,8 @@ from pathlib import Path
 
 import numpy as np
 
+import net
+
 RATE = 16000
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -206,7 +208,7 @@ def _engine(folder, bar=None):
     if exe.is_file():
         return exe
     Path(folder).mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(ENGINE_URL, timeout=120) as r:
+    with net.urlopen(ENGINE_URL, timeout=120) as r:
         progress = bar(total=int(r.headers.get("Content-Length") or 0)) if bar else None
         data = bytearray()
         while chunk := r.read(1 << 18):
