@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -23,6 +24,7 @@ from appname import FILE_NAME, NAME, OLD_NAME
 from paths import APP_DIR, INSTALL_INFO
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+OFFLINE = "連不上 GitHub，請檢查網路後再試一次"
 KEEP = {"installed.json"}                        # 更新時不能覆蓋的檔案
 KEEP_DIRS = {"runtime", "python", "tools", ".git"}  # 安裝程式放的執行環境
 UNINSTALL_KEY = (r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
@@ -121,6 +123,8 @@ def _get(path):
             return proc.stdout
         err = proc.stderr.decode("utf-8", "replace").strip()
         if not re.search("auth|401|x509|certificate|tls", err, re.I):  # 沒登入，或連線的憑證有問題：改用下面的方法
+            if re.search("error connecting|dial tcp|no such host|timeout", err, re.I):
+                raise RuntimeError(OFFLINE)
             raise RuntimeError(err.splitlines()[-1] if err else "GitHub 回應錯誤")
     req = urllib.request.Request("https://api.github.com/" + path,
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "subtitle-tool"})
@@ -130,7 +134,11 @@ def _get(path):
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise RuntimeError("沒有權限讀取更新（私人儲存庫需要先登入 GitHub CLI：gh auth login）") from None
+        if e.code in (403, 429):
+            raise RuntimeError("剛剛檢查太多次了，GitHub 要你等一下，大約一小時後再試") from None
         raise
+    except OSError as e:  # 沒有網路、連線逾時
+        raise RuntimeError(OFFLINE) from e
 
 
 def check():
@@ -178,25 +186,12 @@ class Updater:
                     files[rel] = z.read(n)
             if "app.py" not in files:
                 raise RuntimeError("下載的檔案不完整")
-            old_req = (APP_DIR / "requirements.txt").read_bytes() if (APP_DIR / "requirements.txt").is_file() else b""
-            # 先全部寫成暫存檔，都成功了才換上去
-            staged = []
-            for rel, content in files.items():
-                dst = APP_DIR / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dst.with_name(dst.name + ".new")
-                tmp.write_bytes(content)
-                staged.append((tmp, dst))
-            for tmp, dst in staged:
-                os.replace(tmp, dst)
+            replace_files(files, before=self._components)
             # 新版已經沒有的舊檔案刪掉
             for rel in set(d.get("files", [])) - set(files):
                 p = APP_DIR / rel
                 if p.is_file():
                     p.unlink()
-            if files.get("requirements.txt", b"") != old_req:
-                self.message = "正在更新元件（可能要幾分鐘）…"
-                install_requirements()
             d.update({"sha": sha, "files": sorted(files), "just_updated": True})
             _save_info(d)
             self.status, self.message = "done", "更新完成"
@@ -204,14 +199,63 @@ class Updater:
             self.status, self.message = "error", str(e)
 
 
-def install_requirements():
+    def _components(self, requirements):
+        """新版要用的元件不一樣的話先裝好。這時候程式還沒換，裝不起來也照樣能用舊版。"""
+        old = APP_DIR / "requirements.txt"
+        if requirements.read_bytes() != (old.read_bytes() if old.is_file() else b""):
+            self.message = "正在更新元件（可能要幾分鐘）…"
+            install_requirements(requirements)
+            self.message = "正在安裝新版本…"
+
+
+def replace_files(files, before=lambda requirements: None):
+    """
+    換掉程式檔。files：{檔名: 內容}。先全部寫成暫存檔，都成功了才換上去；
+    換到一半失敗（例如檔案被防毒軟體鎖住）就全部換回舊的，不會新舊混在一起打不開。before(新的 requirements.txt)：換之前先做的事。
+    """
+    staged, done = [], []
+    try:
+        for rel, content in files.items():
+            dst = APP_DIR / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".new")
+            staged.append((tmp, dst))
+            tmp.write_bytes(content)
+        if "requirements.txt" in files:
+            before(APP_DIR / "requirements.txt.new")
+        for tmp, dst in staged:
+            old = dst.read_bytes() if dst.is_file() else None
+            for left in (3, 2, 1, 0):
+                try:
+                    os.replace(tmp, dst)
+                    break
+                except PermissionError:
+                    if not left:
+                        raise
+                    time.sleep(0.3)
+            done.append((dst, old))
+    except Exception:
+        for dst, old in reversed(done):
+            try:
+                dst.unlink() if old is None else dst.write_bytes(old)
+            except OSError:
+                pass
+        raise
+    finally:
+        for tmp, _ in staged:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def install_requirements(file):
     uv = APP_DIR / "tools" / "uv.exe"
     py = APP_DIR / "runtime" / "Scripts" / "python.exe"
     if uv.is_file() and py.is_file():
-        cmd = [str(uv), "pip", "install", "-r", str(APP_DIR / "requirements.txt"), "--python", str(py)]
+        cmd = [str(uv), "pip", "install", "-r", str(file), "--python", str(py)]
     else:
-        cmd = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", "pip", "install", "-r",
-               str(APP_DIR / "requirements.txt")]
+        cmd = [sys.executable.replace("pythonw.exe", "python.exe"), "-m", "pip", "install", "-r", str(file)]
     proc = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
     if proc.returncode != 0:
         raise RuntimeError("更新元件失敗：" + proc.stderr.decode("utf-8", "replace")[-300:])

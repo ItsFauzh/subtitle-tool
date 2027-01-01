@@ -13,6 +13,7 @@ if __name__ == "__main__":  # 工作管理員要顯示「你說啥？」：在�
     import appname
     appname.relaunch()
 
+import functools
 import glob
 import json
 import mimetypes
@@ -27,6 +28,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+import urllib.request
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,6 +76,7 @@ def log_error():
 
 
 # ---------------- 工具 ----------------
+@functools.cache
 def find_ffmpeg():
     path = shutil.which("ffmpeg")
     if path:
@@ -89,17 +92,10 @@ def find_ffmpeg():
     raise RuntimeError("找不到 ffmpeg，無法讀取音訊")
 
 
-_peaks_cache = {}
-
-
 def compute_peaks(path, stream=0):
     """一條聲軌每 10 毫秒的音量，給介面畫波形。"""
-    key = (path, stream)
-    if key in _peaks_cache:
-        return _peaks_cache[key]
-    cached = projects.load_peaks(path, stream)  # 之前算過就直接用（大影片要算很久）
+    cached = projects.load_peaks(path, stream)  # 之前算過就直接用（大影片要算很久）；影片重新輸出過的話會重算
     if cached:
-        _peaks_cache[key] = cached
         return cached
     audio = np.abs(tracks.decode(find_ffmpeg(), path, stream, rate=8000))
     step = 8000 // PEAK_RATE
@@ -112,7 +108,6 @@ def compute_peaks(path, stream=0):
         "duration": audio.size / 8000,
         "peaks": np.clip(peaks / ref * 100, 0, 100).astype(np.uint8).tolist(),
     }
-    _peaks_cache[key] = result
     try:
         projects.save_peaks(path, result, stream)
     except OSError:
@@ -739,11 +734,19 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/open_folder":
                 p = Path(data["path"])
                 if p.exists():
-                    subprocess.Popen(["explorer", "/select,", str(p)], creationflags=NO_WINDOW)
+                    subprocess.Popen(f'explorer /select,"{p}"', creationflags=NO_WINDOW)  # 檔名有逗號也要有引號才不會開錯
                 return self._json({"ok": True})
             if url.path == "/api/suggest_fix":
                 import lexicon
                 return self._json({"fix": lexicon.suggest_fix(str(data["old"]), str(data["new"]))})
+            if url.path == "/api/show":
+                show_window(data.get("open"))
+                return self._json({"ok": True})
+            if url.path == "/api/closing":  # 介面都存好了（ok），或是正在問使用者要不要關（沒有 ok）
+                CLOSING.answer.set()
+                if data.get("ok"):
+                    threading.Thread(target=CLOSING.close, daemon=True).start()
+                return self._json({"ok": True})
             if url.path == "/api/stop":
                 JOB.stop.set()
                 return self._json({"ok": True})
@@ -984,13 +987,18 @@ def preload():
         log_error()
 
 
+class Server(ThreadingHTTPServer):
+    # 預設在 Windows 上兩個程式可以占用同一個連接埠，第二個視窗會連到第一個的伺服器，什麼都做不了
+    allow_reuse_address = False
+
+
 def start_server(port=0):
     """port=0 是隨便挑一個（測試用）；正式執行用固定的 PORT，被占用了才隨便挑。"""
     threading.Thread(target=preload, daemon=True).start()
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        server = Server(("127.0.0.1", port), Handler)
     except OSError:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server = Server(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_address[1]
@@ -1009,13 +1017,97 @@ def wait_for_exit(pid, timeout=15):
         time.sleep(2)
 
 
+# ---------------- 只開一個視窗 ----------------
+OPENED = DATA_DIR / "opened.json"  # 開著的視窗：{"pid", "port", "token"}，關掉時刪掉
+
+
+def call_opened(file=None):
+    """已經開著的話，把那個視窗叫到前面（file：順便開這支影片），回傳 True。"""
+    import ctypes
+    try:
+        d = json.loads(OPENED.read_text(encoding="utf-8"))
+        pid, k32 = int(d["pid"]), ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, pid)  # 先看它還在不在：連到沒有人在聽的連接埠要等兩秒
+        if not h:
+            return False
+        alive = k32.WaitForSingleObject(h, 0) == 0x102
+        k32.CloseHandle(h)
+        if not alive:
+            return False
+        ctypes.windll.user32.AllowSetForegroundWindow(pid)
+        req = urllib.request.Request(f"http://127.0.0.1:{int(d['port'])}/api/show", json.dumps({"open": file}).encode("utf-8"),
+                                     {"X-Token": str(d["token"]), "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return r.status == 200
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def show_window(file=None):
+    """另外又開了一次軟體：把這個視窗叫到前面。"""
+    import ctypes
+    user32, hwnd = ctypes.windll.user32, ctypes.c_void_p(WINDOW.native.Handle.ToInt64())
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetForegroundWindow(hwnd)
+    if file:
+        threading.Thread(target=WINDOW.evaluate_js, args=(f"app.openPath({json.dumps(str(file))})",), daemon=True).start()
+
+
+# ---------------- 關視窗 ----------------
+class Closing:
+    """
+    按了關閉：先讓介面把改到一半的字、還沒存的字幕存好（正在辨識或輸出的話會先問），再真的關掉。
+    介面當掉沒有回應的話，等幾秒就直接關。
+    """
+    WAIT = 4
+
+    def __init__(self):
+        self.answer, self.ready = threading.Event(), False
+
+    def __call__(self):  # 在視窗的執行緒上，不能等
+        import ctypes
+        save_window()
+        if self.ready or ctypes.windll.user32.GetSystemMetrics(0x2000):  # 電腦正在關機：不要擋
+            return True
+        self.answer.clear()
+        threading.Thread(target=self._ask, daemon=True).start()
+        threading.Thread(target=self._wait, daemon=True).start()
+        return False
+
+    def _ask(self):
+        try:
+            if not WINDOW.evaluate_js("!!(window.app && app.leave && (app.leave(), true))"):
+                self.close()
+        except Exception:  # noqa: BLE001
+            self.close()
+
+    def _wait(self):
+        if not self.answer.wait(self.WAIT):
+            self.close()
+
+    def close(self):
+        self.answer.set()
+        self.ready = True
+        WINDOW.destroy()
+
+
+CLOSING = Closing()
+
+
 def main():
     global WINDOW
     args = sys.argv[1:]
     if len(args) >= 2 and args[0] == "--after-update":
         wait_for_exit(args[1])
         args = args[2:]
+    elif call_opened(str(Path(args[0]).resolve()) if args and Path(args[0]).is_file() else None):
+        return
     port = start_server(PORT)
+    try:
+        OPENED.write_text(json.dumps({"pid": os.getpid(), "port": port, "token": TOKEN}), encoding="utf-8")
+    except OSError:
+        log_error()
     threading.Thread(target=cleanup.sweep, daemon=True).start()
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
     if args and Path(args[0]).is_file():  # 把影片拖到捷徑上開啟
@@ -1033,7 +1125,7 @@ def main():
     _dnd_state["num_listeners"] += 1
     WINDOW.events.before_show += block_key_menu
     WINDOW.events.before_show += restore_window
-    WINDOW.events.closing += save_window
+    WINDOW.events.closing += CLOSING
     try:  # 讓工作列顯示自己的圖示，而不是 Python 的
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SubtitleTool.App")
@@ -1042,8 +1134,10 @@ def main():
     icon = APP_DIR / "icon.ico"
     webview.start(private_mode=False, storage_path=str(DATA_DIR / ".webdata"),
                   icon=str(icon) if icon.is_file() else None)
-    RENDER.cancel()  # 關掉視窗時，也停掉還在輸出的 ffmpeg
-    time.sleep(0.3)
+    OPENED.unlink(missing_ok=True)
+    RENDER.cancel()  # 關掉視窗時，也停掉還在輸出的 ffmpeg，等它把做到一半的檔案刪掉
+    if RENDER.running():
+        RENDER.thread.join(3)
     os._exit(0)  # 關掉視窗就結束（包含還在跑的辨識）
 
 

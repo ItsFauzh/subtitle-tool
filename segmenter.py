@@ -24,6 +24,7 @@ jieba.setLogLevel(60)
 _t2s = OpenCC("t2s")  # jieba 的詞典是簡體，先轉成簡體再斷詞（字數不變）
 
 LONG_GAP = 1.0      # 停頓超過這麼多秒，很適合換行（除非剛好在一個詞的中間）
+NAME_GAP = 2.5      # 詞庫裡的名詞（岩漿）中間要停超過這麼多秒才切開：多半是字的時間沒對準
 PAUSE_BOUND = 0.6   # 停頓超過這麼多秒，就算在詞中間也允許換行（但會扣分）
 EMIT_AT = 48        # 累積到這麼多字，就先輸出前面已經確定的字幕行
 OVERFLOW = 2        # 為了不切壞句子，允許稍微超過字數上限幾個字
@@ -266,8 +267,15 @@ class LineBuilder:
                      and not any(a < j and i < b and (a < i or j < b) for a, b in keep)]
         return spans
 
-    def _name_spans(self, units):
-        """不能從中間切開的詞：詞庫裡的（例如名字裡有「哇」）；沒有智慧斷句的時候，一般的詞也算（我的天賦）。"""
+    def _known_spans(self, units):
+        """詞庫裡的詞在哪裡：[(從第幾個字, 到第幾個字), ...]。"""
+        return self._name_spans(units, known=True)
+
+    def _name_spans(self, units, known=False):
+        """
+        不能從中間切開的詞：詞庫裡的（例如名字裡有「哇」）；沒有智慧斷句的時候，一般的詞也算（我的天賦）。
+        known：只要詞庫裡的。
+        """
         text, at = "", {}
         for k, u in enumerate(units):
             at[len(text)] = k
@@ -275,7 +283,7 @@ class LineBuilder:
         at[len(text)] = len(units)
         simp = _t2s.convert(text)
         return [(at[a], at[b]) for a, b in word_spans(text)
-                if b - a > 1 and a in at and b in at and (units[at[a]].sem is None or simp[a:b] in _added_words)]
+                if b - a > 1 and a in at and b in at and (simp[a:b] in _added_words or (units[at[a]].sem is None and not known))]
 
     def _word_bounds(self, units):
         """回傳 (可以換行的位置, 詞與詞之間的位置)。位置 k 表示在第 k 個字之前。"""
@@ -428,8 +436,9 @@ class LineBuilder:
         if all(g < PAUSE_BOUND for _, g in gaps):
             return []
         words = self._word_bounds(units)[1]
+        names = {k for a, b in self._known_spans(units) for k in range(a + 1, b)}  # 詞庫裡的名詞停再久也不切開（岩／漿）
         return [k for k, g in gaps if g >= PAUSE_BOUND and (k in words or units[k].ascii or units[k - 1].ascii or g >= LONG_GAP)
-                and (units[k].fix is None or units[k].fix is not units[k - 1].fix)]
+                and (units[k].fix is None or units[k].fix is not units[k - 1].fix) and (k not in names or g >= NAME_GAP)]
 
     def _split(self, units):
         """把 units 切成一行一行：[(從第幾個字, 到第幾個字), ...]。"""

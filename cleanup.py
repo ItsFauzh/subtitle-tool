@@ -8,6 +8,7 @@
 import ctypes
 import json
 import os
+import shutil
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -92,7 +93,7 @@ def remove(pid):
 
 def sweep():
     """清掉不屬於任何專案的設定和暫存。先看有哪些檔案，再看有哪些專案，才不會刪到剛剛才開的。"""
-    settings = list(projects.SPEAKER_DIR.glob("*.json"))
+    settings = [*projects.SPEAKER_DIR.glob("*.json"), *projects.SPEAKER_DIR.glob("*.script.txt")]
     caches = [f for k in ("audio", "cuts", "peaks") for f in (projects.CACHE_DIR / k).glob("*") if f.is_file()]
     thumbs = list((projects.CACHE_DIR / "thumbs").glob("*.jpg"))
     try:
@@ -109,5 +110,11 @@ def sweep():
         try:
             if f not in used and f.stat().st_mtime < old:
                 _delete(f)
+        except OSError:
+            pass
+    for d in (projects.CACHE_DIR / "render").glob("*"):  # 輸出字幕影片失敗或當掉時留下來的圖片
+        try:
+            if d.stat().st_mtime < time.time() - DAY:
+                shutil.rmtree(d, ignore_errors=True)
         except OSError:
             pass

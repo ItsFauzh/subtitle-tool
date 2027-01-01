@@ -34,7 +34,7 @@ class Script:
     def __init__(self, text):
         lines = []
         for line in text.replace("\r", "").split("\n"):
-            line = re.sub(r"^\s*[^\s：:，。！？,.!?]{1,8}\s*[：:]", "", line)  # 「小麥：」是誰在講話，不是台詞
+            line = re.sub(r"^\s*[^\s：:，。！？,.!?]{1,8}\s*(?:：|:(?!\d))", "", line)  # 「小麥：」是誰在講話，不是台詞
             lines.append(_key(re.sub(r"[（(【\[][^）)】\]]*[）)】\]]", "", line)))  # （跳起來）是動作
         self.text = "".join(lines)
         self.at = 0  # 上一句對到哪裡：稿子裡一樣的話講好幾次時，選最近的

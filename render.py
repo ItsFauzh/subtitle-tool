@@ -134,12 +134,19 @@ class Render:
             raise RuntimeError("不能覆蓋原本的影片，請換一個檔名")
         if not can_save(out_p.parent):  # 先試試看，才不會準備了很久最後存不進去
             raise RuntimeError(NOT_ALLOWED)
+        if out_p.exists():  # 要取代的檔案：先確認沒有被別的程式開著
+            try:
+                out_p.open("r+b").close()
+            except OSError:
+                raise RuntimeError(f"「{out_p.name}」正在被別的程式使用，請先關掉它，或換一個檔名") from None
         info = probe(find_ffprobe(ffmpeg), video)
         shutil.rmtree(self.root, ignore_errors=True)  # 清掉上次留下的暫存圖
         tid = secrets.token_hex(6)
         d = self.root / tid
         d.mkdir(parents=True)
+        # 先做在旁邊的暫存檔，全部完成才換上去：中途停止或失敗，不會弄壞原本同名的影片
         self.task = {"id": tid, "dir": d, "video": video, "mode": mode, "out": str(out_p), "audio": audio,
+                     "part": str(out_p.with_name(f"{out_p.stem}.{tid}{out_p.suffix}")),
                      "info": info, "ffmpeg": ffmpeg}
         self.status, self.message, self.progress, self.out = "preparing", "", 0.0, ""
         self.stop.clear()
@@ -184,7 +191,7 @@ class Render:
             # 每 5 秒才存一張完整畫面（預設每 12 格一張，檔案會大十幾倍）
             gop = str(max(12, round(info["fps_value"] * 5)))
             return [common + subs + ["-vf", f"fps={info['fps']},format=argb",
-                                     "-t", f"{info['duration']:.3f}", "-c:v", "qtrle", "-g", gop, t["out"]]]
+                                     "-t", f"{info['duration']:.3f}", "-c:v", "qtrle", "-g", gop, t["part"]]]
         graph = (f"[1:v]fps={info['fps']},format=rgba[s];"
                  "[0:v][s]overlay=eof_action=pass:format=auto,format=yuv420p[v]")
         inputs, sound, acodec = ["-i", t["video"]] + subs, ["-map", "0:a?"], ["-c:a", "copy"]
@@ -206,7 +213,7 @@ class Render:
             acodec = ["-c:a", "aac", "-b:a", "320k"]
         base = common + inputs + ["-filter_complex", graph, "-map", "[v]", *sound,
                                   "-t", f"{info['duration']:.3f}"]
-        tail = ["-movflags", "+faststart", t["out"]]
+        tail = ["-movflags", "+faststart", t["part"]]
         return [  # 先用顯示卡（NVENC）加速，不行再用 CPU
             base + ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0"] + acodec + tail,
             base + ["-c:v", "libx264", "-preset", "fast", "-crf", "18",
@@ -219,10 +226,14 @@ class Render:
         try:
             ok = False
             for cmd in self._commands(t):
+                if self.stop.is_set():
+                    break
                 with open(err_file, "w", encoding="utf-8", errors="replace") as err:
                     self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err,
                                                  creationflags=NO_WINDOW, text=True)
                     for line in self.proc.stdout:
+                        if self.stop.is_set():  # 剛好在程式啟動的瞬間按了停止
+                            self.proc.terminate()
                         if line.startswith("out_time_us="):
                             try:
                                 self.progress = min(int(line.split("=")[1]) / 1e6 / total, 1.0)
@@ -236,9 +247,8 @@ class Render:
                     break
             if self.stop.is_set():
                 self.status, self.message = "stopped", "已停止"
-                time.sleep(0.2)
-                Path(t["out"]).unlink(missing_ok=True)  # 沒做完的檔案刪掉
             elif ok:
+                os.replace(t["part"], t["out"])
                 self.status, self.progress, self.out = "done", 1.0, t["out"]
             else:
                 msg = err_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
@@ -249,6 +259,12 @@ class Render:
             self.status, self.message = "error", str(e)
         finally:
             self.proc = None
+            for _ in range(10):  # 沒做完的檔案刪掉；程式剛停下來時，檔案可能還被占用一下子
+                try:
+                    Path(t["part"]).unlink(missing_ok=True)
+                    break
+                except OSError:
+                    time.sleep(0.1)
             if self.status != "error":
                 shutil.rmtree(t["dir"], ignore_errors=True)
 

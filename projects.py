@@ -128,9 +128,18 @@ def relocate(pid, new_path):
         p.update({"id": new_id, "video": new_path, "opened": time.time()})
         items.append(p)
         _save(items)
-    for which in (speaker_file, tracks_file, fixed_file, cuts_file, spare_srt):
-        if which(p_old_video).exists():
-            shutil.copy2(which(p_old_video), which(new_path))  # 修改時間也要一樣，才知道哪份字幕比較新
+    # 修改時間也要一樣，才知道哪份字幕比較新
+    for old, new in zip([*setting_files(p_old_video), spare_srt(p_old_video)], [*setting_files(new_path), spare_srt(new_path)]):
+        if old.exists() and old != new:
+            shutil.copy2(old, new)
+    if find_srt(new_path)[0] is None:  # 只搬了影片，字幕還留在原本的資料夾
+        old = long_path(srt_file(p_old_video))
+        try:
+            if old.is_file():
+                shutil.copy2(old, long_path(srt_file(new_path)))
+        except OSError:  # 新的資料夾不讓軟體存檔：放在備用位置
+            spare_srt(new_path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old, spare_srt(new_path))
     old_thumb = thumb_file(pid)
     if old_thumb.exists():
         old_thumb.unlink()

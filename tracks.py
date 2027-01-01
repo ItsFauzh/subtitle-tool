@@ -217,10 +217,12 @@ def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE, seconds=0, report=None
                     report(min(1.0, len(out) / 2 / rate / seconds))
         err.seek(0)
         problem = err.read().decode(errors="ignore").strip()[-200:]
-    raw = np.frombuffer(bytes(out[:len(out) // 2 * 2]), dtype=np.int16)
+    raw = np.frombuffer(out, dtype=np.int16, count=len(out) // 2)
     if raw.size == 0:
         raise RuntimeError("讀不到聲音：" + problem)
-    audio = raw.astype(np.float32) / 32768.0
+    audio = raw.astype(np.float32)
+    audio /= 32768.0
+    del raw, out  # 長影片的話有好幾百 MB，接下來用不到了
     n = int(round(offset * rate))
     if n > 0:
         audio = np.concatenate([np.zeros(n, dtype=np.float32), audio])

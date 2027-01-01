@@ -683,6 +683,15 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
   </div>
 </div>
 
+<!-- 關掉軟體時，字幕或影片還沒做完 -->
+<div class="modal" id="mLeave" hidden>
+  <div class="card" role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" aria-describedby="leaveNote">
+    <h3 id="leaveTitle"></h3>
+    <p id="leaveNote" style="margin:0"></p>
+    <div class="actions"><button class="btn" data-close>先不要關</button><button class="btn danger" id="leaveGo">關掉</button></div>
+  </div>
+</div>
+
 <!-- 匯出每個人的 SRT：資料夾裡已經有同名的檔案 -->
 <div class="modal" id="mOver" hidden>
   <div class="card" role="alertdialog" aria-modal="true" aria-labelledby="overTitle" aria-describedby="overList">
@@ -907,7 +916,9 @@ function applySpk(){  // 說話者或顏色改變時，更新畫面上所有用�
   $("#styleDot").style.background = curColor();
   layoutTl();
 }
-const FILLER = "[嗯呃欸誒額]+|^[啊喔哦唉噢]+(?=\\s|$)";
+// 「額」只算單獨出現的：額外、金額、名額是正常的詞
+const FILLER = "[嗯呃欸誒]+|(?<![\\u3400-\\u9fff])額+(?![\\u3400-\\u9fff])|^[啊喔哦唉噢]+(?=\\s|$)";
+const has = (text, q) => text.toLowerCase().includes(q.toLowerCase());  // 搜尋不分大小寫
 
 // ================= 開檔 =================
 async function openFile(){
@@ -953,7 +964,7 @@ async function openPath(p){
   loadCuts(p);
   await loadTracks(p);
 }
-window.app = { openPath, dropFiles };
+window.app = { openPath, dropFiles, leave: () => leave() };
 
 // ================= 剪接點 =================
 // 影片換畫面的時間（秒，由小到大）。Premiere 匯出的影片裡有剪接紀錄，別的影片就是空的
@@ -1113,7 +1124,7 @@ async function saveProjState(){
   const edited = projEdited; projEdited = false;
   try {
     const d = await api.post("/api/projects/update", {
-      id: S.proj.id, pos: now(), pps: S.pps, view: S.view, duration: dur(),
+      id: S.proj.id, pos: S.restorePos || now(), pps: S.pps, view: S.view, duration: dur() || S.proj.duration || 0,  // 影片還沒讀好：沿用上次的
       lines: S.lines.length, sel: S.sel, edited});
     if (d.project && S.proj && d.project.id === S.proj.id) S.proj = d.project;
   } catch (e) { /* 下次再存 */ }
@@ -1224,7 +1235,7 @@ async function doRename(){
   renderHome();
 }
 $("#renameOk").onclick = doRename;
-$("#renameInput").addEventListener("keydown", e => { if (e.key === "Enter") doRename(); });
+$("#renameInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) doRename(); });
 $("#pmFolder").onclick = () => { $("#projMenu").hidden = true; api.post("/api/open_folder", {path: menuProj.video}); };
 $("#pmRelocate").onclick = () => { $("#projMenu").hidden = true; relocateProject(menuProj); };
 // 打開確認視窗，等使用者決定。按了 ok 是 true；取消、Esc 或用其他方式關掉都是 false
@@ -1307,17 +1318,43 @@ function tellSpare(before = "", again = false){
         [{label: "匯出 SRT", fn: exportSrt}]);
   return true;
 }
-const postSave = retry => api.post("/api/save", {path: srtPath(), lines: S.lines, video: S.path, speakers: S.spk, retry});
-async function saveNow(){
-  if (!saveTimer) return;
+let saving = Promise.resolve();  // 一次存一份，照順序來：比較早的那份不會蓋掉比較新的
+function postSave(retry){
+  const body = {path: srtPath(), lines: S.lines, video: S.path, speakers: S.spk, retry};
+  return saving = saving.catch(() => {}).then(() => api.post("/api/save", body));
+}
+async function saveNow(){  // 回傳有沒有存好
+  if (!saveTimer) return saving.then(() => true, () => false);
   clearTimeout(saveTimer); saveTimer = null;
-  if (!S.path || S.busy) return;
+  if (!S.path || S.busy) return true;
   try {
     const d = await postSave(false);
     setSave(d.spare ? "已自動儲存在軟體裡" : "已自動儲存 " + basename(srtPath()));
     if (d.spare) tellSpare();
+    return true;
   }
-  catch (e) { setSave("儲存失敗"); toast("儲存失敗：" + e.message, true); }
+  catch (e) { setSave("儲存失敗"); toast("儲存失敗：" + e.message, true); return false; }
+}
+// 按了視窗的關閉：先把改到一半的字和還沒存的東西存好，再告訴程式可以關了。正在辨識或輸出的話先問
+let leaveAnyway = false;
+async function leave(){
+  endEdit();
+  const wait = () => api.post("/api/closing", {}).catch(() => {});  // 先不要關
+  const updating = !$("#rjob").hidden && $("#rjobStop").hidden, out = !$("#rjob").hidden;
+  if (S.busy || out){
+    wait(); if (!$("#mLeave").hidden) return;  // 已經在問了
+    $("#leaveTitle").textContent = S.busy ? "還在產生字幕，要關掉嗎？" : updating ? "還在更新，要關掉嗎？" : "還在輸出影片，要關掉嗎？";
+    $("#leaveNote").textContent = S.busy ? (S.got ? `辨識好的 ${S.got} 句會留下來，其他的下次要重新產生` : "還沒有辨識好的字幕，下次要重新產生")
+      : updating ? "更新到一半關掉，軟體可能會打不開" : "做到一半的影片不會留下來";
+    if (!await ask($("#mLeave"), $("#leaveGo"))) return;
+    if (S.busy){  // 先停下來，讓辨識好的字幕存好
+      S.stopping = true; await api.post("/api/stop", {}).catch(() => {});
+      for (let i = 0; i < 80 && S.busy; i++) await new Promise(r => setTimeout(r, 100));
+    }
+  }
+  const ok = await saveNow(); await saveProjState(); await flushTracks();
+  if (!ok && !leaveAnyway){ leaveAnyway = true; wait(); return toast("最後的修改還沒存起來。請清出硬碟空間或換個地方匯出，再關一次就會直接關掉", true); }
+  api.post("/api/closing", {ok: true}).catch(() => {});
 }
 async function forceSave(){
   clearTimeout(saveTimer); saveTimer = null;
@@ -1404,7 +1441,7 @@ function mergeLine(){
   const i = S.sel, a = S.lines[i], j = near(i, 1), b = S.lines[j];
   if (!a || !b) return toast("請先選一句（會和下一句合併）");
   const fixed = [...fixedOf(a), ...fixedOf(b)];
-  commit(() => { S.lines.splice(j, 1); S.lines[i] = {...a, end: b.end, text: (a.text + " " + b.text).trim(), ...(fixed.length && {fixed})}; S.sel = i; });
+  commit(() => { S.lines.splice(j, 1); S.lines[i] = {...a, end: Math.max(a.end, b.end), text: (a.text + " " + b.text).trim(), ...(fixed.length && {fixed})}; S.sel = i; });
 }
 function deleteLine(){
   const i = S.sel; if (i < 0) return;
@@ -1429,7 +1466,7 @@ function highlight(text){
   if (S.query) parts.push("(" + escRe(S.query) + ")");
   if (S.showFill) parts.push("(" + FILLER + ")");
   if (!parts.length) return esc(text);
-  const re = new RegExp(parts.join("|"), "g");
+  const re = new RegExp(parts.join("|"), "gi");
   let out = "", last = 0;
   for (const m of text.matchAll(re)){
     if (!m[0]) continue;
@@ -1461,7 +1498,7 @@ function makeRow(l, key){
 function renderList(){
   const mode = [S.query, S.showFill, multi()].join("|"), want = [], keys = [];
   S.lines.forEach((l, i) => {
-    if (S.query && !l.text.includes(S.query)) return;
+    if (S.query && !has(l.text, S.query)) return;
     want.push(i); keys.push([mode, l.start, l.end, multi() ? laneOf(l) + spkOf(l).name : "", l.text, fixedOf(l)].join("|"));
   });
   if (!want.length){
@@ -1498,13 +1535,19 @@ function markSel(scroll = true, jump = false){
 }
 // 在時間軸點了字幕：清單直接跳到那一句，放在中間。已經看得見就不動
 function revealSel(){
-  if (S.query && S.lines[S.sel] && !S.lines[S.sel].text.includes(S.query)){  // 搜尋的時候清單裡沒有這一句：清掉搜尋才改得到
+  if (S.query && S.lines[S.sel] && !has(S.lines[S.sel].text, S.query)){  // 搜尋的時候清單裡沒有這一句：清掉搜尋才改得到
     S.query = $("#q").value = ""; renderList();
   }
   const row = list.querySelector(`.row[data-i="${S.sel}"]`); if (!row) return;
   scrolls.delete(list); aimId++;
   const a = row.getBoundingClientRect(), b = list.getBoundingClientRect();
   if (a.top < b.top || a.bottom > b.bottom) showRow(row, true);
+}
+// 上一句、下一句；正在搜尋的話，只在找到的句子裡跳
+function step(dir){
+  let i = clamp(S.sel + dir, 0, S.lines.length - 1);
+  while (S.query && S.lines[i] && !has(S.lines[i].text, S.query)) i += dir;
+  select(S.lines[i] ? i : S.sel);
 }
 function pick(i){ S.sel = i; markSel(false); revealSel(); updateInfo(); draw(); }
 function select(i, seek = true){
@@ -1608,10 +1651,9 @@ $("#bRepl").onclick = () => {
 $("#bReplAll").onclick = () => {
   const q = S.query, r = $("#r").value;
   if (!q) return toast("請先在搜尋框輸入要取代的文字");
-  let n = 0;
-  S.lines.forEach(l => n += l.text.split(q).length - 1);
+  const re = new RegExp(escRe(q), "gi"), n = S.lines.reduce((k, l) => k + (l.text.match(re) || []).length, 0);
   if (!n) return toast("找不到「" + q + "」");
-  commit(() => { S.lines.forEach(l => l.text = l.text.split(q).join(r).trim()); S.lines = S.lines.filter(l => l.text); });
+  if (!commit(() => { S.lines.forEach(l => l.text = l.text.replace(re, () => r).trim()); S.lines = S.lines.filter(l => l.text); })) return;
   if (r && [...q].length >= 2 && !S.lex.fixes.some(p => p[0] === q))
     toast(`已取代 ${n} 處。要把「${q} → ${r}」記到詞庫，以後自動修正嗎？`, false,
           [{label: "記住", fn: () => learnFix([q, r])}]);
@@ -2389,7 +2431,7 @@ function showTrackMenu(t, btn){
     (t.path ? `<div class="ofs">往後移 <input class="textin" type="number" step="0.1" title="負數是往前移"> 秒</div><button class="del">移除這條音軌</button>` : "");
   const name = m.querySelector("input"), was = t.name; name.value = was;
   name.onchange = () => { t.name = name.value.trim() || was; restyleTrack(t); };
-  name.onkeydown = e => { if (e.key === "Enter"){ name.blur(); m.hidden = true; } };
+  name.onkeydown = e => { if (e.key === "Enter" && !e.isComposing){ name.blur(); m.hidden = true; } };
   const sw = m.querySelector(".swatches");
   for (const [label, color] of CAP_COLORS){
     const b = document.createElement("button"); b.className = "sw" + (t.color === color ? " on" : ""); b.title = label; b.style.background = color;
@@ -3723,9 +3765,12 @@ $("#optMc").onchange = e => {
 
 // 把詞庫的自動修正套用到一段文字（長的詞先換）
 function fixer(){
-  const pairs = [...S.lex.fixes].sort((a, b) => [...b[0]].length - [...a[0]].length);
+  const map = new Map(S.lex.fixes.map(p => [p[0].toLowerCase(), p[1]])), pairs = [...S.lex.fixes];
   if (!pairs.length) return s => s;
-  const map = new Map(pairs.map(p => [p[0].toLowerCase(), p[1]])), re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "gi");  // 英文不分大小寫
+  // 「終界 → 終界龍」：本來就是「終界龍」的不能再換一次，變成「終界龍龍」（和 lexicon.py 一樣）
+  for (const [wrong, right] of S.lex.fixes) if (has(right, wrong) && !map.has(right.toLowerCase())){ map.set(right.toLowerCase(), right); pairs.push([right, right]); }
+  pairs.sort((a, b) => [...b[0]].length - [...a[0]].length);
+  const re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "gi");  // 英文不分大小寫
   return s => s.replace(re, m => map.get(m.toLowerCase()));
 }
 function applyFixesToLines(){
@@ -3879,7 +3924,8 @@ const jobOpen = () => !$("#mJob").hidden;
 document.addEventListener("keydown", e => {  // 正在產生字幕：Esc 不會關掉視窗，其他快捷鍵都沒有作用
   if (!jobOpen()) return;
   e.stopImmediatePropagation();
-  if (e.key === "Escape" && !$("#jGo").hidden) $("#jGo").click();  // 問要不要停止時＝繼續辨識；失敗時＝關閉
+  if (e.key === "Escape" && !$("#mLeave").hidden) $("#mLeave").hidden = true;
+  else if (e.key === "Escape" && !$("#jGo").hidden) $("#jGo").click();  // 問要不要停止時＝繼續辨識；失敗時＝關閉
   else if (/^F\d+$/.test(e.code) || ((e.ctrlKey || e.metaKey) && e.code !== "KeyC")) e.preventDefault();
   else if (e.key === " " && e.target.tagName !== "BUTTON") e.preventDefault();
 }, true);
@@ -3904,8 +3950,8 @@ const KEYS = {
   save:  {name: "立即儲存", key: "Ctrl+KeyS", any: true, run: () => { if (S.path && !S.busy) forceSave(); }},
   find:  {name: "搜尋字幕", key: "Ctrl+KeyF", any: true, run: () => { $("#q").focus(); $("#q").select(); }},
   open:  {name: "開啟影片", key: "Ctrl+KeyO", any: true, run: () => openFile(), at: "#bOpen"},
-  prev:  {name: "上一句", key: "ArrowUp", run: () => select(Math.max(0, S.sel - 1))},
-  next:  {name: "下一句", key: "ArrowDown", run: () => select(Math.min(S.lines.length - 1, S.sel + 1))},
+  prev:  {name: "上一句", key: "ArrowUp", run: () => step(-1)},
+  next:  {name: "下一句", key: "ArrowDown", run: () => step(1)},
   edit:  {name: "編輯文字", key: "Enter", more: "F2", can: () => S.sel >= 0, run: () => startEdit(S.sel)},
   start: {name: "設定開始時間", key: "BracketLeft", run: () => setEdge("start"), at: "#bSetStart"},
   end:   {name: "設定結束時間", key: "BracketRight", run: () => setEdge("end"), at: "#bSetEnd"},
