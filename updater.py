@@ -122,7 +122,7 @@ def _get(path):
         if proc.returncode == 0:
             return proc.stdout
         err = proc.stderr.decode("utf-8", "replace").strip()
-        if not re.search("auth|401|x509|certificate|tls", err, re.I):  # 沒登入，或連線的憑證有問題：改用下面的方法
+        if not re.search("auth|401|x509|certificate|tls|rate limit", err, re.I):  # 沒登入、憑證有問題、問太多次：改用下面的方法
             if re.search("error connecting|dial tcp|no such host|timeout", err, re.I):
                 raise RuntimeError(OFFLINE)
             raise RuntimeError(err.splitlines()[-1] if err else "GitHub 回應錯誤")
