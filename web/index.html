@@ -579,7 +579,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <div class="spacer"></div>
       <button class="btn small" id="bHid" hidden title="顯示被隱藏的音軌"></button>
       <button class="btn small quiet" id="bAddTrk" title="加入聲音檔，變成新的音軌（也可以直接把檔案拖進視窗）">＋ 加入音軌</button>
-      <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線、剪接點或隔壁字幕的邊緣會自動對齊（點一下開關）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
+      <button class="tb" id="bSnap" title="自動吸附：拖曳字幕時，靠近播放線、剪接點或隔壁字幕的邊緣會自動對齊（點一下開關）。按住 Shift 拉播放線或字幕，會直接貼到最靠近的字幕邊緣"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg>自動吸附</button>
       <button class="tb" id="bCuts" title="把字幕的開始和結束，對齊影片換畫面的地方（離 0.3 秒以內的才會挪）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 8h5v8H3M21 8h-5v8h5"/></svg><span>對齊剪接</span></button>
       <span>縮放</span>
       <input type="range" id="zoom" min="0" max="100" value="55">
@@ -764,7 +764,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <p class="note">點一下右邊的按鍵，再按你想要的新按鍵，馬上就會生效。按 Esc 取消。</p>
     <div class="keys" id="keyList"></div>
     <p class="note">固定的按鍵：編輯文字時按 Enter 完成、Esc 取消；在時間軸上按 Ctrl+滾輪縮放。</p>
-    <p class="note">時間軸：點一下跳到該位置；按住字幕方塊中間可以左右移動，拖曳左右邊緣可以拉長或縮短，碰到隔壁那句時它會自動讓位；在空白處點兩下新增一句。自己加入的音軌可以左右拖曳對齊；音軌太多時，按住 Shift 滾動滾輪可以上下捲動。</p>
+    <p class="note">時間軸：點一下跳到該位置；按住字幕方塊中間可以左右移動，拖曳左右邊緣可以拉長或縮短，碰到隔壁那句時它會自動讓位；拉播放線或字幕時按住 Shift，會貼到最靠近的字幕邊緣；在空白處點兩下新增一句。自己加入的音軌可以左右拖曳對齊；音軌太多時，按住 Shift 滾動滾輪可以上下捲動。</p>
     <p class="note">字幕清單、預覽畫面、時間軸的交界處都可以拖曳，調整成你要的大小；點兩下恢復預設。</p>
     <div class="actions"><button class="btn" id="keysReset" style="margin-right:auto">全部恢復預設</button><button class="btn primary" data-close>完成</button></div>
   </div>
@@ -1715,10 +1715,11 @@ function showRow(row, jump){  // 捲到看得見這一句；已經看得見就�
   if (!list.clientHeight) return;
   const id = ++aimId;
   if (jump){  // 捲過去、畫出來之後才知道每句真正的高度，電腦忙的時候會更久，所以接下來 1.5 秒持續對準
-    scrolls.delete(list); const until = performance.now() + 1500; let k = 8;
+    scrolls.delete(list); const until = performance.now() + 1500; let k = 8, at = -1, tall = 0;
     const aim = () => {
       if (id !== aimId || !row.isConnected || scrolls.has(list)) return;
-      list.scrollTop = rowGoal(row, 0.5); if (--k > 0 || performance.now() < until) requestAnimationFrame(aim);
+      if (at >= 0 && list.scrollHeight === tall && Math.abs(list.scrollTop - at) > 2) return;  // 內容沒變、位置卻變了：是使用者自己捲的
+      list.scrollTop = rowGoal(row, 0.5); at = list.scrollTop; tall = list.scrollHeight; if (--k > 0 || performance.now() < until) requestAnimationFrame(aim);
     };
     return aim();
   }
@@ -2078,6 +2079,25 @@ function snapBy(edges){
   }
   return best;
 }
+// 按住 Shift 拉：貼到畫面上最靠近的字幕邊緣。spots：[[現在的時間, 最少, 最多], ...]，回傳要再移動幾秒
+let shiftOn = false;
+function shiftSnap(spots){
+  const a = S.view, b = S.view + viewSpan(), d = holding() ? drag : {}; let best = 0, far = Infinity;
+  for (const l of S.lines){
+    if (l === d.l || l.end < a || l.start > b) continue;
+    // 隔壁那句正在讓位：用它原本的邊緣
+    for (const e of [l === d.next ? d.from.next : l.start, l === d.prev ? d.from.prev : l.end]) for (const [t, lo, hi] of spots)
+      if (e >= a && e <= b && e >= lo && e <= hi && Math.abs(e - t) < far){ far = Math.abs(e - t); best = e - t; }
+  }
+  return best;
+}
+function seekDrag(x, soft){ const t = tOf(x); seekTo(t + (shiftOn ? shiftSnap([[t, 0, dur()]]) : 0), soft); }
+for (const type of ["keydown", "keyup"]) window.addEventListener(type, e => {  // 拉到一半才按下或放開 Shift
+  if (e.key !== "Shift" || shiftOn === (type === "keydown")) return;
+  shiftOn = type === "keydown";
+  if (drag?.type === "seek") seekDrag(mouseX); else if (holding() && drag.moved) dragLine(mouseX);
+}, true);
+window.addEventListener("blur", () => shiftOn = false);
 function dragLine(x){
   const {l, prev, next, from: o, edge} = drag;
   if (!drag.moved && Math.abs(x - drag.x) < 3) return;
@@ -2085,11 +2105,14 @@ function dragLine(x){
   let t = tOf(x) - drag.grab;
   const first = prev ? prev.start + MIN_LEN : 0, last = next ? next.end - MIN_LEN : dur();  // 隔壁最多讓到剩 0.1 秒
   if (Math.abs(t - (edge ? o[edge] : o.start)) * S.pps > SNAP_PX) drag.left = true;
-  if (edge === "start") l.start = clamp(t + snapBy([["start", t]]), Math.min(o.start, first), o.end - MIN_LEN);
-  else if (edge === "end") l.end = clamp(t + snapBy([["end", t]]), o.start + MIN_LEN, Math.max(o.end, last));
-  else {
-    const len = o.end - o.start;
-    t = clamp(t + snapBy([["start", t], ["end", t + len]]), Math.min(o.start, first), Math.max(o.start, last - len));
+  const snapTo = (edges, spots) => shiftOn ? shiftSnap(spots) : snapBy(edges);
+  if (edge === "start"){
+    const lo = Math.min(o.start, first), hi = o.end - MIN_LEN; l.start = clamp(t + snapTo([["start", t]], [[t, lo, hi]]), lo, hi);
+  } else if (edge === "end"){
+    const lo = o.start + MIN_LEN, hi = Math.max(o.end, last); l.end = clamp(t + snapTo([["end", t]], [[t, lo, hi]]), lo, hi);
+  } else {
+    const len = o.end - o.start, lo = Math.min(o.start, first), hi = Math.max(o.start, last - len);
+    t = clamp(t + snapTo([["start", t], ["end", t + len]], [[t, lo, hi], [t + len, lo + len, hi + len]]), lo, hi);
     l.start = t; l.end = t + len;
   }
   l.start = +l.start.toFixed(3); l.end = +l.end.toFixed(3);
@@ -2104,7 +2127,7 @@ cv.addEventListener("mousedown", e => {
   // 正在改字的話先完成，再開始拖：復原才會一步一步來，不會連改好的字一起不見
   if (document.activeElement !== document.body) document.activeElement?.blur();
   const x = localX(e), y = e.offsetY;
-  holdView(); mouseX = x;
+  holdView(); mouseX = x; shiftOn = e.shiftKey;
   if (inBar(y)) return grabBar(x);
   const hit = y > RULER ? hitTest(x, y) : null;
   if (hit && !S.busy && (hit.edge || laneAt(y) >= 0)){  // 字幕的邊緣，或字幕條中間
@@ -2114,7 +2137,7 @@ cv.addEventListener("mousedown", e => {
     const t = clipAt(x, y); drag = {type: "clip", t, x, off: t.offset || 0, hit, before: snap(), moved: false};
   } else {
     if (hit) pick(hit.i);
-    drag = {type: "seek"}; seekTo(tOf(x), true);
+    drag = {type: "seek"}; seekDrag(x, true);
   }
 });
 window.addEventListener("mousemove", e => {
@@ -2128,8 +2151,8 @@ window.addEventListener("mousemove", e => {
     cv.style.cursor = part ? {left: "ew-resize", right: "ew-resize", move: "grab"}[part] || "pointer" : nh ? "ew-resize" : (h && !S.busy && laneAt(e.offsetY) >= 0) || clipAt(localX(e), e.offsetY) ? "grab" : "pointer";
     return;
   }
-  const x = mouseX = clamp(localX(e), 0, W);
-  if (drag.type === "seek") seekTo(tOf(x));
+  const x = mouseX = clamp(localX(e), 0, W); shiftOn = e.shiftKey;
+  if (drag.type === "seek") seekDrag(x);
   else if (drag.type === "scroll") dragBar(localX(e));
   else if (drag.type === "clip"){
     const dx = localX(e) - drag.x; if (!drag.moved && Math.abs(dx) < 4) return;
