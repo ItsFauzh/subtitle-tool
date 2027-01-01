@@ -507,6 +507,8 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     minecraft = "minecraft" in lex["presets"]
     all_words = lexicon.all_words(lex, parse_vocab(vocab))
     add_words(all_words)  # 斷句時不要切開詞庫裡的詞
+    if minecraft:
+        add_words(mcwords.long_names())
     words_list = lexicon.hotwords(all_words)
     # 提示詞：引導模型輸出繁體字、加上標點（標點幫助斷句）。
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）

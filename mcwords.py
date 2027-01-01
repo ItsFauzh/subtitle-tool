@@ -53,6 +53,11 @@ def names():
     return list(dict.fromkeys(w[0].replace("台", "臺") for w in _read("names.txt")))
 
 
+def long_names():
+    """三個字以上的名詞：斷句時不要切開（終界城、掠奪三…）。兩個字的太容易和一般的話混在一起。"""
+    return [w for w in names() if len(w) >= 3]
+
+
 @lru_cache(None)
 def _tables():
     by_len, known = defaultdict(list), defaultdict(set)

@@ -980,9 +980,13 @@ def preload():
     """先在背景載入斷詞字典，第一次改字時就不用等。"""
     try:
         import lexicon
+        import mcwords
         import segmenter
         segmenter.jieba.initialize()
-        segmenter.add_words(lexicon.all_words(lexicon.load()))
+        lex = lexicon.load()
+        segmenter.add_words(lexicon.all_words(lex))
+        if "minecraft" in lex["presets"]:
+            segmenter.add_words(mcwords.long_names())
     except Exception:  # noqa: BLE001
         log_error()
 
