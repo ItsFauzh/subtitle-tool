@@ -303,7 +303,7 @@ REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（
 
 
 def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
-                     report=lambda stage, progress, part: None, should_stop=lambda: False, split="flow", upper=True,
+                     report=lambda stage, progress, part: None, should_stop=lambda: False, split="flow", upper="all",
                      on_cut=lambda lines, rest: None, script=""):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
@@ -313,7 +313,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
     split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
-    upper：英文轉成大寫。
+    upper：英文大寫。"all" = 全部（OH MY GOD）；"first" = 只有開頭（Oh my god）；"none" = 照聽到的。
     report(階段名稱, 全部的進度 0~1, 這個階段的進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
     script：逐字稿，用來修正聽錯的字（transcript.py）。
     on_cut(剛切好的幾句, 接下來還沒切的字)：智慧斷句做到哪裡，給進度視窗的動畫用。
@@ -324,7 +324,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         lex = lexicon.load()
     to_trad = ToTraditional()
     script = Script(script) if script.strip() else None
-    fixes = lexicon.make_fixer(lex["fixes"], str.upper if upper else str)
+    fixes = lexicon.make_fixer(lex["fixes"], lexicon.CASES[upper])
     fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
     minecraft = "minecraft" in lex["presets"]
     all_words = lexicon.all_words(lex, parse_vocab(vocab))

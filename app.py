@@ -661,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
-                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True)),
+                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": data.get("upper") if data.get("upper") in ("all", "first", "none") else "all",
                            "script": str(data.get("script") or "")[:MAX_SCRIPT]},
                           bool(data.get("cuts", True)))
                 return self._json({"ok": True})

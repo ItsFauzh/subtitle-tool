@@ -129,15 +129,48 @@ def suggest_fix(old, new):
     return [wrong, right_word]
 
 
-def make_fixer(fixes, rest=lambda s: s):
+_ENGLISH = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*(?:[ ,\-]+[A-Za-z]+(?:['’][A-Za-z]+)*)*")  # 連在一起的一段英文
+_I = re.compile(r"(?<![A-Za-z'’])i(?![A-Za-z])")  # 「我」永遠大寫：i、i'm
+
+
+def capital_first(s, before=""):
+    """
+    每一段英文只有第一個字母大寫：oh my god → Oh my god。before：s 前面的字，用來知道這段英文是不是接著前面的。
+    縮寫（TNT、PVP）和 iPhone 照原樣；整段都是大寫的話（OH MY GOD）會變回小寫。
+    """
+    def one(m):
+        run = m.group()
+        words = re.findall(r"[A-Za-z'’]+", run)
+        if run.isupper() and (len(words) > 1 or len(run) > 4):
+            run = run.lower()
+        run = re.sub(r"(?i)\bok\b", "OK", _I.sub("I", run))
+        if re.match(r"[a-z]+[A-Z]", run):  # iPhone 這種本來就有自己的寫法
+            return run
+        inside = m.start() == 0 and re.search(r"[A-Za-z]$", before) or (
+            not s[:m.start()].strip() and re.search(r"[A-Za-z]\s*$", before))
+        return run if inside else run[0].upper() + run[1:]
+
+    return _ENGLISH.sub(one, s)
+
+
+CASES = {"all": lambda s, before="": s.upper(), "first": capital_first, "none": lambda s, before="": s}  # 英文大寫的三種選擇
+
+
+def make_fixer(fixes, rest=CASES["none"]):
     """
     回傳一個函式：把文字裡的錯誤詞換成正確詞（長的先換，避免互相干擾；英文不分大小寫）。
-    rest：沒有被換掉的部分要怎麼處理（例如英文轉大寫）。使用者自己指定的正確詞會照原樣保留。
+    rest(這一段, 前面的字)：沒有被換掉的部分要怎麼處理（例如英文轉大寫）。使用者自己指定的正確詞會照原樣保留。
     """
     pairs = sorted(fixes, key=lambda p: -len(p[0]))
     if not pairs:
         return rest
     table = {wrong.lower(): right for wrong, right in pairs}
     pattern = re.compile("(" + "|".join(re.escape(w) for w, _ in pairs) + ")", re.I)
-    # split 的結果：沒換的、要換的、沒換的…輪流
-    return lambda s: "".join(table[x.lower()] if k % 2 else rest(x) for k, x in enumerate(pattern.split(s)))
+
+    def fix(s):
+        out = ""
+        for k, x in enumerate(pattern.split(s)):  # 沒換的、要換的、沒換的…輪流
+            out += table[x.lower()] if k % 2 else rest(x, out)
+        return out
+
+    return fix

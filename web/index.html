@@ -620,7 +620,11 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       </select></label>
     <label class="set"><span><b>每行最多字數</b></span><input type="number" id="optMax" min="6" max="40" value="16"></label>
     <label class="set"><span><b>麥塊詞彙優化</b><small>聽錯的麥塊名詞會自動換成正確的詞</small></span><input type="checkbox" class="swt" id="optMc"></label>
-    <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
+    <label class="set"><span><b>英文大寫</b></span><select id="optUp">
+        <option value="all">全部大寫（OH MY GOD）</option>
+        <option value="first">開頭大寫（Oh my god）</option>
+        <option value="none">不改（oh my god）</option>
+      </select></label>
     <label class="set"><span><b>對齊剪接點</b><small>字幕跟著換畫面的時間切換（Premiere 匯出的影片，或選過剪輯專案的影片）</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
     <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
     <label class="set"><span><b>完成音效</b><small>字幕做好時響一聲，切去別的視窗也聽得到</small></span><input type="checkbox" class="swt" id="optSound" checked></label>
@@ -3336,7 +3340,7 @@ $("#optGo").onclick = async () => {
   try { await mcSaving; } catch (e) { return toast("儲存設定失敗：" + e.message, true); }
   $("#mTrans").hidden = true;
   const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked,
-                split: $("#optSplit").value, upper: $("#optUp").checked, cuts: $("#optCuts").checked, sound: $("#optSound").checked};
+                split: $("#optSplit").value, upper: $("#optUp").value, cuts: $("#optCuts").checked, sound: $("#optSound").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
   await saveNow();
   try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep, script: S.script}); }
@@ -4055,7 +4059,8 @@ document.addEventListener("drop", async e => {
     if (o.max_chars) $("#optMax").value = o.max_chars;
     $("#optTw").checked = !!o.taiwan;
     if (o.split) $("#optSplit").value = o.split;
-    $("#optUp").checked = o.upper !== false; $("#optCuts").checked = o.cuts !== false; $("#optSound").checked = o.sound !== false;
+    $("#optUp").value = o.upper === false ? "none" : typeof o.upper === "string" ? o.upper : "all";  // 以前是開關：false = 不改
+    $("#optCuts").checked = o.cuts !== false; $("#optSound").checked = o.sound !== false;
   } catch {}
   applySizes(); loadStyle(); loadFonts();
   setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();
