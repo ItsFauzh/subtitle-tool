@@ -1645,7 +1645,7 @@ document.addEventListener("click", e => {
 // ================= 時間軸 =================
 const cv = $("#tl"), ctx = cv.getContext("2d");
 let W = 0, H = 0, needDraw = true;
-const RULER = 22, SCROLL_H = 7;
+const RULER = 22, SCROLL_H = 14;
 const xOf = t => (t - S.view) * S.pps;
 const tOf = x => S.view + x / S.pps;
 const viewSpan = () => W / S.pps;
@@ -1791,7 +1791,7 @@ function fmtRuler(t, step){
 const TL = {
   accent: "#5cc8ff", onAccent: "#032539", selTint: "rgba(92,200,255,.07)", tick: "#3a3c41", label: "#8b8d94",
   track: "#202124", clip: "#36383d", clipText: "#e4e5e8", wave: "#75777e", added: "#2a2b2f", past: "#131416",
-  scroll: "#242629", thumb: "#4a4c52", cut: "rgba(228,229,232,.42)",
+  scroll: "#242629", thumb: "#4a4c52", thumbOn: "#6a6d75", cut: "rgba(228,229,232,.42)",
 };
 const TRACK_H = 30;  // 下方字幕軌的高度
 const laneH = () => !multi() ? TRACK_H : S.spk.length <= 3 ? 24 : 18;  // 多人時每個人一條，矮一點
@@ -1965,12 +1965,43 @@ function paint(){
       ctx.fillStyle = TL.accent; ctx.beginPath(); ctx.moveTo(x - 6, RULER - 10); ctx.lineTo(x + 6, RULER - 10); ctx.lineTo(x, RULER - 2); ctx.fill();
     }
     // 底部捲軸
-    const sy = H - SCROLL_H;
-    ctx.fillStyle = TL.scroll; roundRect(0, sy, W, SCROLL_H, 3);
-    const sx = S.view / d * W, sw = Math.max(24, viewSpan() / d * W);
-    ctx.fillStyle = TL.thumb; roundRect(sx, sy + 1, Math.min(sw, W - sx), SCROLL_H - 2, 3);
-    ctx.fillStyle = TL.accent; ctx.fillRect(headT() / d * W - 1, sy, 2, SCROLL_H);
+    const sy = H - SCROLL_H, mid = sy + SCROLL_H / 2, bar = barAt(), on = drag?.type === "scroll" || barHot;
+    ctx.fillStyle = TL.scroll; roundRect(0, sy, W, SCROLL_H, SCROLL_H / 2);
+    ctx.fillStyle = on ? TL.thumbOn : TL.thumb; roundRect(bar.x, sy + 1, bar.w, SCROLL_H - 2, SCROLL_H / 2 - 1);
+    ctx.fillStyle = TL.scroll;  // 兩端的圓點：拖這裡是縮放
+    for (const x of [bar.x + 7, bar.x + bar.w - 7]){ ctx.beginPath(); ctx.arc(x, mid, 3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = TL.accent; ctx.fillRect(clamp(headT() / bar.all * W - 1, 0, W - 2), sy, 2, SCROLL_H);
   }
+}
+// ---- 底部捲軸，和 Premiere 一樣：拖中間是移動，拖兩端的圓點是縮放，點旁邊是翻一頁 ----
+const BAR_MIN = 40, BAR_END = 12;  // 滑桿最短多長、兩端多寬算是圓點
+let barHot = false;
+function barAt(){  // 滑桿的位置和長度。last：最多捲到第幾秒；all：整條代表幾秒
+  const span = viewSpan(), last = Math.max(0, dur() - span * 0.9), all = last + span;
+  const w = clamp(span / all * W, BAR_MIN, W);
+  return {x: last ? S.view / last * (W - w) : 0, w, last, all};
+}
+const inBar = y => y >= H - SCROLL_H - 2;
+function barPart(x){  // 滑鼠在捲軸的哪裡
+  const b = barAt();
+  return x < b.x ? "before" : x > b.x + b.w ? "after" : x < b.x + BAR_END ? "left" : x > b.x + b.w - BAR_END ? "right" : "move";
+}
+function grabBar(x){
+  const part = barPart(x), b = barAt(), span = viewSpan();
+  drag = {type: "scroll", part, x, view: S.view, span, bar: b};
+  if (part === "before" || part === "after") glideTo(S.view + span * (part === "after" ? 0.9 : -0.9), QUICK);
+  else if (part === "move") cv.style.cursor = "grabbing";
+}
+function dragBar(x){  // 從抓住的地方算移動了多少，所以不會一抓就跳，手停畫面就停
+  const {part, view, span, bar: {x: x0, w, last}} = drag, dx = x - drag.x;
+  if (part === "move") S.view = view + (W > w ? dx / (W - w) * last : 0);
+  else if (part === "left" || part === "right"){
+    const right = part === "right", end = view + span, d = dur(), p = clamp((right ? x0 + w : x0) + dx, 0, W) / W;
+    // 拖的那一端要剛好在滑鼠下面。影片很長、滑桿已經是最短的時候，照拉長了幾倍來算，才不會一動就縮放太多
+    const to = w <= BAR_MIN ? span * Math.max(6, w + (right ? dx : -dx)) / w : right ? (p * d - view) / (1 - p / 10) : (end - p * d) / (1 + p / 10);
+    setPps(W / Math.max(0.01, to)); S.view = right ? view : end - viewSpan();  // 沒有拖的那一端不動
+  } else return;
+  clampView(); draw();
 }
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
 
@@ -2074,7 +2105,7 @@ cv.addEventListener("mousedown", e => {
   if (document.activeElement !== document.body) document.activeElement?.blur();
   const x = localX(e), y = e.offsetY;
   holdView(); mouseX = x;
-  if (y >= H - SCROLL_H - 2){ drag = {type: "scroll"}; scrollTo(x); return; }
+  if (inBar(y)) return grabBar(x);
   const hit = y > RULER ? hitTest(x, y) : null;
   if (hit && !S.busy && (hit.edge || laneAt(y) >= 0)){  // 字幕的邊緣，或字幕條中間
     pick(hit.i); grabLine(hit.i, hit.edge, x);
@@ -2088,16 +2119,18 @@ cv.addEventListener("mousedown", e => {
 });
 window.addEventListener("mousemove", e => {
   if (!drag){
-    if (e.target !== cv) { if (hover){ hover = null; draw(); } return; }
+    if (e.target !== cv) { if (hover || barHot){ hover = null; barHot = false; draw(); } return; }
     const h = e.offsetY > RULER && e.offsetY < H - SCROLL_H - 2 ? hitTest(localX(e), e.offsetY) : null;
     const nh = h && h.edge ? h : null;
     if (JSON.stringify(nh) !== JSON.stringify(hover)){ hover = nh; draw(); }
-    cv.style.cursor = nh ? "ew-resize" : (h && !S.busy && laneAt(e.offsetY) >= 0) || clipAt(localX(e), e.offsetY) ? "grab" : "pointer";
+    const part = S.path && inBar(e.offsetY) ? barPart(localX(e)) : "", hot = /^(left|right|move)$/.test(part);
+    if (hot !== barHot){ barHot = hot; draw(); }
+    cv.style.cursor = part ? {left: "ew-resize", right: "ew-resize", move: "grab"}[part] || "pointer" : nh ? "ew-resize" : (h && !S.busy && laneAt(e.offsetY) >= 0) || clipAt(localX(e), e.offsetY) ? "grab" : "pointer";
     return;
   }
   const x = mouseX = clamp(localX(e), 0, W);
   if (drag.type === "seek") seekTo(tOf(x));
-  else if (drag.type === "scroll") scrollTo(x);
+  else if (drag.type === "scroll") dragBar(localX(e));
   else if (drag.type === "clip"){
     const dx = localX(e) - drag.x; if (!drag.moved && Math.abs(dx) < 4) return;
     drag.moved = true; cv.style.cursor = "grabbing";
@@ -2137,7 +2170,6 @@ cv.addEventListener("wheel", e => {
     glideTo(goalView() + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / goalPps(), QUICK);
   }
 }, {passive: false});
-function scrollTo(x){ glideTo(x / W * dur() - viewSpan() / 2, QUICK * 1.5); }
 function seekTo(t, soft){  // soft：播放線滑過去（影片還是馬上到）；拖曳時不用，才會緊跟著滑鼠
   const from = headT(); video.currentTime = clamp(t, 0, dur());
   if (soft){
