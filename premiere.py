@@ -302,8 +302,7 @@ def _video_info(ffmpeg, path):
             return info["duration"], info["fps_value"]
         except RuntimeError:
             pass
-    length = tracks.audio_info(ffprobe, path)["duration"]
-    return (_count_length(ffmpeg, path) or length) if ext in (".mp3", ".aac") else length, None
+    return tracks.audio_info(ffprobe, path)["duration"], None
 
 
 def _still(ffmpeg, path, length, fps):
@@ -320,13 +319,6 @@ def _still(ffmpeg, path, length, fps):
     got = np.array(got, np.float32)
     moved = (np.abs(got - np.median(got, 0)).max(3) > 10).mean((1, 2))  # 每一張有多大一部分和平常的畫面不一樣
     return float(np.mean(moved < .2)) >= .75  # 只有片頭、片尾或字幕在動的也算
-
-
-def _count_length(ffmpeg, path):
-    """mp3 和 aac 常常沒寫多長，ffprobe 用猜的會差幾十秒：從頭數到尾（不用解碼，很快）。數不出來是 0。"""
-    out = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "null", "-progress", "-", "-"],
-                         capture_output=True, creationflags=NO_WINDOW).stdout
-    return max((int(x) for x in re.findall(rb"out_time_us=(\d+)", out)), default=0) / 1e6
 
 
 def _is_pds(project):

@@ -932,9 +932,9 @@ async function openPath(p){
   setCuts(null); stopMotion(); if (proj.pps) setPps(proj.pps);
   S.view = proj.view || 0; S.restorePos = proj.pos || 0;
   $("#fname").textContent = proj.name; $("#fname").title = p;
-  $("#vmsg").textContent = "";
+  $("#vmsg").textContent = /\.(mp3|aac)$/i.test(p) ? "正在準備聲音…" : "";  // 第一次要先轉檔，跳到哪裡才會準
   $("#bTrans").disabled = false; $("#bExport").disabled = false;
-  video.src = "/media?path=" + encodeURIComponent(p) + "&t=" + encodeURIComponent(TOKEN);
+  video.src = "/media?play=1&path=" + encodeURIComponent(p) + "&t=" + encodeURIComponent(TOKEN);
   renderList(); updateUndo(); draw(); setSave("");
   try {
     const d = await api.get("/api/srt?path=" + encodeURIComponent(p));

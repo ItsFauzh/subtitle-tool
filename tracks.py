@@ -4,6 +4,7 @@
 一條音軌由 path（空字串 = 影片本身）和 stream（檔案裡的第幾條聲軌）決定，offset 是它比影片晚幾秒開始。
 """
 
+import functools
 import hashlib
 import json
 import os
@@ -22,6 +23,8 @@ AUDIO_CACHE_LIMIT = 3 * 1024 ** 3  # 播放用的暫存音訊最多留 3 GB，�
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 # 瀏覽器可以直接播、而且拖曳進度很準的格式；其他的要先轉檔
 DIRECT = {".wav", ".flac", ".m4a", ".ogg", ".opus"}
+# 檔案裡沒有時間表的格式：長度只能用猜的，播放時跳到後面也會偏掉（一小時的 mp3 差過 5 秒），所以一定要先轉檔再播
+NO_INDEX = {".mp3", ".aac"}
 VIDEO_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac"}  # 影片裡瀏覽器播得出來的聲音格式
 
 _extract_locks = {}
@@ -51,7 +54,31 @@ def audio_info(ffprobe, path):
             title = ""
         streams.append({"index": i, "channels": int(s.get("channels") or 0), "title": title.strip()[:30],
                         "codec": s.get("codec_name") or "", "start": num(s.get("start_time"))})
-    return {"duration": num((info.get("format") or {}).get("duration")), "streams": streams}
+    duration = num((info.get("format") or {}).get("duration"))
+    if streams and Path(path).suffix.lower() in NO_INDEX:
+        duration = count_length(Path(ffprobe).with_name(Path(ffprobe).name.replace("ffprobe", "ffmpeg")), path) or duration
+    return {"duration": duration, "streams": streams}
+
+
+def count_length(ffmpeg, path):
+    """從頭數到尾才知道真正多長（不用解碼，很快）。數不出來是 0。"""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return 0
+    return _count_length(str(ffmpeg), str(path), st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(64)
+def _count_length(ffmpeg, path, size, mtime):  # size、mtime：檔案換過就重新數
+    out = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "null", "-progress", "-", "-"],
+                         capture_output=True, creationflags=NO_WINDOW).stdout
+    return max((int(x) for x in re.findall(rb"out_time_us=(\d+)", out)), default=0) / 1e6
+
+
+def player_file(ffmpeg, ffprobe, path, cache_dir):
+    """專案的主檔要給播放器哪個檔案：影片用原檔；跳到後面會偏掉的聲音檔，用轉好的。"""
+    return playable(ffmpeg, ffprobe, path, 0, cache_dir) if Path(path).suffix.lower() in NO_INDEX else path
 
 
 def cache_file(path, stream, cache_dir):
@@ -78,12 +105,12 @@ def playable(ffmpeg, ffprobe, path, stream, cache_dir, force=False):
             raise RuntimeError("找不到這條聲軌")
         s = info[stream]
         convert = ["-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "192k"]
-        # 已經是 AAC 就直接取出來（很快）；不是從 0 秒開始的要重新對齊，所以得轉檔
-        copy = s["codec"] == "aac" and abs(s["start"]) < 0.02 and src.suffix.lower() != ".aac"
+        # 已經是 AAC 或 MP3 就直接取出來，換成有時間表的 mp4（很快）；不是從 0 秒開始的要重新對齊，所以得轉檔
+        copy = s["codec"] in ("aac", "mp3") and abs(s["start"]) < 0.03 and src.suffix.lower() != ".aac"
         tmp = out.with_suffix(".tmp.m4a")
         for args in ([["-c:a", "copy"]] if copy else []) + [convert]:
             proc = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(src), "-vn", "-sn", "-dn",
-                                   "-map", f"0:a:{stream}", *args, "-movflags", "+faststart", str(tmp)],
+                                   "-map", f"0:a:{stream}", *args, "-f", "mp4", "-movflags", "+faststart", str(tmp)],
                                   capture_output=True, creationflags=NO_WINDOW)
             if proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
                 os.replace(tmp, out)

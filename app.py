@@ -148,7 +148,10 @@ def project_tracks(video):
         out.append(t)
     for (path, _), t in saved.items():
         if path:
-            out.append({**t, "exists": Path(path).is_file(), "native": False})
+            ok = Path(path).is_file()
+            if ok and Path(path).suffix.lower() in tracks.NO_INDEX:  # 1.3.14 以前存的長度是猜的
+                t = {**t, "duration": probe_audio(path)["duration"] or t.get("duration", 0.0)}
+            out.append({**t, "exists": ok, "native": False})
     if not saved:  # 1.2 版的多人分軌用過另外的音訊檔：也放上時間軸
         for (path, stream), s in speakers.items():
             if path:
@@ -531,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error("forbidden", 403)
             path = q.get("path", [""])[0]
             if url.path == "/media":
+                if q.get("play"):  # 專案的主檔
+                    path = tracks.player_file(find_ffmpeg(), render.find_ffprobe(find_ffmpeg()), path, projects.CACHE_DIR)
                 return self._send_file(path)
             if url.path == "/api/peaks":
                 return self._json(compute_peaks(path, int(q.get("stream", ["0"])[0])))

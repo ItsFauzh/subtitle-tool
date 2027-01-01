@@ -14,8 +14,11 @@ import os
 import re
 import sys
 import time
+from bisect import bisect_right
+from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -96,15 +99,73 @@ def download_model(name, bar, should_stop=lambda: False):
                 raise RuntimeError("模型下載失敗，請檢查網路和硬碟空間，再按一次「產生字幕」") from e
 
 
+STUCK = re.compile(r"(.{1,8}?)\1{9,}")  # 同一段字連續出現十次以上
+
+
+def stuck_at(text):
+    """模型卡住、一直重複同一段字的話，回傳重複三次之後的位置；沒有卡住是 None。"""
+    m = STUCK.search(text)
+    return m and m.start() + 3 * len(m[1])
+
+
+class SteadyModel(WhisperModel):
+    """
+    不會卡住的辨識模型。
+
+    有人連續喊同一個字時，原本的模型會停不下來，一直寫到字數上限。寫滿之後沒有「講到哪裡」的記號，
+    引擎就以為整段 30 秒都處理完了，後面的話全部跳過；下一段又會參考這串重複的字，更容易再卡住。
+    這裡發現卡住，就先丟掉前面的參考重聽；還是卡住就切在重複的地方，讓引擎從那裡接著聽。沒卡住的完全不變。
+    """
+    cuts = 0  # 連續切了幾次
+
+    def generate_with_fallback(self, encoder_output, prompt, tokenizer, options):
+        first = super().generate_with_fallback(encoder_output, prompt, tokenizer, options)
+        try:
+            return self._steady(first, encoder_output, prompt, tokenizer, options)
+        except Exception:  # noqa: BLE001  救不回來就用原本的
+            return first
+
+    def _steady(self, first, encoder_output, prompt, tokenizer, options):
+        def text(got):
+            return re.sub(r"[\W_]+", "", tokenizer.decode([x for x in got[0].sequences_ids[0] if x < tokenizer.eot])).lower()
+
+        if stuck_at(text(first)) is None:
+            self.cuts = 0
+            return first
+        clean = self.get_prompt(tokenizer, tokenizer.encode(" " + PROMPT), hotwords=options.hotwords)
+        for penalty in (1.0, 1.15):
+            again = super().generate_with_fallback(encoder_output, clean, tokenizer, replace(
+                options, repetition_penalty=penalty, temperatures=[0.0]))
+            if stuck_at(text(again)) is None and again[1] > -1 and text(again):
+                self.cuts = 0
+                return again[0], again[1], 1.0, again[3]  # 1.0：下一段不要參考前面卡住的字
+        self.cuts += 1
+        if self.cuts > 8:  # 一直切也聽不完（例如一直響的音效），不要卡在同一個地方
+            self.cuts = 0
+            return first
+        got, tokens = first[0], first[0].sequences_ids[0]
+        keep = len(tokens)
+        for n in range(1, len(tokens) + 1):  # 留到重複三次的地方為止
+            part = re.sub(r"[\W_]+", "", tokenizer.decode([x for x in tokens[:n] if x < tokenizer.eot])).lower()
+            if len(part) >= stuck_at(text(first)):
+                keep = n
+                break
+        short = SimpleNamespace(sequences_ids=[tokens[:keep]], scores=got.scores, no_speech_prob=got.no_speech_prob)
+        return short, first[1], 1.0, 1.0
+
+
+PROMPT = "以下是繁體中文的字幕，包含標點符號。"  # 引導模型輸出繁體字、加上標點（標點幫助斷句）
+
+
 def load_model(name: str):
     """優先用顯示卡；失敗就退回 CPU。回傳 (模型, 裝置名稱)。"""
     folder = model_folder(name)  # 直接從硬碟打開，不用每次都上網檢查
     name = str(folder) if folder else MODEL_ALIASES.get(name, name)
     root = model_dir()
     try:
-        return WhisperModel(name, device="cuda", compute_type="float16", download_root=root), "GPU"
+        return SteadyModel(name, device="cuda", compute_type="float16", download_root=root), "GPU"
     except Exception:  # noqa: BLE001
-        return WhisperModel(name, device="cpu", compute_type="int8", download_root=root), "CPU"
+        return SteadyModel(name, device="cpu", compute_type="int8", download_root=root), "CPU"
 
 
 def model_dir():
@@ -278,7 +339,7 @@ def find_missed(model, audio, trimmed, should_stop=lambda: False, script=None, r
             if should_stop():
                 return found
             if loud(clip) >= least:
-                text, segs, sure = hear(clip, "以下是繁體中文的字幕，包含標點符號。", True)
+                text, segs, sure = hear(clip, PROMPT, True)
                 said = len(re.findall(r"[a-z']+|[^\W_a-z]", "".join(s.text.lower() for s in segs)))  # 幾個字（英文算幾個單字）
                 long = sum(w.end - w.start for s in segs for w in s.words or [])
                 if (said >= 3 and said >= long * 1.3 and len(set(text)) * 4 >= len(text) and len(set(text)) >= 3
@@ -297,6 +358,123 @@ def find_missed(model, audio, trimmed, should_stop=lambda: False, script=None, r
             report(min(1.0, done / quiet))
             a = b
     return found
+
+
+def unloop(words, fastest=0.09):
+    """
+    模型有時候會卡住，一直重複同一個字（一秒多就有八十幾個「水」），沒有人能講這麼快。只留前三次。
+    words：[(文字, 開始, 結束), ...]。真的有人連續喊的，每個字有正常的長度，不會動到。
+    """
+    out, i = [], 0
+    while i < len(words):
+        best = None
+        for n in (1, 2, 3, 4):  # 幾個字一組在重複
+            unit, k = [w[0].strip().lower() for w in words[i:i + n]], 1
+            while len(unit) == n and [w[0].strip().lower() for w in words[i + k * n:i + (k + 1) * n]] == unit:
+                k += 1
+            if k >= 6 and words[i + k * n - 1][2] - words[i][1] < k * n * fastest:
+                best = n, k
+                break
+        if best:
+            n, k = best
+            out += words[i:i + 3 * n]
+            i += n * k
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+# 補上漏掉的話：沒有字幕的人聲至少多長才重聽，中間隔多久以內算同一段，一次最多聽幾秒，兩次聽到的要多像，模型要多有把握
+SKIPPED, NEAR, LONGEST, SAME, SURE = 0.5, 0.7, 25, 0.7, -0.75
+JUST_NOISE = re.compile("[哈呵嘿嘻哼呼啊阿呃嗯喔噢哦欸誒诶哇哎唉唷喲哟呦嗚呜耶啦噠]|(?<![a-z])(?:ha|he|ah|uh|um|oh|wow|la|hoi|yay|i|o|a)(?![a-z])")
+
+
+def find_skipped(model, audio, lines, should_stop=lambda: False):
+    """
+    模型卡住的時候會跳過後面整段話（最多 30 秒），明明有人在講，卻沒有字幕。
+    這裡找出沒有字幕的人聲，每一段單獨重新聽兩次，兩次差不多才算；只有笑聲和語助詞的不算。
+    lines：現在的字幕。回傳 [[(文字, 開始, 結束), ...], ...]，影片裡的時間，照順序。
+    """
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    spans = sorted((x["start"], x["end"]) for x in lines)
+    pieces = []  # 有人聲、沒字幕的地方
+    for v in get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=0)):
+        at, end = v["start"] / 16000, v["end"] / 16000
+        for a, b in spans[max(0, bisect_right(spans, (at, 0)) - 8):]:
+            if a >= end:
+                break
+            if b > at:
+                if a - at > 0.1:
+                    pieces.append((at, a))
+                at = max(at, b)
+        if end - at > 0.1:
+            pieces.append((at, end))
+    groups = []
+    for a, b in pieces:
+        if (groups and a - groups[-1][-1][1] < NEAR and b - groups[-1][0][0] <= LONGEST
+                and not any(s < a and e > groups[-1][-1][1] for s, e in spans)):
+            groups[-1].append((a, b))
+        else:
+            groups.append([(a, b)])
+
+    def plain(s):
+        return "".join(c for c in s.lower() if c.isalnum())
+
+    def once(a, b, pad, prompt):
+        rest = np.zeros(int(pad * 16000), np.float32)
+        low = max(0.0, a - 0.15)
+        clip = np.concatenate([rest, audio[int(low * 16000):int((b + 0.15) * 16000)], rest])
+        segs = list(model.transcribe(clip, language="zh", beam_size=5, initial_prompt=prompt, temperature=0, max_new_tokens=160,
+                                     condition_on_previous_text=False, word_timestamps=True)[0])
+        words = unloop([(w.word, min(max(w.start - pad + low, a), b), min(max(w.end - pad + low, a), b))
+                        for s in segs for w in s.words or []])
+        return words, (sum(s.avg_logprob for s in segs) / len(segs) if segs else -9)
+
+    def hear(a, b):
+        words, sure = once(a, b, 0.5, PROMPT)
+        text = plain("".join(w[0] for w in words))
+        real = JUST_NOISE.sub("", "".join(w[0] for w in words).lower())
+        said = len(re.findall(r"[a-z']+|[0-9]+|[^\W_a-z0-9]", real))
+        if sure < SURE or said < 2 or len(plain(real)) < len(text) * 0.3 or MADE_UP.search(text):
+            return None
+        if len(text) > (b - a) * 14 or len(text) > 8 and len(set(text)) * 4 < len(text):  # 太多字，或一直重複：是編的
+            return None
+        near = ToTraditional()(text)  # 前後的字幕已經有這句，只是時間沒有蓋滿
+        for x in lines:
+            if x["end"] > a - 1.5 and x["start"] < b + 1.5:
+                other = plain(x["text"])
+                if near in other or other and SequenceMatcher(None, near, other).ratio() >= 0.6:
+                    return None
+        again, sure = once(a, b, 0.3, None)
+        if sure < SURE or SequenceMatcher(None, text, plain("".join(w[0] for w in again))).ratio() < SAME:
+            return None
+        return words
+
+    found = []
+    for g in groups:
+        tries = [(g[0][0], g[-1][1])] + (g if len(g) > 1 else [])  # 整段聽不清楚的話，再一小段一小段聽
+        for n, (a, b) in enumerate(tries):
+            if should_stop():
+                return found
+            words = hear(a, b) if b - a >= SKIPPED else None
+            if words:
+                found.append(words)
+                if n == 0:
+                    break
+    return found
+
+
+def put_in(lines, extra):
+    """把補上的字幕放進空的地方，不蓋到原本的字幕。"""
+    out = sorted(lines, key=lambda x: x["start"])
+    for x in extra:
+        k = bisect_right([y["start"] for y in out], (x["start"] + x["end"]) / 2)
+        a = max(x["start"], out[k - 1]["end"] if k else 0.0)
+        b = min(x["end"], out[k]["start"] if k < len(out) else x["end"])
+        if b - a >= max(0.3, (x["end"] - x["start"]) * 0.5):
+            out.insert(k, {**x, "start": round(a, 3), "end": round(b, 3)})
+    return out
 
 
 REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（給進度條用）
@@ -372,7 +550,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
                                     condition_on_previous_text=False)
         return ToTraditional()("".join(s.text for s in again))
 
-    def corrected(words):
+    def corrected(words, listen=listen):
         """換掉聽錯的麥塊名詞；出問題的話就用原本的，不能讓辨識停下來。"""
         try:
             return mcwords.correct(words, listen, add_words)
@@ -385,7 +563,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             if should_stop():
                 return
             words = [(w.word, w.start, w.end) for w in seg.words or []] or [(seg.text, seg.start, seg.end)]
-            words = to_trad.words(words)
+            words = unloop(to_trad.words(words))
             if minecraft:
                 words = corrected(words)
             if script:
@@ -421,12 +599,39 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         smart = start_smart_break(trimmed.audio)
         try:
             voice = Voice(audio, missed)
-            yield from polish(lines(recognized(voice), voice), voice)
+            first = []
+            for x in polish(lines(recognized(voice), voice), voice):
+                first.append(x)
+                yield x
+            extra = [] if should_stop() else skipped(first, voice)
+            if extra:
+                yield {"replace": put_in(first, extra)}
             if smart and heard and not should_stop():
-                yield from improve(voice)
+                for x in improve(voice):
+                    yield {"replace": put_in(x["replace"], extra)} if "replace" in x else x
         finally:
             if smart:
                 smart.cancel()
+
+    def skipped(have, voice):
+        """模型跳過沒聽的話，做成字幕。"""
+        def listen_at(start, end, hints):
+            again, _ = model.transcribe(audio[int(max(0.0, start - 0.3) * 16000):int((end + 0.3) * 16000)], **settings,
+                                        hotwords=" ".join(hints), temperature=0, condition_on_previous_text=False)
+            return ToTraditional()("".join(s.text for s in again))
+
+        try:
+            groups = []
+            for words in find_skipped(model, audio, have, should_stop):
+                words = to_trad.words(words)
+                if minecraft:
+                    words = corrected(words, listen_at)
+                if script:
+                    words = script.correct(words, listen_at)
+                groups.append(words)
+            return list(polish(lines(groups, voice), voice)) if groups else []
+        except Exception:  # noqa: BLE001  只是多找幾句，出問題就和以前一樣
+            return []
 
     def improve(voice):
         try:
