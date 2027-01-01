@@ -39,7 +39,7 @@ from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
 import mcwords  # noqa: E402
-from aligner import Realigner, Trimmed, Voice, listen, polish, speech_spans  # listen：app.py 也會用到  # noqa: E402
+from aligner import Realigner, Trimmed, Voice, forward, listen, polish, speech_spans  # listen：app.py 也會用到  # noqa: E402
 from segmenter import (Draft, FlowBuilder, LineBuilder, add_words, settle_breaks,  # noqa: E402
                        spoken_tokens, spoken_units)
 from transcript import Script  # noqa: E402
@@ -589,7 +589,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         realigner = Realigner(voice)
         builder = (LineBuilder(max_chars, fix, breaks, solo=True) if split == "solo"
                    else FlowBuilder(max_chars, fix, breaks))
-        for words in aligned(source, realigner):
+        for words in aligned(forward(source), realigner):
             for k, (word, start, end) in enumerate(words):
                 yield from builder.add_word(word, start, end, seg_first=(k == 0))
         yield from builder.finish()

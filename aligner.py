@@ -271,6 +271,18 @@ class Trimmed:
         return first
 
 
+def forward(sentences):
+    """每一句是分開換回影片時間的，偶爾會跑到上一句前面，字幕就會重疊，甚至結束比開始早。時間只能往後走。"""
+    last = 0.0
+    for words in sentences:
+        out = []
+        for text, s, e in words:
+            s = max(s, last)
+            last = e = max(s, e)
+            out.append((text, s, e))
+        yield out
+
+
 def _weight(text):
     """這個詞大約有幾個音節。"""
     w = 0.0
