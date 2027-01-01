@@ -39,7 +39,7 @@ from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
 import mcwords  # noqa: E402
-from aligner import Realigner, Trimmed, Voice, polish  # noqa: E402
+from aligner import Realigner, Trimmed, Voice, listen, polish, speech_spans  # listen：app.py 也會用到  # noqa: E402
 from segmenter import (Draft, FlowBuilder, LineBuilder, add_words, settle_breaks,  # noqa: E402
                        spoken_tokens, spoken_units)
 from transcript import Script  # noqa: E402
@@ -396,11 +396,11 @@ def find_skipped(model, audio, lines, should_stop=lambda: False):
     這裡找出沒有字幕的人聲，每一段單獨重新聽兩次，兩次差不多才算；只有笑聲和語助詞的不算。
     lines：現在的字幕。回傳 [[(文字, 開始, 結束), ...], ...]，影片裡的時間，照順序。
     """
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    from faster_whisper.vad import VadOptions
     spans = sorted((x["start"], x["end"]) for x in lines)
     pieces = []  # 有人聲、沒字幕的地方
-    for v in get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=0)):
-        at, end = v["start"] / 16000, v["end"] / 16000
+    for at, end in speech_spans(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=0)):
+        at, end = at / 16000, end / 16000
         for a, b in spans[max(0, bisect_right(spans, (at, 0)) - 8):]:
             if a >= end:
                 break

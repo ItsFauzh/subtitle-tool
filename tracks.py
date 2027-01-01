@@ -4,6 +4,7 @@
 一條音軌由 path（空字串 = 影片本身）和 stream（檔案裡的第幾條聲軌）決定，offset 是它比影片晚幾秒開始。
 """
 
+import ctypes
 import functools
 import hashlib
 import json
@@ -162,6 +163,24 @@ def analyze(ffmpeg, path, streams):
     return kinds
 
 
+def free_memory():
+    """電腦還剩多少記憶體（GB）。"""
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong),
+                    *((n, ctypes.c_ulonglong) for n in ("total", "free", "a", "b", "c", "d", "e"))]
+    s = Status(size=ctypes.sizeof(Status))
+    return s.free / 1024 ** 3 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else 0.0
+
+
+def at_once(seconds, count):
+    """幾條聲音可以同時讀：一小時的聲音約用 0.8 GB，另外留 3 GB 給辨識和其他程式。最多四條。"""
+    try:
+        room = int((free_memory() - 3) / max(0.1, 0.8 * seconds / 3600))
+    except (AttributeError, OSError):
+        room = 1
+    return max(1, min(4, count, (os.cpu_count() or 2) // 2, room))
+
+
 def decode_part(ffmpeg, path, stream, start, end, rate=RATE):
     """只讀一小段聲音（start～end 秒，從檔案開頭算起），長影片也很快。超出檔案的地方是靜音。"""
     proc = subprocess.run(
@@ -177,10 +196,10 @@ def decode_part(ffmpeg, path, stream, start, end, rate=RATE):
     return np.pad(audio, (0, max(0, n - audio.size)))[:n]
 
 
-def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE, seconds=0, report=None):
+def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE, seconds=0, report=None, stop=lambda: False):
     """
     把一條聲軌解成單聲道的聲音（-1～1），時間已經依 offset 對齊影片。
-    seconds：檔案大約多長，知道的話會用 report(0～1) 回報讀到哪裡。
+    seconds：檔案大約多長，知道的話會用 report(0～1) 回報讀到哪裡。stop()：使用者按了停止，會丟出 InterruptedError。
     """
     # first_pts=0：聲軌不是從 0 秒開始的話，前面補靜音，時間才會對
     out = bytearray()
@@ -191,6 +210,9 @@ def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE, seconds=0, report=None
                 stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW) as proc:
             while chunk := proc.stdout.read(1 << 20):
                 out += chunk
+                if stop():
+                    proc.kill()
+                    raise InterruptedError
                 if report and seconds > 0:
                     report(min(1.0, len(out) / 2 / rate / seconds))
         err.seek(0)

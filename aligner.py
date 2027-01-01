@@ -9,6 +9,9 @@
 最後修正段落開頭和結尾的時間；段落裡面的字保留原本的時間。
 """
 
+import os
+import threading
+import weakref
 from bisect import bisect_left, bisect_right
 
 import numpy as np
@@ -45,11 +48,47 @@ def _energy(audio):
     return 10 * np.log10(np.convolve(out, np.ones(3) / 3, "same") + 1e-10)
 
 
+_heard = {}  # 聽過的聲音：id → (聲音, 每一小格是人聲的機率)。聲音不用了就自動丟掉
+_mine = threading.local()
+
+
+def listen(audio):
+    """
+    整條聲音每 32 毫秒是人聲的機率（Silero，faster-whisper 內建）。找人聲最花時間的就是這一步，
+    同一條聲音會用到好幾次，所以只聽一次，結果留著。可以好幾條聲音同時聽。
+    """
+    from faster_whisper import vad
+    known = _heard.get(id(audio))
+    if known and known[0]() is audio:
+        return known[1]
+    if not hasattr(_mine, "ear"):
+        _mine.ear = vad.SileroVADModel(os.path.join(vad.get_assets_path(), "silero_vad_v6.onnx"))  # 每條執行緒各用一個
+    # 和 get_speech_timestamps 一樣，最後面補滿一格
+    p = np.asarray(_mine.ear(np.pad(audio, (0, 512 - audio.size % 512)))).reshape(-1)
+    key = id(audio)
+    _heard[key] = weakref.ref(audio, lambda _: _heard.pop(key, None)), p
+    return p
+
+
+def speech_spans(audio, options):
+    """有人聲的地方 [(開始, 結束), ...]，第幾個取樣。和 get_speech_timestamps 的結果一樣，但是不用重聽。"""
+    from faster_whisper import vad
+    p = listen(audio)
+    with _swap:
+        real = vad.get_vad_model
+        vad.get_vad_model = lambda: lambda x: p[:x.size // 512].reshape(-1, 1)
+        try:
+            return [(c["start"], c["end"]) for c in vad.get_speech_timestamps(audio, options)]
+        finally:
+            vad.get_vad_model = real
+
+
+_swap = threading.Lock()
+
+
 def _speech_prob(audio):
-    """每 10 毫秒是人聲的機率（Silero，faster-whisper 內建）。"""
-    from faster_whisper.vad import get_vad_model
-    pad = (-audio.size) % 512
-    p = np.asarray(get_vad_model()(np.pad(audio, (0, pad)))).reshape(-1)
+    """每 10 毫秒是人聲的機率。"""
+    p = listen(audio)[:-(-audio.size // 512)]
     n = audio.size // HOP
     return p[np.minimum(np.arange(n) * HOP // 512, p.size - 1)]
 
@@ -118,9 +157,8 @@ class Trimmed:
     """
 
     def __init__(self, audio):
-        from faster_whisper.vad import VadOptions, get_speech_timestamps
-        kept = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=MIN_QUIET))
-        self._keep(audio, [(c["start"], c["end"]) for c in kept])
+        from faster_whisper.vad import VadOptions
+        self._keep(audio, speech_spans(audio, VadOptions(min_silence_duration_ms=MIN_QUIET)))
 
     def add(self, audio, missed):
         """把重聽才找到的話 [(開始, 結束), ...] 加回來。"""

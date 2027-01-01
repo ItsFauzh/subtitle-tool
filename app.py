@@ -28,6 +28,7 @@ import time
 import traceback
 import urllib.parse
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -350,20 +351,51 @@ class Job:
             projects.save_speakers(path, speakers, lines)
             projects.save_fixed(path, lines)
 
+        # 後面的人先在背景讀好、找出哪裡有人講話（只用 CPU），輪到的時候就不用等
+        files = [speakers[k]["path"] or path for k in only]
+        lengths = [probe_audio(f)["duration"] for f in files]
+        ahead = tracks.at_once(max(lengths, default=0), n)
+        seen, ready, stop = [0.0] * n, {}, self.stop
+
+        def read(i):
+            if stop.is_set():
+                raise InterruptedError
+            sp = speakers[only[i]]
+            audio = tracks.decode(find_ffmpeg(), files[i], sp["stream"], sp["offset"], seconds=lengths[i],
+                                  report=lambda f: seen.__setitem__(i, f), stop=stop.is_set)
+            if not stop.is_set():
+                self.engine.listen(audio)
+            return audio
+
+        pool = ThreadPoolExecutor(ahead)
+        try:
+            self._each_track(path, model, taiwan, max_chars, vocab, speakers, only, lambda i: (
+                [ready.setdefault(j, pool.submit(read, j)) for j in range(i, min(n, i + ahead)) if j not in ready],
+                ready.pop(i))[1], seen)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+            ready.clear()
+        self._align_cuts()
+        if self._worth_saving():
+            with self.lock:
+                save()
+
+    def _each_track(self, path, model, taiwan, max_chars, vocab, speakers, only, fetch, seen):
+        """一個人一個人辨識。fetch(第幾個)：這個人的聲音（Future）。seen：每個人讀到哪裡（0～1）。"""
+        n = len(only)
         for i, k in enumerate(only):
             sp = speakers[k]
             self.who, self.turn = sp["name"], i
             self.status, self.step, self.part, self.heard = "loading", SOUND, 0.0, 0.0
 
-            def read(file=sp["path"] or path, sp=sp, stop=self.stop):
-                def report(f):
-                    if not stop.is_set():
-                        self.part = max(self.part or 0.0, f * self.engine.READ)
-                return tracks.decode(find_ffmpeg(), file, sp["stream"], sp["offset"],
-                                     seconds=probe_audio(file)["duration"], report=report)
-
             try:
-                audio = self._wait(read)
+                sound = fetch(i)
+                while not sound.done():
+                    if self.stop.wait(0.1):
+                        raise InterruptedError
+                    self.part = max(self.part or 0.0, seen[i] * self.engine.READ)
+                audio = sound.result()
+                del sound
             except InterruptedError:
                 break
             except RuntimeError as e:
@@ -372,10 +404,6 @@ class Job:
             del audio
             if self.stop.is_set():
                 break
-        self._align_cuts()
-        if self._worth_saving():
-            with self.lock:
-                save()
 
     def _worth_saving(self):
         """還沒辨識出任何字幕就按了停止的話，不能存：原本的字幕會被清空。"""
