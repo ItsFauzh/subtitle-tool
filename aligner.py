@@ -62,10 +62,13 @@ def _runs(mask):
 class Voice:
     """一條聲音裡，哪些時間真的有人在講話。"""
 
-    def __init__(self, audio):
+    def __init__(self, audio, missed=()):
+        """missed：重聽才找到的話 [(開始, 結束), ...]，人聲機率判斷不出來，直接當成有人在講話。"""
         self.db = _energy(audio)
         prob = _speech_prob(audio)
         n = self.db.size
+        for a, b in missed:
+            prob[int(a * 100):int(b * 100)] = 1.0
         # 音量的門檻跟著附近 20 秒變：有人小聲、有人大聲，或有背景音樂時才準
         win, step = 2000, 500
         cs, th = [], []
@@ -117,9 +120,22 @@ class Trimmed:
     def __init__(self, audio):
         from faster_whisper.vad import VadOptions, get_speech_timestamps
         kept = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=MIN_QUIET))
-        self.audio = np.concatenate([audio[c["start"]:c["end"]] for c in kept] or [audio[:0]])
-        self.start = [c["start"] / RATE for c in kept]  # 每一段在影片裡從哪裡開始
-        self.end = [c["end"] / RATE for c in kept]
+        self._keep(audio, [(c["start"], c["end"]) for c in kept])
+
+    def add(self, audio, missed):
+        """把重聽才找到的話 [(開始, 結束), ...] 加回來。"""
+        spans = []
+        for a, b in sorted([(int(s * RATE), int(e * RATE)) for s, e in [*zip(self.start, self.end), *missed]]):
+            if spans and a <= spans[-1][1]:
+                spans[-1][1] = max(b, spans[-1][1])
+            else:
+                spans.append([a, b])
+        self._keep(audio, spans)
+
+    def _keep(self, audio, spans):
+        self.audio = np.concatenate([audio[a:b] for a, b in spans] or [audio[:0]])
+        self.start = [a / RATE for a, _ in spans]       # 每一段在影片裡從哪裡開始
+        self.end = [b / RATE for _, b in spans]
         self.at = [0.0]                                 # 每一段在剪過的聲音裡從哪裡開始，最後是總長度
         for a, b in zip(self.start, self.end):
             self.at.append(self.at[-1] + b - a)

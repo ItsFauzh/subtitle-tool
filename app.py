@@ -52,6 +52,7 @@ from srt_io import import_srt, parse_srt, read_text, save_problem, write_srt
 from paths import APP_DIR, DATA_DIR, MODEL_DIR  # noqa: E402
 
 WEB_DIR = APP_DIR / "web"
+MAX_SCRIPT = 200000  # 逐字稿最多幾個字
 LOG_FILE = DATA_DIR / "error.log"
 PORT = 47821  # 固定的連接埠：介面設定（字幕樣式等）存在瀏覽器裡，連接埠變了就會讀不到
 TOKEN = secrets.token_urlsafe(24)  # 只有這個視窗知道，避免其他網頁呼叫本機伺服器
@@ -282,6 +283,9 @@ class Job:
         tag, stop = {} if spk is None else {"spk": spk}, self.stop
 
         def report(stage, f, share):
+            if stage == "讀取聲音":
+                self.part = max(self.part or 0.0, share)
+                return
             self.step, self.part, self.progress = SPLIT if stage == "智慧斷句中" else LISTEN, share, (part + f) / parts
             if self.step == LISTEN:
                 self.heard = share * seconds
@@ -290,7 +294,8 @@ class Job:
             with self.lock:
                 self.split, self.rest = self.split + lines, rest
 
-        self.step, self.part, self.heard, self.split, self.rest = SOUND, None, 0.0, [], ""
+        whole = not hasattr(audio, "dtype")  # 分軌的話，聲音已經先讀好了
+        self.step, self.part, self.heard, self.split, self.rest = SOUND, 0.0 if whole else self.engine.READ, 0.0, [], ""
         try:
             seconds, gen = self._wait(lambda: self.engine.transcribe_lines(
                 model, audio, taiwan, max_chars, vocab, report=report, should_stop=stop.is_set, on_cut=on_cut, **self.looks))
@@ -345,9 +350,17 @@ class Job:
         for i, k in enumerate(only):
             sp = speakers[k]
             self.who, self.turn = sp["name"], i
-            self.status, self.step, self.part, self.heard = "loading", SOUND, None, 0.0
+            self.status, self.step, self.part, self.heard = "loading", SOUND, 0.0, 0.0
+
+            def read(file=sp["path"] or path, sp=sp, stop=self.stop):
+                def report(f):
+                    if not stop.is_set():
+                        self.part = max(self.part or 0.0, f * self.engine.READ)
+                return tracks.decode(find_ffmpeg(), file, sp["stream"], sp["offset"],
+                                     seconds=probe_audio(file)["duration"], report=report)
+
             try:
-                audio = self._wait(tracks.decode, find_ffmpeg(), sp["path"] or path, sp["stream"], sp["offset"])
+                audio = self._wait(read)
             except InterruptedError:
                 break
             except RuntimeError as e:
@@ -548,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(premiere.find(find_ffmpeg(), path))
             if url.path == "/api/audio_info":
                 return self._json(probe_audio(path))
+            if url.path == "/api/script":
+                return self._json({"text": projects.load_script(path)})
             if url.path == "/api/projects":
                 return self._json({"projects": projects.list_projects()})
             if url.path == "/api/thumb":
@@ -646,7 +661,8 @@ class Handler(BaseHTTPRequestHandler):
                 JOB.start(path, model, bool(data.get("taiwan")),
                           max(6, min(40, int(data.get("max_chars", 16)))),
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
-                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True))},
+                          {"split": "solo" if data.get("split") == "solo" else "flow", "upper": bool(data.get("upper", True)),
+                           "script": str(data.get("script") or "")[:MAX_SCRIPT]},
                           bool(data.get("cuts", True)))
                 return self._json({"ok": True})
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
@@ -666,6 +682,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if url.path == "/api/tracks":
                 projects.save_tracks(data["path"], clean_tracks(data["tracks"]))
+                return self._json({"ok": True})
+            if url.path == "/api/script":
+                projects.save_script(data["path"], str(data["text"])[:MAX_SCRIPT])
                 return self._json({"ok": True})
             if url.path == "/api/lexicon":
                 import lexicon
@@ -844,6 +863,15 @@ class Api:
         """選一個或多個聲音檔，加到時間軸變成新的音軌。"""
         result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=AUDIO_FILTER)
         return list(result) if result else []
+
+    def open_script(self):
+        """選一個逐字稿的文字檔，回傳裡面的文字。"""
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, file_types=("文字檔 (*.txt)",))
+        return self.read_script(result[0]) if result else None
+
+    def read_script(self, path):
+        p = Path(path)
+        return read_text(p)[:MAX_SCRIPT] if p.suffix.lower() == ".txt" and p.is_file() and p.stat().st_size < 4e6 else None
 
     def open_discord(self):
         """用瀏覽器打開領身分組的頁面：在 Discord 按授權，就會加入群組並拿到「軟體使用者」。"""

@@ -218,9 +218,31 @@ def cuts_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.premiere.json"
 
 
+def script_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.script.txt"
+
+
 def setting_files(video):
     """軟體替這支影片記的設定（不包含字幕）。"""
-    return [which(video) for which in (speaker_file, tracks_file, fixed_file, cuts_file)]
+    return [which(video) for which in (speaker_file, tracks_file, fixed_file, cuts_file, script_file)]
+
+
+def load_script(video):
+    """這支影片的逐字稿；沒有是空的。"""
+    try:
+        return script_file(video).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def save_script(video, text):
+    f = script_file(video)
+    if not text.strip():
+        return f.unlink(missing_ok=True)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, f)
 
 
 def load_cuts(video):

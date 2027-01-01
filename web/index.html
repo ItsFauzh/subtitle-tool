@@ -243,6 +243,12 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #mDiscord img{display:block;width:calc(100% + 48px);height:auto;aspect-ratio:5/2;margin:0 -24px 24px}
 #mDiscord h3{margin-bottom:8px}
 #mDiscord p:not(.note){margin:0;font-size:14px;line-height:24px;color:var(--sub)}
+/* 逐字稿 */
+#mScript .card{width:560px}
+#scText{display:block;width:100%;height:min(288px,40vh);resize:none;padding:12px 16px;background:var(--bg);font-size:14px;line-height:24px}
+#mScript .scbar{display:flex;align-items:center;justify-content:space-between;min-height:28px;margin-top:12px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+#mScript .note{line-height:20px}
+#scDel{margin-right:auto} #scDel[hidden]{display:none}
 /* 設定的每一列：左邊名稱和說明，右邊開關或選單 */
 .card .set{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:56px;margin:0;padding:8px 0;border-top:1px solid var(--line)}
 #trkBox[hidden]+.set{border-top-color:transparent}
@@ -259,7 +265,7 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #jMeta{margin:4px 0 0;min-height:20px;font-size:14px;line-height:20px;color:var(--sub);font-variant-numeric:tabular-nums}
 #jStage{position:relative;height:var(--jh,216px);margin-top:20px;border-radius:8px;background:var(--bg);overflow:hidden}
 #jBig{position:absolute;inset:20px 24px auto;text-align:center;text-wrap:balance;transition:opacity var(--t) var(--ease)}
-#jBig b{display:block;font-size:32px;line-height:44px;font-weight:600;font-variant-numeric:tabular-nums}
+#jBig b{display:block;font-size:32px;line-height:40px;font-weight:600;font-variant-numeric:tabular-nums}
 #jBig span{display:block;margin-top:4px;font-size:14px;line-height:20px;color:var(--sub);overflow-wrap:anywhere}
 #jCut{position:absolute;left:0;top:8px;width:100%;height:96px;transition:opacity var(--t) var(--ease);mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
 #jCut canvas{position:absolute;top:0;height:100%}
@@ -281,6 +287,7 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #jStage .at::before{content:"";position:absolute;inset:0 0 auto;height:7px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)}
 #jStage .at::after{content:"";position:absolute;left:5px;top:4px;bottom:0;width:2px;background:currentColor}
 .jrow.on .at.show{opacity:1}
+#jRows.together .jrow+.jrow .at::before{display:none}  /* 下載時每個人的線連成一條，只要一個三角形 */
 #jNow,#jEnd{position:absolute;bottom:12px;font:12px/16px var(--mono)}
 #jNow{left:-40px;width:80px;text-align:center} #jEnd{right:24px;color:var(--dim);transition:opacity var(--t)}
 #jSteps{list-style:none;display:flex;gap:8px;margin:20px 0 0;padding:0}
@@ -600,6 +607,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <div id="trkPick"></div>
       <p class="note" id="trkNote"></p>
     </div>
+    <div class="set"><span><b>逐字稿</b><small id="scSum"></small></span><button class="btn small" id="optScript">加入逐字稿</button></div>
     <label class="set"><span><b>辨識模式</b></span><select id="optModel">
         <option value="breeze">台灣國語（Breeze，推薦）</option>
         <option value="large-v3">通用（Whisper large-v3）</option>
@@ -615,6 +623,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <label class="set"><span><b>英文自動大寫</b><small>例如 oh my god 變成 OH MY GOD</small></span><input type="checkbox" class="swt" id="optUp" checked></label>
     <label class="set"><span><b>對齊剪接點</b><small>字幕跟著換畫面的時間切換（Premiere 匯出的影片，或選過剪輯專案的影片）</small></span><input type="checkbox" class="swt" id="optCuts" checked></label>
     <label class="set"><span><b>詞彙轉成台灣用語</b><small>例如 软件 變成 軟體</small></span><input type="checkbox" class="swt" id="optTw"></label>
+    <label class="set"><span><b>完成音效</b><small>字幕做好時響一聲，切去別的視窗也聽得到</small></span><input type="checkbox" class="swt" id="optSound" checked></label>
     <div class="set"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯詞庫</button></div>
     <div class="actions">
       <p class="note warn" id="optWarn" hidden></p>
@@ -709,6 +718,17 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <p id="dcText">哪裡怪怪的、還想要什麼功能，都可以直接說。<br>從這裡加入，會拿到「軟體使用者」身分組。</p>
     <p class="note">已經在群組裡的話，按了也會補發。之後右上角也有「Discord 群組」</p>
     <div class="actions"><button class="btn" data-close>先不用</button><button class="btn primary" id="dcJoin"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>加入 Discord 群組</button></div>
+  </div>
+</div>
+
+<!-- 逐字稿：產生字幕時用來修正聽錯的字 -->
+<div class="modal" id="mScript" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+    <h3 id="scTitle">逐字稿</h3>
+    <textarea id="scText" spellcheck="false" maxlength="200000" aria-labelledby="scTitle" placeholder="把稿子貼在這裡，或把 .txt 檔拖進來"></textarea>
+    <div class="scbar"><span id="scCount"></span><button class="btn small" id="scFile">選擇 .txt 檔</button></div>
+    <p class="note">真的有講到的才會變成字幕。講的和稿子不一樣時，照實際講的</p>
+    <div class="actions"><button class="btn quiet" id="scDel">移除逐字稿</button><button class="btn" data-close>取消</button><button class="btn primary" id="scOk">完成</button></div>
   </div>
 </div>
 
@@ -902,6 +922,7 @@ async function openPath(p){
   p = proj.video;
   const ready = leaveHome();
   S.proj = proj;
+  S.script = ""; api.get("/api/script?path=" + encodeURIComponent(p)).then(d => { if (S.path === p){ S.script = d.text; showScript(); } }).catch(() => {});
   S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0; S.ready = false; updateImport();
   resetTracks(); setSpeakers([]);
   setCuts(null); stopMotion(); if (proj.pps) setPps(proj.pps);
@@ -2361,6 +2382,13 @@ $("#bAddTrk").onclick = async () => { if (S.path && py()) addTracks(await py().o
 async function dropFiles(files){
   const styles = files.filter(f => /\.prtextstyle$/i.test(f)); files = files.filter(f => !styles.includes(f));
   if (styles.length) await importPr(styles);
+  const txt = files.find(f => /\.txt$/i.test(f)); files = files.filter(f => !/\.txt$/i.test(f));
+  if (txt && !files.length){  // 逐字稿
+    if (!S.path) return toast("先開啟影片，再把逐字稿拖進來");
+    const text = await py().read_script(txt);
+    if (!text) return toast("這個檔案裡沒有文字", true);
+    openTrans(); return editScript(text);
+  }
   const isSrt = f => /\.srt$/i.test(f), au = files.filter(f => AUDIO_EXT.test(f)), vi = files.filter(f => !AUDIO_EXT.test(f) && !isSrt(f));
   const same = f => f.replace(/\\/g, "/").toLowerCase();
   let subs = files.filter(isSrt);
@@ -3159,9 +3187,39 @@ $("#rjobStop").onclick = async () => {
 };
 
 // ================= 語音辨識 =================
+// ---- 逐字稿 ----
+function scriptSize(t){
+  const n = (t.match(/[\p{Script=Han}]|[\p{L}\p{N}]+/gu) || []).length;
+  return n ? `${t.split("\n").filter(l => l.trim()).length} 行、${n} 字` : "";
+}
+function showScript(){
+  const size = scriptSize(S.script);
+  $("#scSum").textContent = size ? "已加入，" + size : "有稿子的話加進來，字會更準，也比較不會漏句";
+  $("#optScript").textContent = size ? "編輯" : "加入逐字稿";
+}
+function editScript(text = S.script){
+  $("#scText").value = text; $("#scText").scrollTop = 0; $("#scCount").textContent = scriptSize(text);
+  $("#scDel").hidden = !S.script; $("#mScript").hidden = false; $("#scText").focus();
+}
+async function setScript(text){
+  const path = S.path;
+  try { await api.post("/api/script", {path, text}); }
+  catch (e) { return toast("逐字稿儲存失敗：" + e.message, true); }
+  if (S.path === path){ S.script = text.trim() ? text : ""; showScript(); }
+  $("#mScript").hidden = true;
+}
+$("#optScript").onclick = () => editScript();
+$("#scText").oninput = () => { $("#scCount").textContent = scriptSize($("#scText").value); };
+$("#scOk").onclick = () => setScript($("#scText").value);
+$("#scDel").onclick = () => setScript("");
+$("#scFile").onclick = async () => {
+  const text = py() && await py().open_script();
+  if (text) editScript(text);
+};
+
 function openTrans(){
   if (!S.path || S.busy) return;
-  $("#mTrans").hidden = false; renderPick();
+  $("#mTrans").hidden = false; renderPick(); showScript();
 }
 const canRec = t => !t.hide && t.exists !== false;
 function renderPick(){
@@ -3207,10 +3265,10 @@ $("#optGo").onclick = async () => {
   try { await mcSaving; } catch (e) { return toast("儲存設定失敗：" + e.message, true); }
   $("#mTrans").hidden = true;
   const opts = {model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked,
-                split: $("#optSplit").value, upper: $("#optUp").checked, cuts: $("#optCuts").checked};
+                split: $("#optSplit").value, upper: $("#optUp").checked, cuts: $("#optCuts").checked, sound: $("#optSound").checked};
   localStorage.transOpts2 = JSON.stringify(opts);
   await saveNow();
-  try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep}); }
+  try { await api.post("/api/transcribe", {path: S.path, ...opts, speakers, only, keep, script: S.script}); }
   catch (e) { return toast("無法開始辨識：" + e.message, true); }
   S.before = {snap: snap(), undo: S.undo.slice(), redo: S.redo}; S.stopping = false;
   if (S.lines.length){ S.undo.push(snap()); S.redo = []; }
@@ -3252,10 +3310,11 @@ function finishJob(d){
   }
   const out = basename(srtPath());
   if (d.status === "done" || d.status === "stopped"){
-    closeJob();
-    const n = S.lines.length, note = d.note ? "。" + d.note : "";
-    if (d.spare) tellSpare(d.status === "done" ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
-    else toast(d.status === "done" ? `完成！共 ${n} 句，已存成 ${out}${note}` : `已停止，辨識好的 ${n} 句已存成 ${out}`);
+    const n = S.lines.length, done = d.status === "done", note = d.note ? "。" + d.note : "";
+    if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, d.note); else closeJob();
+    if (d.spare) tellSpare(done ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
+    else if (done){ if (d.note && !/^已對齊[^。]*$/.test(d.note)) toast(`完成！共 ${n} 句${note}`); }  // 有特別的事才再說一次，完成的視窗已經寫了
+    else toast(`已停止，辨識好的 ${n} 句已存成 ${out}`);
     setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
   }
   else { failJob(d); scheduleSave(); }  // 已經辨識好的先存起來
@@ -3264,7 +3323,7 @@ function finishJob(d){
 
 // ---- 進度視窗：開始辨識就打開，做完自動關閉；失敗的話留著，看得到原因 ----
 const JOB_STEPS = ["準備模型", "讀取聲音", "辨識聲音", "智慧斷句", "對齊剪接點"], [J_MODEL, J_SOUND, J_LISTEN, J_SPLIT, J_ALIGN] = [0, 1, 2, 3, 4];
-let jRows = [], jSaid = null, jAsk = false;  // 每條波形、畫面上那句字幕、正在問要不要停止
+let jGot = false, jStageNow = "", jRows = [], jSaid = null, jAsk = false;  // 每條波形、畫面上那句字幕、正在問要不要停止
 const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
   if (el.textContent === text) return;
   el.textContent = text; el.animate([{opacity: 0}, {opacity: 1}], {duration: 350, easing: "ease-out"});
@@ -3272,28 +3331,28 @@ const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
 const timeLeft = s => s < 60 ? "剩不到 1 分鐘" : s < 3600 ? `大約還要 ${Math.round(s / 60)} 分鐘` : `大約還要 ${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分鐘`;
 function openJob(picked, cuts){
   const many = picked.length > 1, step = picked.length > 2 ? 32 : 48, high = many ? step - (step > 32 ? 8 : 4) : 64;
-  $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 124 + step * picked.length) : 216) + "px");
+  $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 136 + step * picked.length) : 216) + "px");
   $("#jFile").textContent = $("#fname").textContent;
   $("#jSteps").replaceChildren(...JOB_STEPS.slice(0, cuts ? 5 : 4).map(name => {
     const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}`; return li;
   }));
   jRows = (picked.length ? picked : [null]).map((t, i) => {
     const row = document.createElement("div"); row.className = "jrow";
-    row.style.top = (many ? 100 + i * step : 112) + "px"; row.style.height = high + "px";
+    row.style.top = (many ? 112 + i * step : 112) + "px"; row.style.height = high + "px";
     row.innerHTML = (many ? `<i class="dot" style="background:${t.color}"></i><span>${esc(t.name)}</span>` : "") +
       '<div class="jwave"><canvas></canvas><canvas class="lit"></canvas><i class="at"></i></div>';
     return {t, row, wave: row.querySelector(".jwave"), lit: row.querySelector(".lit"), at: row.querySelector(".at"), peaks: undefined};
   });
   $("#jRows").replaceChildren(...jRows.map(r => r.row));
   document.querySelectorAll("#jStage .cap").forEach(c => c.classList.remove("on"));
-  jSaid = jCut = null; jAsk = false; $("#mJob").classList.remove("bad"); $("#jStage").classList.remove("gone");
+  jSaid = jCut = null; jAsk = jGot = false; jStageNow = ""; $("#mJob").classList.remove("bad", "done"); clearInterval(doneTimer); rippleId++; $("#jStage").classList.remove("gone");
   video.pause(); closeStyle();  // 後面的畫面接下來都不能操作
   document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = true);
   $("#mJob").hidden = false; $("#mJob .card").focus({preventScroll: true});
   showJob({step: J_MODEL, part: null, progress: 0, heard: 0, turn: 0, who: "", download: null});
 }
 function closeJob(){
-  $("#mJob").hidden = true; jCut = null;
+  $("#mJob").hidden = true; jCut = null; clearInterval(doneTimer); rippleId++;
   document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = false);
 }
 function showJob(d){
@@ -3317,16 +3376,22 @@ function showJob(d){
   });
   // 中間的大字：下載了多少、一共有幾句
   const big = get && get.size ? [get.size, "第一次使用才要下載" + (get.of > 1 ? `，這是第 ${get.nth} 個，共 ${get.of} 個` : "")]
+    : step === J_SOUND && d.part !== null && !S.stopping ? [Math.round(d.part * 100) + "%", "找出有人講話的地方"]
     : step === J_ALIGN ? [`${n} 句`, "正在看影片換畫面的時間"] : null;
   $("#jBig").classList.toggle("off", !big);
   if (big){ $("#jBig b").textContent = big[0]; $("#jBig span").textContent = big[1]; }
   // 波形：聽過的是亮的，藍線是聽到哪裡
-  const all = dur(), at = listening && all ? clamp(d.heard / all, 0, 1) : 0;
+  const all = dur(), fill = get ? get.share : step === J_SOUND ? d.part : null;  // 下載和讀取聲音：也用聲音線表示做到哪裡
+  const at = fill !== null ? clamp(fill, 0, 1) : listening && all ? clamp(d.heard / all, 0, 1) : 0, moving = listening || fill !== null;
+  const stage = get ? "get" + get.nth : step + "/" + d.turn, fresh = jStageNow !== stage; jStageNow = stage; if (get) jGot = true;
+  $("#jRows").classList.toggle("together", !!get);
   jRows.forEach((r, i) => {
-    const mine = i === d.turn && step > J_MODEL, heard = step === J_ALIGN || i < d.turn || (mine && after) ? 1 : mine ? at : 0;
+    const mine = get ? true : i === d.turn && step > J_MODEL, heard = step === J_ALIGN || (jGot && step === J_MODEL && !get) || i < d.turn || (mine && after) ? 1 : mine ? at : 0;
     drawJobWave(r, all);
-    r.row.classList.toggle("on", mine || jRows.length < 2); r.at.classList.toggle("show", mine && listening);
+    r.row.classList.toggle("on", mine || jRows.length < 2); r.at.classList.toggle("show", mine && moving && !S.stopping);
+    if (fresh && mine && moving){ [r.lit, r.at].forEach(e => e.style.transition = "none"); r.lit.animate([{opacity: 0}, {opacity: 1}], {duration: 350, easing: "ease-out"}); }  // 換下一步：從左邊重新開始，不要倒退
     r.lit.style.clipPath = `inset(0 ${(1 - heard) * 100}% 0 0)`; r.at.style.translate = heard * r.wave.clientWidth + "px";
+    if (fresh && mine && moving){ r.at.offsetWidth; [r.lit, r.at].forEach(e => e.style.transition = ""); }
   });
   const now = $("#jNow"), row = jRows[Math.min(d.turn, jRows.length - 1)];
   now.classList.toggle("off", !listening); $("#jEnd").classList.toggle("off", !all || step < J_LISTEN || (listening && at > 0.88));
@@ -3341,7 +3406,7 @@ function showJob(d){
 function drawJobWave(r, all){
   const p = r.t && PEAKS.get(tkey(r.t)), w = r.wave.clientWidth, h = r.wave.clientHeight;
   if (r.peaks === p && r.w === w && r.all === all) return;
-  r.peaks = p; r.w = w; r.all = all;
+  r.peaks = p; r.w = w; r.h = h; r.all = all;
   const bars = Math.floor(w / 4), off = r.t && r.t.offset || 0, v = new Array(bars).fill(0);
   if (p && all) for (let k = 0; k < bars; k++){
     const a = Math.max(0, Math.floor((k / bars * all - off) * p.rate)), b = Math.min(p.peaks.length, Math.floor(((k + 1) / bars * all - off) * p.rate));
@@ -3351,9 +3416,68 @@ function drawJobWave(r, all){
   const order = [...v].sort((a, b) => a - b), low = order[Math.floor(bars * 0.05)] * 0.55, top = order[Math.floor(bars * 0.98)];
   r.wave.querySelectorAll("canvas").forEach((cv, i) => {
     const c = fitCanvas(cv, w, h); c.fillStyle = i ? "#c9cbd1" : "#4a4c52"; c.beginPath();
-    v.forEach((x, k) => { const b = Math.max(4, (top > low ? clamp((x - low) / (top - low), 0, 1) : 0) * h); c.roundRect(k * 4, (h - b) / 2, 2, b, 1); });
+    r.tall = v.map(x => Math.max(4, (top > low ? clamp((x - low) / (top - low), 0, 1) : 0) * h));
+    r.tall.forEach((b, k) => { c.roundRect(k * 4, (h - b) / 2, 2, b, 1); });
     c.fill();
   });
+}
+// ---- 完成：一道聲波從左到右掃過聲音線，音效跟著它響 ----
+const DONE_SWEEP = 900, DONE_STAY = 2600;  // 聲波掃多久、完成的畫面停多久（毫秒）
+let doneTimer = 0, rippleId = 0;
+function celebrate(n, saved, note){
+  $("#mJob").classList.add("done");
+  jSet($("#jTitle"), "字幕完成"); jSet($("#jMeta"), note); jSet($("#jNote"), "");
+  $("#jStop").hidden = true; $("#jGo").hidden = false; $("#jGo").textContent = "關閉"; $("#mJob .actions").classList.remove("ask");
+  [...$("#jSteps").children].forEach(li => {
+    const bar = li.firstElementChild; li.className = "done"; bar.classList.remove("indet"); bar.firstElementChild.style.width = "100%";
+  });
+  sayLine(null); showCut(null); ["#jNow", "#jEnd"].forEach(x => $(x).classList.add("off")); $("#jStage").classList.remove("wait");
+  jRows.forEach(r => { r.row.classList.add("on"); r.at.classList.remove("show"); r.lit.style.clipPath = "inset(0)"; });
+  $("#jBig b").textContent = `${n} 句字幕`; $("#jBig span").textContent = saved; $("#jBig").classList.remove("off");
+  $("#jGo").focus({preventScroll: true});
+  rippleJob(); if ($("#optSound").checked) doneSound();
+  // 人在別的視窗的話，等他回來再播一次動畫，才開始倒數關閉
+  const away = () => document.hidden || !document.hasFocus();
+  let was = away(), since = performance.now();
+  clearInterval(doneTimer);
+  doneTimer = setInterval(() => {
+    if (away()){ was = true; return; }
+    if (was){ was = false; since = performance.now(); rippleJob(); }
+    if (performance.now() - since >= DONE_STAY) closeJob();
+  }, 100);
+}
+function rippleJob(){
+  const t0 = performance.now(), id = ++rippleId, accent = [92, 200, 255], base = [201, 203, 209];
+  const ease = x => x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2;
+  (function tick(now){
+    if (id !== rippleId) return;
+    const p = clamp((now - t0) / DONE_SWEEP, 0, 1);
+    for (const r of jRows){
+      if (!r.tall) continue;
+      const c = r.lit.getContext("2d"), head = ease(p) * (r.tall.length + 36) - 18;
+      c.clearRect(0, 0, r.w, r.h);
+      r.tall.forEach((b, k) => {
+        const near = Math.exp(-(((k - head) / 8) ** 2)), tall = b + (r.h - b) * near * .8;
+        c.fillStyle = `rgb(${base.map((v, i) => Math.round(v + (accent[i] - v) * near))})`;
+        c.beginPath(); c.roundRect(k * 4, (r.h - tall) / 2, 2, tall, 1); c.fill();
+      });
+    }
+    if (p < 1) requestAnimationFrame(tick);
+  })(t0);
+}
+// 完成音效：兩個往上的音。[第幾秒, 音高, 多大聲, 多久消失]，每個音再疊兩個小聲的泛音，才不會像嗶嗶聲
+const DONE_NOTES = [[.1, 587.33, .55, .45], [.34, 880, .6, 1]], DONE_TONES = [[1, 1, 1], [2, .18, .6], [4, .1, .18]];
+function doneSound(){
+  try {
+    const ctx = new AudioContext(), out = ctx.createGain(), at = ctx.currentTime;
+    ctx.resume(); out.gain.value = .5; out.connect(ctx.destination);
+    for (const [t, hz, vol, fade] of DONE_NOTES) for (const [times, v, f] of DONE_TONES){
+      const o = ctx.createOscillator(), g = ctx.createGain(), start = at + t;
+      o.frequency.value = hz * times; g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(vol * v, start + .008);
+      g.gain.exponentialRampToValueAtTime(.0001, start + fade * f); o.connect(g).connect(out); o.start(start); o.stop(start + fade * f + .02);
+    }
+    setTimeout(() => ctx.close(), 2500);
+  } catch {}  // 沒有喇叭之類的：沒有聲音沒關係
 }
 function fitCanvas(cv, w, h){
   const k = window.devicePixelRatio || 1; cv.width = Math.round(w * k); cv.height = Math.round(h * k);
@@ -3467,7 +3591,7 @@ $("#jStop").onclick = async () => {
   S.stopping = true; jAsk = false; jobButtons(); jSet($("#jTitle"), "正在停止");
   await api.post("/api/stop", {}).catch(() => {});
 };
-$("#jGo").onclick = () => { if ($("#mJob").classList.contains("bad")) return closeJob(); jAsk = false; jobButtons(); $("#mJob .card").focus(); };
+$("#jGo").onclick = () => { if ($("#mJob").matches(".bad,.done")) return closeJob(); jAsk = false; jobButtons(); $("#mJob .card").focus(); };
 function failJob(d){
   const who = d.who && d.message.startsWith(d.who + "：") ? d.who + "：" : "", msg = d.message.slice(who.length);
   const why = msg.match(/^([^，。：]{2,14})[，：](.+)$/s), n = d.total;  // 前半句當標題，後半句是說明
@@ -3476,7 +3600,7 @@ function failJob(d){
   $("#jBig b").textContent = who + (why ? why[1] : ["模型沒有準備好", "聲音讀不到", "辨識到一半停住了", "斷句沒有完成", "剪接點沒有對齊"][d.step]);
   $("#jBig span").textContent = why ? why[2] : msg;
   $("#jBig").classList.remove("off"); $("#jStage").classList.remove("wait"); sayLine(null); showCut(null);
-  $("#jStage").classList.toggle("gone", $("#jBig").offsetHeight > 84);  // 原因很長的話，波形讓位
+  $("#jStage").classList.toggle("gone", $("#jBig").offsetHeight > 80);  // 原因很長的話，波形讓位
   jRows.forEach(r => r.at.classList.remove("show")); $("#jNow").classList.add("off"); $("#jEnd").classList.add("off");
   [...$("#jSteps").children].forEach((li, i) => {
     li.className = i === d.step ? "on" : i < d.step ? "done" : "";
@@ -3763,6 +3887,7 @@ document.addEventListener("keydown", e => {
   const slider = tag === "INPUT" && el.type === "range" && !/^(Arrow|Home|End|Page)/.test(e.key);
   const typing = ((tag === "INPUT" && !slider) || tag === "SELECT" || tag === "TEXTAREA" || el.isContentEditable);
   if (e.key === "Escape"){
+    if (!$("#mScript").hidden) return void ($("#mScript").hidden = true);  // 只關逐字稿，「產生字幕」還開著
     if (!$("#mDiscord").hidden) return;  // 第一次打開的 Discord 視窗要按按鈕才會關
     document.querySelectorAll(".modal").forEach(m => m.hidden = true); ["#fillMenu", "#spkMenu", "#trkMenu", "#hidMenu", "#cutMenu"].forEach(m => $(m).hidden = true);
     if (styleOpen()) closeStyle();
@@ -3859,7 +3984,7 @@ document.addEventListener("drop", async e => {
     if (o.max_chars) $("#optMax").value = o.max_chars;
     $("#optTw").checked = !!o.taiwan;
     if (o.split) $("#optSplit").value = o.split;
-    $("#optUp").checked = o.upper !== false; $("#optCuts").checked = o.cuts !== false;
+    $("#optUp").checked = o.upper !== false; $("#optCuts").checked = o.cuts !== false; $("#optSound").checked = o.sound !== false;
   } catch {}
   applySizes(); loadStyle(); loadFonts();
   setPps(120); updatePlayIcon(); renderList(); updateClock(); setBusyUI(); loadLex();

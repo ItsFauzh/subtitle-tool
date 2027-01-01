@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -149,16 +150,27 @@ def decode_part(ffmpeg, path, stream, start, end, rate=RATE):
     return np.pad(audio, (0, max(0, n - audio.size)))[:n]
 
 
-def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE):
-    """把一條聲軌解成單聲道的聲音（-1～1），時間已經依 offset 對齊影片。"""
+def decode(ffmpeg, path, stream=0, offset=0.0, rate=RATE, seconds=0, report=None):
+    """
+    把一條聲軌解成單聲道的聲音（-1～1），時間已經依 offset 對齊影片。
+    seconds：檔案大約多長，知道的話會用 report(0～1) 回報讀到哪裡。
+    """
     # first_pts=0：聲軌不是從 0 秒開始的話，前面補靜音，時間才會對
-    proc = subprocess.run(
-        [ffmpeg, "-v", "error", "-i", path, "-vn", "-map", f"0:a:{int(stream or 0)}",
-         "-af", f"aresample={rate}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-"],
-        capture_output=True, creationflags=NO_WINDOW)
-    raw = np.frombuffer(proc.stdout[:len(proc.stdout) // 2 * 2], dtype=np.int16)
+    out = bytearray()
+    with tempfile.TemporaryFile() as err:  # 錯誤訊息另外放，兩邊一起等才不會卡住
+        with subprocess.Popen(
+                [ffmpeg, "-v", "error", "-i", path, "-vn", "-map", f"0:a:{int(stream or 0)}",
+                 "-af", f"aresample={rate}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-"],
+                stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW) as proc:
+            while chunk := proc.stdout.read(1 << 20):
+                out += chunk
+                if report and seconds > 0:
+                    report(min(1.0, len(out) / 2 / rate / seconds))
+        err.seek(0)
+        problem = err.read().decode(errors="ignore").strip()[-200:]
+    raw = np.frombuffer(bytes(out[:len(out) // 2 * 2]), dtype=np.int16)
     if raw.size == 0:
-        raise RuntimeError("讀不到聲音：" + proc.stderr.decode(errors="ignore").strip()[-200:])
+        raise RuntimeError("讀不到聲音：" + problem)
     audio = raw.astype(np.float32) / 32768.0
     n = int(round(offset * rate))
     if n > 0:

@@ -1,0 +1,199 @@
+"""
+逐字稿：使用者有稿子的話，用稿子的字修正聽錯的地方。
+
+錄影的時候常常會改詞，所以不是照抄稿子：每一句先找出對到稿子的哪裡，
+  1. 讀音幾乎一樣的字，換成稿子的字（在來 → 再來）
+  2. 讀音有點像的，告訴辨識模型稿子怎麼寫，再聽一次，真的聽到才換（小賣店 → 小麥店）
+  3. 整段聽爛的（中間好幾個字都和稿子不一樣）：不給提示再聽一次，說法變了表示沒聽清楚，才用稿子的
+  4. 多講、少講、換句話說的地方都照實際講的，稿子有但是沒講的不會出現
+"""
+
+import re
+from collections import Counter, defaultdict
+
+import jieba
+
+from mcwords import FUNC, Fixed, _far, _ordinary, _swap, _word_edges
+
+SAME, LIKE = 0.3, 0.68   # 讀音差多少以內：直接換、要再聽一次才換
+HOMO = 0.06              # 讀音一樣（聲調可以不同）
+MATCH = 0.5              # 一句話至少要有這麼多字對得上，才算是在講稿子的這一段
+GAP = 0.55               # 多一個字或少一個字的代價
+SOUND = set("啊阿哎唉欸誒喔哦噢哼亨嗯恩呃吧嘛耶呀啦哈嘿呵嘖")  # 語助詞照聽到的，稿子常常隨便寫
+
+
+def _cjk(c):
+    return "\u3400" <= c <= "\u9fff"
+
+
+def _key(text):
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+class Script:
+    def __init__(self, text):
+        lines = []
+        for line in text.replace("\r", "").split("\n"):
+            line = re.sub(r"^\s*[^\s：:，。！？,.!?]{1,8}\s*[：:]", "", line)  # 「小麥：」是誰在講話，不是台詞
+            lines.append(_key(re.sub(r"[（(【\[][^）)】\]]*[）)】\]]", "", line)))  # （跳起來）是動作
+        self.text = "".join(lines)
+        self.at = 0  # 上一句對到哪裡：稿子裡一樣的話講好幾次時，選最近的
+        self.pairs = defaultdict(list)
+        for i in range(len(self.text) - 1):
+            self.pairs[self.text[i:i + 2]].append(i)
+        # 稿子裡講過兩次以上、平常不會講的詞，多半是名字
+        words = Counter(w for line in lines for w in jieba.cut(line) if 2 <= len(w) <= 4 and all(map(_cjk, w)))
+        self.names = [w for w, n in words.items() if n > 1 and not _ordinary(w)]
+
+    def __bool__(self):
+        return len(self.text) >= 2
+
+    def _near(self, heard):
+        """這句話大概在稿子的哪裡：[(開始, 結束), ...]，最可能的在前面。"""
+        votes = Counter()
+        for j in range(len(heard) - 1):
+            spots = self.pairs.get(heard[j:j + 2], ())
+            for i in spots:
+                votes[(i - j) // 6] += 1 / len(spots)
+        tops = sorted(votes, key=lambda k: (-votes[k] - votes.get(k + 1, 0), abs(k * 6 - self.at)))[:3]
+        out = [k * 6 for k in tops] + [self.at]
+        return [(max(0, a - 12), min(len(self.text), a + len(heard) + 24)) for a in out]
+
+    def _align(self, heard, lo, hi):
+        """聽到的整句，對到稿子 lo～hi 裡面的一段。回傳 (像不像 0~1, [(稿子第幾個字, 聽到的第幾個字), ...])。"""
+        part = self.text[lo:hi]
+        n, m = len(heard), len(part)
+        cost = [[0.0] * (m + 1)] + [[i * GAP] + [0.0] * m for i in range(1, n + 1)]
+        for i in range(1, n + 1):
+            row, up, h = cost[i], cost[i - 1], heard[i - 1]
+            for j in range(1, m + 1):
+                row[j] = min(up[j - 1] + (0 if h == part[j - 1] else .1 + _far(h, part[j - 1])),
+                             up[j] + GAP, row[j - 1] + GAP)
+        j = min(range(m + 1), key=lambda k: cost[n][k])
+        i, pairs, good = n, [], 0
+        while i and j:
+            far = 0 if heard[i - 1] == part[j - 1] else .1 + _far(heard[i - 1], part[j - 1])
+            if abs(cost[i][j] - cost[i - 1][j - 1] - far) < 1e-9:
+                i, j = i - 1, j - 1
+                pairs.append((lo + j, i))
+                good += far <= SAME + .1
+            elif abs(cost[i][j] - cost[i - 1][j] - GAP) < 1e-9:
+                i -= 1
+            else:
+                j -= 1
+        return good / max(1, n), pairs[::-1]
+
+    def _find(self, heard):
+        best = max((self._align(heard, a, b) for a, b in dict.fromkeys(self._near(heard)) if b > a),
+                   key=lambda r: r[0], default=(0, []))
+        return best
+
+    def like(self, text):
+        """這段話像不像稿子裡寫的：0～1。"""
+        heard = _key(text)
+        return self._find(heard)[0] if len(heard) >= 3 else 0
+
+    def correct(self, words, listen):
+        """
+        修正一句話。words：[(文字, 開始, 結束), ...]。listen(開始秒, 結束秒, 提示) → 重新聽一次的文字。
+        換過的字是 Fixed，編輯器會標「換過」，可以改回去。
+        """
+        where = [(n, k) for n, (w, _, _) in enumerate(words) for k, c in enumerate(w) if c.isalnum()]
+        heard = "".join(words[n][0][k].lower() for n, k in where)
+        if len(where) != len(heard) or not heard:
+            return words
+        new, score, pairs = {}, 0, []
+        if len(heard) >= 2:
+            score, pairs = self._find(heard)
+        if score >= MATCH:
+            self.at = pairs[-1][0] + 1
+            unsure = []
+            for run in self._runs(heard, pairs):
+                if any(heard[j] in SOUND or self.text[i] in SOUND or not _cjk(heard[j]) or not _cjk(self.text[i])
+                       for i, j in run):
+                    continue
+                far = [_far(heard[j], self.text[i]) for i, j in run]
+                small = any(heard[j] in FUNC or self.text[i] in FUNC for i, j in run)  # 「是、的、這」換錯意思就變了
+                if max(far) <= (HOMO if small else SAME):
+                    new.update({j: self.text[i] for i, j in run})
+                elif len(run) <= 3 and sum(far) / len(far) <= LIKE and len(heard) >= 4:
+                    unsure.append(run)
+            if unsure:
+                again = _key(listen(words[0][1], words[-1][2], [self.text[pairs[0][0]:pairs[-1][0] + 1]]))
+                for run in unsure:
+                    a, b = run[0][0], run[-1][0] + 1
+                    if self.text[max(pairs[0][0], a - 1):min(pairs[-1][0] + 1, b + 1)] in again:
+                        new.update({j: self.text[i] for i, j in run})
+            words, where, heard, new = self._garbled(words, where, heard, new, pairs, listen)
+        for name in self.names:  # 稿子裡的名字，在沒有寫進稿子的話裡也會出現
+            for a in range(len(heard) - len(name) + 1):
+                spot = range(a, a + len(name))
+                said = "".join(new.get(j, heard[j]) for j in spot)
+                if said != name and said not in self.text and max(map(_far, said, name)) <= .06:
+                    new.update(zip(spot, name))
+        return self._put(words, where, new) if new else words
+
+    def _garbled(self, words, where, heard, new, pairs, listen):
+        """前後都對得上、中間好幾個字完全不一樣的地方：不確定有沒有聽清楚，再聽兩次決定。"""
+        # 只用一模一樣的字當兩邊的界線；中間剛好有一個字讀音很像（是／實）不算對上
+        same = [(i, j) for i, j in pairs if heard[j] == self.text[i] or (heard[j] in SOUND and self.text[i] in SOUND)]
+        holes = [(a, b) for a, b in zip(same, same[1:]) if 3 <= b[0] - a[0] - 1 <= 10 and 3 <= b[1] - a[1] - 1 <= 10]
+        if not holes:
+            return words, where, heard, new
+        span = words[0][1], words[-1][2]
+        plain = _key(listen(*span, []))
+        told = _key(listen(*span, [self.text[pairs[0][0]:pairs[-1][0] + 1]]))
+        spots = []
+        for (i, j), (i2, j2) in holes:
+            want = self.text[i + 1:i2]
+            if heard[j + 1:j2] not in plain and self.text[i] + want in told:
+                spots.append((j + 1, j2, want))
+        if not spots:
+            return words, where, heard, new
+        words = self._put(words, where, new) if new else words
+        starts, pos = [], 0
+        for w, _, _ in words:
+            starts.append(pos)
+            pos += len(w)
+        where = [(n, k) for n, (w, _, _) in enumerate(words) for k, c in enumerate(w) if c.isalnum()]
+        char = [starts[n] + k for n, k in where]
+        words = _swap(words, [(char[a], char[b - 1] + 1, want) for a, b, want in spots])
+        where = [(n, k) for n, (w, _, _) in enumerate(words) for k, c in enumerate(w) if c.isalnum()]
+        return words, where, "".join(words[n][0][k].lower() for n, k in where), {}
+
+    def _runs(self, heard, pairs):
+        """連續幾個字都和稿子不一樣的地方，前後要接著一樣的字。多講或少講的地方不算。"""
+        run = []
+        for n, (i, j) in enumerate(pairs):
+            if run and (i, j) != (run[-1][0] + 1, run[-1][1] + 1):
+                run = []  # 中間多了或少了字：那裡是換句話說
+                broken = True
+            else:
+                broken = n > 0 and (i, j) != (pairs[n - 1][0] + 1, pairs[n - 1][1] + 1)
+            if heard[j] == self.text[i]:
+                if run:
+                    yield run
+                run = []
+            elif run or not broken:
+                run.append((i, j))
+        if run:
+            yield run
+
+    @staticmethod
+    def _put(words, where, new):
+        out = [list(w) for w, _, _ in words]
+        for j, c in new.items():
+            n, k = where[j]
+            out[n][k] = c
+        items = [(w if "".join(o) == w else Fixed("".join(o), getattr(w, "was", w)), s, e)
+                 for o, (w, s, e) in zip(out, words)]
+        # 只有一個字的話，和同一個詞的其他字合在一起（在→再 變成 在來→再來），改回原本的字時才不會改到別的地方
+        edges, done, pos = _word_edges("".join(w for w, _, _ in items)), [], 0
+        for w, s, e in items:
+            if done and pos not in edges and (isinstance(w, Fixed) or isinstance(done[-1][0], Fixed)):
+                old, start, _ = done[-1]
+                done[-1] = (Fixed(old + w, getattr(old, "was", old) + getattr(w, "was", w)), start, e)
+            else:
+                done.append((w, s, e))
+            pos += len(w)
+        return done

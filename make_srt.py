@@ -17,6 +17,8 @@ import time
 from difflib import SequenceMatcher
 from pathlib import Path
 
+import numpy as np
+
 
 def add_cuda_dll_paths():
     """讓 Windows 找得到用 pip 安裝的 NVIDIA CUDA 函式庫（cuBLAS、cuDNN）。"""
@@ -37,6 +39,7 @@ import mcwords  # noqa: E402
 from aligner import Realigner, Trimmed, Voice, polish  # noqa: E402
 from segmenter import (Draft, FlowBuilder, LineBuilder, add_words, settle_breaks,  # noqa: E402
                        spoken_tokens, spoken_units)
+from transcript import Script  # noqa: E402
 from srt_io import format_time, write_srt  # noqa: E402
 
 # 介面上的模型名稱 → 實際下載的模型
@@ -205,12 +208,103 @@ def download_smart_break(bar=None):
         pass
 
 
+READ, TRIM = 0.45, 0.6  # 讀取聲音的進度：讀完檔案、剪掉空白，各做到多少（剩下的是找回漏掉的話）
+
+
+def read_audio(path, report=lambda f: None, should_stop=lambda: False):
+    """和 decode_audio 一樣，多了回報讀到哪裡（0～1），中途也可以停。"""
+    try:
+        import av
+        from faster_whisper.audio import _group_frames, _ignore_invalid_frames, _resample_frames
+    except ImportError:  # 別的版本沒有這些：照原本的讀，只是沒有進度
+        return decode_audio(path, sampling_rate=16000)
+    parts = []
+    with av.open(path, mode="r", metadata_errors="ignore") as box:
+        sound = box.streams.audio[0]
+        total = float(box.duration or 0) / av.time_base or float((sound.duration or 0) * (sound.time_base or 0))
+
+        def counted(frames):
+            done = told = 0.0
+            for frame in frames:
+                done += frame.samples / (frame.sample_rate or 48000)
+                if done - told >= 2:
+                    told = done
+                    if should_stop():
+                        raise InterruptedError
+                    if total:
+                        report(min(1.0, done / total))
+                yield frame
+
+        mono = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=16000)
+        for frame in _resample_frames(_group_frames(counted(_ignore_invalid_frames(box.decode(audio=0))), 500000), mono):
+            parts.append(frame.to_ndarray().reshape(-1))
+    return np.concatenate(parts or [np.zeros(0, np.int16)]).astype(np.float32) / 32768.0
+
+
+# 找回漏掉的話：空白多長、比講話小聲多少分貝以內才重聽，一次最多聽幾秒，兩次聽到的要多像
+GAP, QUIETER, CHUNK, AGREE = 1.2, 15, 25, 0.8
+# 只有音樂的時候，模型常常編出這些片尾的話，兩次還會編得一樣
+MADE_UP = re.compile("thankyou|thanksfor|forwatching|subscribe|謝謝觀看|谢谢观看|感謝觀看|感谢观看|謝謝收看|谢谢收看|"
+                     "點讚|点赞|訂閱|订阅|請勿模仿|请勿模仿|字幕由|字幕志|amara")
+
+
+def find_missed(model, audio, trimmed, should_stop=lambda: False, script=None, report=lambda f: None):
+    """
+    激動大喊又混著遊戲聲的時候，人聲機率會低到像沒人講話，整段就被剪掉了。
+    這裡把有聲音的空白重新聽兩次（前後的長度、提示詞不一樣），兩次聽到的差不多才算真的有人講話：
+    只有音效的時候，模型會亂編字，但是兩次編的通常不一樣，或是一直重複同一個字。
+    script：有逐字稿的話，聽到的和稿子很像就不用聽第二次。report(0～1)：聽完多少空白了。
+    回傳 [(開始, 結束), ...]，影片裡的時間。
+    """
+    def loud(x):
+        return 20 * np.log10(np.sqrt(np.mean(np.square(x, dtype=np.float64))) + 1e-9) if x.size else -180
+
+    def hear(clip, prompt, words):
+        segs = list(model.transcribe(clip, language="zh", beam_size=5, initial_prompt=prompt, temperature=0,
+                                     condition_on_previous_text=False, max_new_tokens=160, word_timestamps=words)[0])
+        text = "".join(c for s in segs for c in s.text.lower() if c.isalnum())
+        return text, segs, (sum(s.avg_logprob for s in segs) / len(segs) if segs else -9)
+
+    if not trimmed.start:
+        return []
+    least, found, last = loud(trimmed.audio) - QUIETER, [], 0.0
+    seconds = audio.size / 16000
+    quiet, done = max(1.0, seconds - trimmed.audio.size / 16000), 0.0
+    for start, end in [*zip(trimmed.start, trimmed.end), (seconds, seconds)]:
+        a, last = last, end
+        while start - a >= GAP:
+            b = min(start, a + CHUNK)
+            at, clip = max(0.0, a - 0.2), audio[int(max(0.0, a - 0.2) * 16000):int((b + 0.2) * 16000)]
+            if should_stop():
+                return found
+            if loud(clip) >= least:
+                text, segs, sure = hear(clip, "以下是繁體中文的字幕，包含標點符號。", True)
+                said = len(re.findall(r"[a-z']+|[^\W_a-z]", "".join(s.text.lower() for s in segs)))  # 幾個字（英文算幾個單字）
+                long = sum(w.end - w.start for s in segs for w in s.words or [])
+                if (said >= 3 and said >= long * 1.3 and len(set(text)) * 4 >= len(text) and len(set(text)) >= 3
+                        and sure > -1 and not MADE_UP.search(text)):
+                    written = script and script.like(ToTraditional()(text)) >= 0.7
+                    pad = np.zeros(8000, dtype=clip.dtype)
+                    again, _, sure = (text, None, 0) if written else hear(np.concatenate([pad, clip[2400:max(2400, clip.size - 2400)]]), None, False)
+                    if sure > -1 and SequenceMatcher(None, text, again).ratio() >= AGREE:
+                        for w in (w for s in segs for w in s.words or []):
+                            s, e = max(a, at + w.start - 0.15), min(b, at + w.end + 0.2)
+                            if found and s - found[-1][1] < 0.5 and found[-1][1] > a:
+                                found[-1] = (found[-1][0], max(e, found[-1][1]))
+                            elif e > s:
+                                found.append((s, e))
+            done += b - a
+            report(min(1.0, done / quiet))
+            a = b
+    return found
+
+
 REC_SHARE = 0.35  # 有智慧斷句時，辨識大約占全部時間的多少（給進度條用）
 
 
 def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", lex=None,
                      report=lambda stage, progress, part: None, should_stop=lambda: False, split="flow", upper=True,
-                     on_cut=lambda lines, rest: None):
+                     on_cut=lambda lines, rest: None, script=""):
     """
     辨識 src，回傳 (音訊秒數, 字幕行產生器)。
     每一行是 {"start": 秒, "end": 秒, "text": 文字}，辨識出來就馬上產生。
@@ -221,6 +315,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
     upper：英文轉成大寫。
     report(階段名稱, 全部的進度 0~1, 這個階段的進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
+    script：逐字稿，用來修正聽錯的字（transcript.py）。
     on_cut(剛切好的幾句, 接下來還沒切的字)：智慧斷句做到哪裡，給進度視窗的動畫用。
     """
     if not model.model.model_is_loaded:  # 上次跑語意模型時，把顯示卡的記憶體讓出來了
@@ -228,6 +323,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     if lex is None:
         lex = lexicon.load()
     to_trad = ToTraditional()
+    script = Script(script) if script.strip() else None
     fixes = lexicon.make_fixer(lex["fixes"], str.upper if upper else str)
     fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
     minecraft = "minecraft" in lex["presets"]
@@ -237,12 +333,28 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     # 提示詞：引導模型輸出繁體字、加上標點（標點幫助斷句）。
     # 常用詞彙放在 hotwords：它會套用到整支影片（提示詞只影響開頭 30 秒）
     prompt = "以下是繁體中文的字幕，包含標點符號。"
-    audio = src if hasattr(src, "dtype") else decode_audio(str(src), sampling_rate=16000)  # 檔案路徑，或已經解好的聲音
+    def reading(f):
+        report("讀取聲音", 0, f)
+
+    audio = src if hasattr(src, "dtype") else read_audio(
+        str(src), lambda f: reading(f * READ), should_stop)  # 檔案路徑，或已經解好的聲音
     if should_stop():
         raise InterruptedError
     settings = {"language": "zh", "beam_size": 5, "initial_prompt": prompt}
     seconds = audio.size / 16000
+    reading(READ)
     trimmed = Trimmed(audio)  # 自動跳過沒有人聲的片段
+    reading(TRIM)
+    missed = []
+    try:
+        missed = find_missed(model, audio, trimmed, should_stop, script,
+                             lambda f: reading(TRIM + (1 - TRIM) * f))
+        if missed:
+            trimmed.add(audio, missed)
+    except Exception:  # noqa: BLE001  只是多找幾句，出問題就和以前一樣
+        missed = []
+    if should_stop():
+        raise InterruptedError
     segments, _ = model.transcribe(
         trimmed.audio,
         **settings,
@@ -276,6 +388,11 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             words = to_trad.words(words)
             if minecraft:
                 words = corrected(words)
+            if script:
+                try:
+                    words = script.correct(words, listen)
+                except Exception:  # noqa: BLE001  稿子對不起來的話就照聽到的，不能讓辨識停下來
+                    pass
             if smart:
                 smart.hear(words)  # 給它剪過的聲音裡的時間：空白前後的字才分得清楚
             words = trimmed.restore(words, voice)
@@ -303,7 +420,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         nonlocal smart
         smart = start_smart_break(trimmed.audio)
         try:
-            voice = Voice(audio)
+            voice = Voice(audio, missed)
             yield from polish(lines(recognized(voice), voice), voice)
             if smart and heard and not should_stop():
                 yield from improve(voice)
