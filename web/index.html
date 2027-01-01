@@ -1492,6 +1492,17 @@ function markSel(scroll = true, jump = false){
   const row = list.querySelector(`.row[data-i="${S.sel}"]`);
   if (row){ row.classList.add("sel"); if (scroll) showRow(row, jump); }
 }
+// 在時間軸點了字幕：清單直接跳到那一句，放在中間。已經看得見就不動
+function revealSel(){
+  if (S.query && S.lines[S.sel] && !S.lines[S.sel].text.includes(S.query)){  // 搜尋的時候清單裡沒有這一句：清掉搜尋才改得到
+    S.query = $("#q").value = ""; renderList();
+  }
+  const row = list.querySelector(`.row[data-i="${S.sel}"]`); if (!row) return;
+  scrolls.delete(list); aimId++;
+  const a = row.getBoundingClientRect(), b = list.getBoundingClientRect();
+  if (a.top < b.top || a.bottom > b.bottom) showRow(row, true);
+}
+function pick(i){ S.sel = i; markSel(false); revealSel(); updateInfo(); draw(); }
 function select(i, seek = true){
   if (i < 0 || i >= S.lines.length) return;
   S.sel = i; markSel(); updateInfo();
@@ -1699,11 +1710,16 @@ function rowGoal(row, side){
   const r = row.getBoundingClientRect(), top = r.top - list.getBoundingClientRect().top + list.scrollTop;
   return top - 8 - (list.clientHeight - r.height - 16) * side;
 }
+let aimId = 0;  // 加一就停止對準
 function showRow(row, jump){  // 捲到看得見這一句；已經看得見就不動
   if (!list.clientHeight) return;
-  if (jump){  // 捲過去、畫出來之後才知道每句真正的高度，所以接下來幾格再對準幾次
-    scrolls.delete(list); let k = 8;
-    const aim = () => { if (row.isConnected && !scrolls.has(list)){ list.scrollTop = rowGoal(row, 0.5); if (--k) requestAnimationFrame(aim); } };
+  const id = ++aimId;
+  if (jump){  // 捲過去、畫出來之後才知道每句真正的高度，電腦忙的時候會更久，所以接下來 1.5 秒持續對準
+    scrolls.delete(list); const until = performance.now() + 1500; let k = 8;
+    const aim = () => {
+      if (id !== aimId || !row.isConnected || scrolls.has(list)) return;
+      list.scrollTop = rowGoal(row, 0.5); if (--k > 0 || performance.now() < until) requestAnimationFrame(aim);
+    };
     return aim();
   }
   const s = scrolls.get(list), at = s ? Math.min(s.to, list.scrollHeight - list.clientHeight) : list.scrollTop, a = rowGoal(row, 0), b = rowGoal(row, 1);
@@ -1712,7 +1728,7 @@ function showRow(row, jump){  // 捲到看得見這一句；已經看得見就�
   Object.assign(scrolls.get(list), {row, side});
 }
 for (const id of ["#list", "#hTracks"]) for (const ev of ["wheel", "pointerdown"])  // 自己捲的時候，動畫就讓開
-  $(id).addEventListener(ev, () => scrolls.delete($(id)), {passive: true});
+  $(id).addEventListener(ev, () => { scrolls.delete($(id)); if (id === "#list") aimId++; }, {passive: true});
 function motion(dt){
   if (zooming.on){
     spring(zooming, zooming.to, QUICK, dt);
@@ -2061,12 +2077,12 @@ cv.addEventListener("mousedown", e => {
   if (y >= H - SCROLL_H - 2){ drag = {type: "scroll"}; scrollTo(x); return; }
   const hit = y > RULER ? hitTest(x, y) : null;
   if (hit && !S.busy && (hit.edge || laneAt(y) >= 0)){  // 字幕的邊緣，或字幕條中間
-    select(hit.i, false); grabLine(hit.i, hit.edge, x);
+    pick(hit.i); grabLine(hit.i, hit.edge, x);
     if (!hit.edge) cv.style.cursor = "grabbing";
   } else if (clipAt(x, y)){
     const t = clipAt(x, y); drag = {type: "clip", t, x, off: t.offset || 0, hit, before: snap(), moved: false};
   } else {
-    if (hit) select(hit.i, false);
+    if (hit) pick(hit.i);
     drag = {type: "seek"}; seekTo(tOf(x), true);
   }
 });
@@ -2099,7 +2115,7 @@ window.addEventListener("mouseup", () => {
   }
   if (drag && drag.type === "clip"){
     if (drag.moved) clipMoved(drag.t, drag.off, drag.before);
-    else { if (drag.hit) select(drag.hit.i, false); seekTo(tOf(drag.x), true); }
+    else { if (drag.hit) pick(drag.hit.i); seekTo(tOf(drag.x), true); }
   }
   drag = null;
 });
