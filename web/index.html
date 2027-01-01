@@ -2530,7 +2530,8 @@ $("#vbox").addEventListener("click", e => { if (!e.target.closest("#capBox")) to
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 $("#bSpeed").onclick = () => {
   const i = (SPEEDS.indexOf(video.playbackRate) + 1) % SPEEDS.length;
-  video.playbackRate = SPEEDS[i]; $("#bSpeed").textContent = SPEEDS[i] + "×";
+  video.playbackRate = video.defaultPlaybackRate = SPEEDS[i];  // default：換一支影片也照樣
+  $("#bSpeed").textContent = SPEEDS[i] + "×";
 };
 let seeking = false;
 $("#vseek").addEventListener("input", e => { seeking = true; seekTo(e.target.value / 1000 * dur()); ensureVisible(now()); });
