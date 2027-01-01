@@ -1093,7 +1093,8 @@ class Closing:
     def __call__(self):  # 在視窗的執行緒上，不能等
         import ctypes
         save_window()
-        if self.ready or ctypes.windll.user32.GetSystemMetrics(0x2000):  # 電腦正在關機：不要擋
+        shutdown = ctypes.windll.user32.GetSystemMetrics(0x2000)  # 電腦正在關機：不要擋
+        if self.ready or shutdown or not WINDOW.events.loaded.is_set():  # 畫面還沒出來：沒有東西要存
             return True
         self.alive.clear()
         self.answer.clear()
