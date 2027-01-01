@@ -405,8 +405,9 @@ requestAnimationFrame(function loop(ts){
 fetch("https://api.github.com/repos/ItsFauzh/subtitle-tool/releases?per_page=100").then(r => r.ok ? r.json() : null).then(all => {
   const exe = r => r.assets.find(a => a.name.endsWith(".exe")), list = (all || []).filter(r => !r.draft && !r.prerelease && exe(r));
   const d = list[0], f = d && exe(d); if (!f) return;
-  $("[data-count]").textContent = `已下載 ${list.reduce((n, r) => n + exe(r).download_count, 0).toLocaleString("zh-TW")} 次`;
+  const box = $("[data-count]"), num = $("b", box), sum = list.reduce((n, r) => n + exe(r).download_count, 0), show = n => num.textContent = Math.round(n).toLocaleString("zh-TW");
+  show(sum); num.style.minWidth = num.offsetWidth + "px"; box.classList.add("in");
+  if (!still){ let t0; requestAnimationFrame(function up(t){ t0 ??= t; const k = part(t - t0, 0, 900); show(sum * out(k)); if (k < 1) requestAnimationFrame(up); }); }
   $$("[data-dl]").forEach(a => a.href = f.browser_download_url);
-  const a = $("[data-new]"); a.href = d.html_url; a.hidden = false;
-  $("[data-ver]").innerHTML = `<span>目前版本 ${d.tag_name.replace(/^v/, "").replace(/[^\w.-]/g, "")}，</span><span>安裝檔 ${Math.round(f.size / 1048576)} MB。</span>`;
+  $$("[data-v]").forEach(e => e.textContent = d.tag_name.replace(/^v/, ""));
 }).catch(() => {});

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>更新日誌｜你說啥？</title>
+<meta name="description" content="「你說啥？」每個版本加了什麼、修好了什麼。">
+<meta name="theme-color" content="#131416">
+<meta property="og:type" content="website">
+<meta property="og:title" content="更新日誌｜你說啥？">
+<meta property="og:description" content="「你說啥？」每個版本加了什麼、修好了什麼。">
+<meta property="og:url" content="https://itsfauzh.github.io/subtitle-tool/changelog.html">
+<meta property="og:image" content="https://itsfauzh.github.io/subtitle-tool/og.png?v=ba200890">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%235cc8ff'/%3E%3Cpath d='M9 12h14M9 20h9' stroke='%23032539' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/caption.woff2?v=62efbba0" as="font" type="font/woff2" crossorigin>
+<style>
+/* 顏色、字型、按鈕和 index.html 一樣，那邊改了這裡也要改 */
+@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=62efbba0) format("woff2");font-weight:700;font-display:swap}
+:root{
+  color-scheme:dark;
+  --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --clip:#36383d; --line:rgba(237,238,240,.09);
+  --text:#ededf0; --sub:#b9bbc1; --dim:#94969d; --solid:#e9eaed; --onsolid:#17181a;
+  --accent:#5cc8ff; --onaccent:#032539; --cap:#2b7de9;
+  --round:"Caption Round","Microsoft JhengHei UI","PingFang TC","Noto Sans TC",sans-serif;
+  --body:"Microsoft JhengHei UI","PingFang TC","Noto Sans TC",system-ui,sans-serif;
+  --mono:"Cascadia Mono",Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,.7,.25,1); --nav:52px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;line-break:strict;color:var(--text);font:17px/1.75 var(--body);padding-bottom:var(--nav);overflow-x:clip}
+h1,h2{font-family:var(--round);font-weight:700;line-height:1.3;margin:0}
+p{margin:0;text-wrap:pretty}
+a{color:var(--text);text-underline-offset:4px;text-decoration-color:rgba(237,238,240,.35)}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:20px}
+:focus-visible{outline:2px solid var(--text);outline-offset:3px;border-radius:6px}
+.cap{font-family:var(--round);font-weight:700;color:#fff;-webkit-text-stroke:.16em var(--cap);paint-order:stroke fill;text-shadow:.03em .03em 0 var(--cap),.06em .06em 0 var(--cap);line-height:1.25}
+header{display:flex;align-items:center;gap:4px;height:60px;width:min(1160px,100% - 40px);margin:12px auto 0;padding:0 12px 0 16px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--round);font-size:20px;line-height:28px;color:var(--text);text-decoration:none;margin-right:auto;white-space:nowrap}
+.logo svg{width:28px;height:28px;flex:none}
+header a.t{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:8px;color:var(--sub);text-decoration:none;font-size:15px;white-space:nowrap;transition:background-color .25s,color .25s}
+header a.t svg{width:18px;height:18px;flex:none}
+header a.t:is(:hover,[aria-current]){background:var(--panel2);color:var(--text)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:10px;font-weight:700;text-decoration:none;white-space:nowrap;background:var(--panel2);color:var(--text);transition:background-color .25s,scale .25s var(--ease)}
+.btn:hover{background:#2d2f33}
+.btn:active{scale:.98}
+.btn.go{background:var(--solid);color:var(--onsolid)}
+.btn.go:hover{background:#fff}
+.btn svg{width:18px;height:18px;flex:none}
+header .btn{margin-left:8px;min-height:36px;padding:0 16px;border-radius:8px;font-size:15px}
+
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 56px;padding-block:40px 32px}
+h1{font-size:clamp(2.6rem,6vw,4.25rem);line-height:1.22}
+.top p{max-width:25em;color:var(--sub);font-size:16px}
+
+/* 一個版本一段：左邊版本和日期，右邊改了什麼 */
+.rel{display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 48px;padding-block:48px;scroll-margin-top:0}
+.rel+.rel{border-top:1px solid var(--line)}
+.rel.new+.rel{border-top:0}
+.meta{position:sticky;top:24px;align-self:start}
+.meta h2{font-size:30px;line-height:40px}
+.meta h2 a{text-decoration:none}
+.meta h2 a:hover{text-decoration:underline;text-decoration-thickness:2px}
+.meta time{display:block;color:var(--dim);font-size:15px;line-height:24px}
+.what{max-width:44em}
+.what ul{list-style:none;margin:0;padding:0;display:grid;gap:20px}
+.what li{color:var(--sub);font-size:16px;text-wrap:pretty;overflow-wrap:anywhere}
+.what ul:not(.fix) li:not(:has(b)){color:var(--text)}
+.what li b{display:block;color:var(--text);font-size:17px}
+.what ul+ul,.what p+ul{margin-top:24px}
+.what .fix{gap:8px;font-size:16px}
+.what .fix li{position:relative;padding-left:28px}
+.what .fix svg{position:absolute;left:0;top:6px;width:16px;height:16px;color:var(--dim)}
+.what code{font:.9em var(--mono);background:var(--panel2);border-radius:4px;padding:2px 4px}
+.files{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:24px;font-size:14px}
+.files[hidden]{display:none}
+.files a{color:var(--dim);line-height:24px}
+.files a:hover{color:var(--text)}
+
+/* 最新的版本 */
+.rel.new{grid-template-columns:200px minmax(0,1fr) minmax(0,400px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 12px 12px 32px;margin-bottom:16px;scroll-margin-top:24px}
+.new .meta,.new .what{position:static;padding-block:20px}
+.new .go{margin-top:24px}
+.view{margin:0;position:relative;aspect-ratio:16/8.4;border-radius:8px;overflow:hidden;align-self:start}
+.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.view .cap{position:absolute;inset:auto 4% 9%;text-align:center;font-size:30px}
+footer{border-top:1px solid var(--line);padding:24px 0 32px;color:var(--dim);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px}
+
+/* 最下面的時間軸：一個版本一段，捲動 = 播放 */
+.tl{position:fixed;inset:auto 0 0;height:var(--nav);background:var(--bg);z-index:20}
+.tl::before{content:"";position:absolute;inset:-24px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.tl .in{position:relative;height:100%;max-width:1200px;margin:0 auto;display:flex;gap:4px;padding:0 20px;overflow-x:auto;scrollbar-width:none}
+.tl .in::-webkit-scrollbar{display:none}
+.tl a{flex:1 0 48px;font-variant-numeric:tabular-nums;position:relative;padding-top:16px;color:var(--dim);font-size:13px;line-height:28px;text-decoration:none;white-space:nowrap;transition:color .35s}
+.tl a::before{content:"";position:absolute;inset:8px 0 auto;height:4px;border-radius:2px;background:var(--clip);transition:background-color .35s}
+.tl a:hover{color:var(--text)} .tl a:hover::before{background:#55585f}
+.tl a:focus-visible{outline-offset:-2px}
+.tl a.on{color:var(--text);font-weight:700} .tl a.on::before{background:var(--accent)}
+.ph{position:absolute;top:4px;height:12px;left:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+.ph::before{content:"";position:absolute;left:-5px;top:-2px;border:6px solid transparent;border-top:7px solid #fff;border-bottom:0}
+html:not(.js) .ph{display:none}
+
+@media(max-width:1080px){.rel.new{grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;padding-left:24px} .new .meta{padding-bottom:0} .new .what{grid-area:2/1} .new .view{grid-area:1/2/3/3} .rel{grid-template-columns:160px minmax(0,1fr);gap:0 32px}}
+@media(max-width:640px){
+  .top{padding-block:24px}
+  .rel,.rel.new{grid-template-columns:minmax(0,1fr);gap:16px}
+  .rel{padding-block:40px} .rel.new{padding:12px 12px 20px}
+  .meta{position:static} .new .meta,.new .what{padding:0 8px} .new :is(.meta,.what,.view){grid-area:auto} .new .view{order:-1}
+  .new .go{width:100%} .view .cap{font-size:clamp(20px,7vw,30px)}
+  .files a{line-height:32px} header a.t:not([aria-current]){display:none} header .btn{min-height:44px} .tl .in{padding-inline:8px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition-duration:.01ms!important}}
+@media(max-width:380px){header a.t svg{display:none} header a.t{padding:0 8px} header .btn{margin-left:4px;padding:0 12px} #hero .cta{grid-template-columns:repeat(2,minmax(0,1fr))} #hero .cta .btn{padding:0 4px;gap:4px;font-size:14px}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>你說啥？</a>
+  <a class="t" href="changelog.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>更新日誌</a>
+  <a class="t" href="https://discord.gg/WtC6W2MTmz"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord 群組</a>
+  <a class="t" href="https://github.com/ItsFauzh/subtitle-tool"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>GitHub</a>
+  <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.13/SubtitleTool-Setup-1.3.13.exe">下載</a>
+</header>
+<main class="wrap">
+  <div class="top"><h1><span class="cap">更新日誌</span></h1><p>已經安裝的話，打開軟體就會提示更新，不用重新下載。</p></div>
+  <div id="log">
+<article class="rel new" id="v1.3.13"><div class="meta"><h2><a href="#v1.3.13">1.3.13</a></h2><time datetime="2027-01-01T12:50:59Z">2027 年 1 月 1 日</time></div><div class="what"><ul><li><b>時間軸下面的滑軌改成像 Premiere 那樣</b>拖中間是移動，抓住時不會先跳一下，手停畫面就停；拖兩端的圓點可以縮放；點旁邊的空白處一次翻一頁。滑軌也變高了，比較好抓。</li></ul><div class="files" hidden><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.13/SubtitleTool-Setup-1.3.13.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.13">在 GitHub 看</a></div><a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.13/SubtitleTool-Setup-1.3.13.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>下載 1.3.13（13 MB）</span></a></div><figure class="view"><img src="scene.png" alt=""><figcaption class="cap">1.3.13 更新了啥？</figcaption></figure></article>
+<article class="rel" id="v1.3.12"><div class="meta"><h2><a href="#v1.3.12">1.3.12</a></h2><time datetime="2027-01-01T12:40:54Z">2027 年 1 月 1 日</time></div><div class="what"><ul><li>在時間軸點字幕，右邊的清單會直接跳到那一句，放在中間。以前搜尋框有字的時候不會跳，字幕很多或電腦忙的時候可能會停在旁邊。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.12/SubtitleTool-Setup-1.3.12.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.12">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.11"><div class="meta"><h2><a href="#v1.3.11">1.3.11</a></h2><time datetime="2027-01-01T12:09:27Z">2027 年 1 月 1 日</time></div><div class="what"><ul><li><b>產生字幕可以加入逐字稿</b>有稿子的話貼上來，或把 .txt 檔拖進來，會用稿子修正聽錯的字。講的和稿子不一樣時照實際講的，稿子有但是沒講的不會出現。</li><li>下載模型和讀取聲音的時候，也會用聲音線顯示做到哪裡，和辨識字幕時一樣。</li><li>字幕做好時有完成動畫和音效，切去別的視窗也聽得到。不想聽的話，可以在「產生字幕」關掉「完成音效」。</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正激動大喊又混著遊戲聲的時候，整段話沒有出現在字幕裡的問題。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.11/SubtitleTool-Setup-1.3.11.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.11">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.10"><div class="meta"><h2><a href="#v1.3.10">1.3.10</a></h2><time datetime="2027-01-01T10:46:56Z">2027 年 1 月 1 日</time></div><div class="what"><ul><li><b>加入 Discord 群組</b>最上面那排多了「Discord 群組」，有問題、想要什麼功能，都可以直接在群組說。從軟體加入會拿到「軟體使用者」身分組，已經在群組裡的話會補發。第一次打開時會介紹一次。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.10/SubtitleTool-Setup-1.3.10.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.10">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.9"><div class="meta"><h2><a href="#v1.3.9">1.3.9</a></h2><time datetime="2026-12-31T18:36:10Z">2027 年 1 月 1 日</time></div><div class="what"><ul><li><b>「從清單移除」改成「刪除專案」</b>字幕、說話的人、音軌設定和暫存檔會一起清掉，重新打開影片就像第一次開。影片和加進來的聲音檔不會動，字幕檔會放進資源回收筒，後悔還能拿回來。</li><li>確認視窗換成軟體自己的樣子，不會再顯示一串數字的網址。</li><li>以前移除的專案留下的設定和暫存檔，打開軟體時會自動清掉。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.9/SubtitleTool-Setup-1.3.9.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.9">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.8"><div class="meta"><h2><a href="#v1.3.8">1.3.8</a></h2><time datetime="2026-12-31T14:31:22Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li>威力導演的專案和開啟的檔案不一樣長的話，會告訴你各是多長。</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正只有聲音、沒有畫面的檔案（例如全黑的影片、有封面圖的 mp3），選了對的剪輯專案，還是說「對不起來」的問題。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.8/SubtitleTool-Setup-1.3.8.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.8">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.7"><div class="meta"><h2><a href="#v1.3.7">1.3.7</a></h2><time datetime="2026-12-31T14:11:44Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li><b>威力導演剪的影片也可以對齊剪接點了</b>按「對齊剪接」→「選擇剪輯專案」，選這支影片的專案檔（.pds）。</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正隔了好幾秒的兩句話，下一句的第一個字常常跑到上一句最後面的問題。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.7/SubtitleTool-Setup-1.3.7.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.7">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.6"><div class="meta"><h2><a href="#v1.3.6">1.3.6</a></h2><time datetime="2026-12-31T12:45:17Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li>產生字幕時會打開一個視窗，清楚顯示現在做到哪個步驟、聽到影片的哪裡、剛聽到哪一句，還有大約還要多久。做完會自動關閉。</li><li>智慧斷句的時候會看到影片裡講的話連成一長串往左走，走到藍線就一句一句切開。</li><li>視窗開著的時候，後面的畫面和快捷鍵都不能用，不怕不小心按到。</li><li>已經有辨識好的字幕時按「停止」，會先問一次，不怕按錯。</li><li>沒有完成的時候，視窗會留著告訴你原因；還沒辨識出字幕的話，原本的字幕不會變。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.6/SubtitleTool-Setup-1.3.6.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.6">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.5"><div class="meta"><h2><a href="#v1.3.5">1.3.5</a></h2><time datetime="2026-12-31T11:17:01Z">2026 年 12 月 31 日</time></div><div class="what"><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正載入模型、下載模型、讀取聲音的時候，按「停止」沒有反應的問題。現在會馬上停下來</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正還沒辨識出字幕就按「停止」，原本的字幕會被清空的問題。現在會恢復成按「產生字幕」之前的樣子</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.5/SubtitleTool-Setup-1.3.5.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.5">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.4"><div class="meta"><h2><a href="#v1.3.4">1.3.4</a></h2><time datetime="2026-12-31T08:55:54Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li><b>「字幕樣式」可以匯入 Premiere 的文字樣式（.prtextstyle）</b>按「我的樣式」旁邊的「匯入 PR 樣式」，或直接把檔案拖進視窗。字型、大小、顏色、外框、陰影和底色都會帶進來</li><li>「字幕樣式」多了「出現動畫」，可以選「彈跳」：每句字幕出現時會快速放大再縮回來。預覽、透明背景字幕影片和燒進影片都看得到；原本的設定是「無」，不會自己打開</li><li><b>會記住視窗的大小和位置</b>關掉時是什麼樣子，下次打開就一樣，不會每次都放到最大</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.4/SubtitleTool-Setup-1.3.4.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.4">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.3"><div class="meta"><h2><a href="#v1.3.3">1.3.3</a></h2><time datetime="2026-12-31T07:09:39Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li>存檔失敗時，改用中文說明原因</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正影片的資料夾不讓軟體存檔時（例如被防毒軟體擋住），辨識做到一半就停、字幕也存不起來的問題。現在會先存在軟體裡，下次打開同一支影片會自動出現</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正影片的路徑和檔名太長時，字幕存不起來的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.3/SubtitleTool-Setup-1.3.3.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.3">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.2"><div class="meta"><h2><a href="#v1.3.2">1.3.2</a></h2><time datetime="2026-12-31T06:48:02Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li>軟體改名叫「你說啥？」，以前叫「字幕產生器」。功能沒有變，你的專案、詞庫和設定都還在</li><li>第一次使用下載模型時，會顯示下載了多少、大約還要多久；網路沒有回應也會提醒</li><li>桌面和開始功能表的捷徑會自動換成新名字。釘選在工作列的圖示要取消釘選，再釘一次，才會換成新名字</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正下載模型的網站忙線時，已經下載好模型也要等很久才能開始辨識的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.2/SubtitleTool-Setup-1.3.2.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.2">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.1"><div class="meta"><h2><a href="#v1.3.1">1.3.1</a></h2><time datetime="2026-12-31T06:08:51Z">2026 年 12 月 31 日</time></div><div class="what"><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正把檔案拖進視窗時，字幕多的話整個軟體會卡住的問題</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正按「加入音軌」沒有反應的問題。現在可以直接選 M4A、WAV、MP3 等聲音檔，也可以選影片，取出裡面的聲音</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.1/SubtitleTool-Setup-1.3.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.1">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.3.0"><div class="meta"><h2><a href="#v1.3.0">1.3.0</a></h2><time datetime="2026-12-31T05:44:58Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li><b>字幕會對齊剪接點了</b>用 Premiere 剪好、匯出的影片，畫面換掉的那一格，字幕也會一起換，不會畫面已經切走了，上一句還掛著。產生字幕時會自動對齊，不需要專案檔；不想要的話，可以在「產生字幕」把「對齊剪接點」關掉</li><li><b>以前做好的字幕也可以對齊</b>打開影片，按時間軸上方的「對齊剪接」，選「自動對齊」。只會挪離剪接點 0.3 秒以內的，講到一半才換畫面的句子不會動，按 Ctrl+Z 可以復原</li><li><b>也可以自己選 PR 專案</b>影片裡沒有剪接紀錄的話（例如後來又轉過檔），按「對齊剪接」，選「選擇 PR 專案…」，再選這支影片的專案檔就好。軟體會自己找出是哪一個序列；專案後來又改過的話，會到自動儲存裡找當時的版本。每支影片選一次就會記住，專案檔只會讀取，不會被改到</li><li><b>時間軸上看得到剪接點</b>用細線標出來，開著「自動吸附」時，拖曳字幕會吸過去</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正輸出有字幕的影片和透明字幕時，字幕有時候會早一格或晚一格才換的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.0/SubtitleTool-Setup-1.3.0.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.0">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.2.2"><div class="meta"><h2><a href="#v1.2.2">1.2.2</a></h2><time datetime="2026-12-31T02:51:59Z">2026 年 12 月 31 日</time></div><div class="what"><ul><li><b>快捷鍵可以自己改了</b>按時間軸上方的鍵盤圖示，點一下按鍵，再按你想要的新按鍵就好，可以搭配 Ctrl、Shift、Alt。和別的功能重複會變成紅色，並寫出和誰重複；每個按鍵都可以單獨恢復預設</li><li><b>分割字幕會對準聲音了</b>按「分割」時，會先聽那一句每個字是什麼時候講的，再切在離播放位置最近的兩個詞中間。以前文字是照時間長短估計的，常常切在錯的字上；播放中按下去，第二句也會晚一點才出現</li><li>分割時不會再把一個詞或英文單字切成兩半</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.2.2/SubtitleTool-Setup-1.2.2.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.2.2">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.2.1"><div class="meta"><h2><a href="#v1.2.1">1.2.1</a></h2><time datetime="2026-12-30T12:42:21Z">2026 年 12 月 30 日</time></div><div class="what"><ul><li>模型存放位置不能用的時候，選的當下就會提醒，不用等到安裝一半才失敗</li><li>安裝失敗時會直接寫出真正的原因（例如磁碟空間不夠、檔案被擋住），不再一律說是網路問題</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正安裝時，模型存放位置直接選整個磁碟（例如 <code>D:\</code>）會安裝失敗的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.2.1/SubtitleTool-Setup-1.2.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.2.1">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.2.0"><div class="meta"><h2><a href="#v1.2.0">1.2.0</a></h2><time datetime="2026-12-30T11:37:50Z">2026 年 12 月 30 日</time></div><div class="what"><ul><li><b>全新的介面</b>畫面更乾淨，字幕清單一句一行，一次看得到更多句。亮藍色只用來標「現在這句」，一眼就找得到</li><li><b>安裝程式也換成一樣的設計</b>並改正寫錯的模型大小（是 6.3 GB，不是 3 GB）</li><li><b>新的斷句方式「一口氣一句」</b>連著講的短句放在同一行，中間用空格隔開，例如「哇 這棟房子好大」，大約 8～10 個字換一行，不會一直閃很短的字幕。這是新的預設；想要「哇、欸、OK」自己一句，可以在「產生字幕」把斷句方式改成「語助詞分開」</li><li><b>8 種常見字幕樣式</b>白字黑邊、黃字黑邊、半透明黑底、柔和陰影、雙層外框、彩色字白邊、綜藝漸層字、霓虹發光，點一下就套用。原本的樣式都還在，放在「這個軟體推薦的」</li><li><b>更多可以調的</b>文字顏色、漸層、兩層外框、立體厚度、陰影、發光、底色條、字距，調好可以存成「我的樣式」</li><li><b>可以用電腦裡的字型</b>自動找出適合繁體中文的字型，直接列在字型選單裡，不同粗細都可以選。會缺字的，和寫法不同的簡體字型不會出現</li><li><b>11 種免費字型</b>在字型選單裡選了就會下載，有圓體、黑體、楷體、明體、手寫、麥克筆，還有像素風的俐方體 11 號</li><li><b>字型選單直接顯示每個字型的樣子</b>還沒下載的也看得到</li><li><b>字幕對得更準</b>修正話還沒講，字幕就先出現的問題。前面有笑聲、喘氣或遊戲音效時，不會再把字幕拉到那裡；中間停很久的話，會分成兩句</li><li><b>字幕清單換到右邊</b>影片在左邊、字幕在右邊，中間一樣可以拖曳調整寬度</li><li><b>匯入 SRT</b>按上面的「匯入字幕」，或把 .srt 檔直接拖進視窗。影片已經有字幕時，會先問你要換掉原本的，還是加進去一起用，兩種都可以按 Ctrl+Z 復原</li><li>多人字幕可以選匯入的是誰的字幕，只會換掉那個人的</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正兩個英文單字有時候黏在一起的問題（例如「OKNICE」）</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正視窗比較小、又正在辨識的時候，上面的按鈕被擠出畫面的問題</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正影片超過一小時，時間軸上的時間寫成「91:40」的問題，現在會寫成「1:31:40」</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正剛打開軟體就馬上改字幕樣式，選好的字型有時候會變回正黑體的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.2.0/SubtitleTool-Setup-1.2.0.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.2.0">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.1.1"><div class="meta"><h2><a href="#v1.1.1">1.1.1</a></h2><time datetime="2026-12-30T08:29:09Z">2026 年 12 月 30 日</time></div><div class="what"><ul><li>工作管理員裡會顯示「字幕產生器」和它的圖示，不再是 pythonw.exe</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正按到 Alt 之後整個畫面卡住、不能打字的問題（例如點兩下字幕正要改字的時候）</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正按空白鍵時，左上角跳出「還原、最小化、關閉」選單的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.1.1/SubtitleTool-Setup-1.1.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.1.1">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.1.0"><div class="meta"><h2><a href="#v1.1.0">1.1.0</a></h2><time datetime="2026-12-30T07:35:54Z">2026 年 12 月 30 日</time></div><div class="what"><ul><li><b>麥塊詞彙優化</b>聽錯的麥塊名詞會自動換成正確的詞，例如「甘草捆」變成「乾草捆」、「終界神主」變成「終界珍珠」。內建約 2,000 個名詞，聽起來很像的時候會把那一句重新聽一次，確認後才換</li><li><b>換過的句子會標出來</b>字幕旁邊有「換過」，滑鼠移上去看得到原本的字，點一下就改回去</li><li><b>可以關掉</b>按「產生字幕」就看得到開關，不是麥塊影片可以關掉</li><li><b>語助詞自己一句</b>「哇、哇塞、欸、喔、OK、NICE、OH MY GOD」在一句話開頭的時候會自動分開，不再和後面的字擠在一起。每個至少顯示 0.4 秒，不會一閃就過。句尾的（「好像是欸」）留在原本那句</li><li><b>英文自動大寫</b>字幕裡的英文自動轉成大寫。你在詞庫裡指定的寫法會照你的</li><li>上面兩個在「產生字幕」裡都有開關</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正更新之後，工作列還是顯示舊圖示的問題</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正「只要」變成「隻要」、「干擾」變成「幹擾」、「岩漿」變成「巖漿」、「游泳」變成「遊泳」這類轉錯的字</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.1.0/SubtitleTool-Setup-1.1.0.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.1.0">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.0.1"><div class="meta"><h2><a href="#v1.0.1">1.0.1</a></h2><time datetime="2026-12-30T06:31:37Z">2026 年 12 月 30 日</time></div><div class="what"><ul><li><b>播放中改字幕會自動暫停</b>改完後，從剛改好的那句開頭繼續播放。原本就是暫停的話，改完不會自己播放</li><li><b>改字幕更順</b>字幕很多時，改完一句不會再卡一下</li><li><b>換成新的圖示</b></li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正按空白鍵會跳出選檔案視窗的問題。現在空白鍵只會播放或暫停，拉過音量或進度條之後也一樣</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正改字改到一半換影片時，正在改的那句會不見的問題</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.0.1/SubtitleTool-Setup-1.0.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.0.1">在 GitHub 看</a></div></div></article>
+<article class="rel" id="v1.0.0"><div class="meta"><h2><a href="#v1.0.0">1.0.0</a></h2><time datetime="2026-12-30T05:41:00Z">2026 年 12 月 30 日</time></div><div class="what"><p>第一個公開版本。</p><ul><li><b>自動產生繁體中文字幕</b>聽得懂台灣國語和中英夾雜，全部在自己的電腦上執行，影片不會上傳</li><li><b>智慧斷句</b>會判斷一句話在哪裡結束，字幕的時間也會對到實際講話的聲音</li><li><b>字幕編輯器</b>在時間軸上拖曳字幕對時間、拉長或縮短、分割、合併、搜尋取代，都可以復原</li><li><b>多人分軌</b>每個人的聲音分開辨識，各有自己的字幕顏色</li><li><b>我的詞庫</b>加入常用詞彙讓辨識更準，常錯的字可以自動修正</li><li><b>字幕樣式</b>調整顏色、字型、大小和邊框，直接在影片上拖曳位置</li><li><b>三種匯出方式</b>SRT 字幕檔、透明背景字幕影片（.mov）、燒進影片（.mp4）</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.0.0/SubtitleTool-Setup-1.0.0.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.0.0">在 GitHub 看</a></div></div></article>
+  </div>
+</main>
+<footer><div class="wrap"><span>「你說啥？」由 Fauzh 製作</span><a href="./">回首頁</a><a href="https://discord.gg/WtC6W2MTmz">Discord 群組</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases">GitHub 上的所有版本</a></div></footer>
+<nav class="tl" aria-label="版本"><div class="in"><a href="#v1.3.13">1.3.13</a><a href="#v1.3.12">1.3.12</a><a href="#v1.3.11">1.3.11</a><a href="#v1.3.10">1.3.10</a><a href="#v1.3.9">1.3.9</a><a href="#v1.3.8">1.3.8</a><a href="#v1.3.7">1.3.7</a><a href="#v1.3.6">1.3.6</a><a href="#v1.3.5">1.3.5</a><a href="#v1.3.4">1.3.4</a><a href="#v1.3.3">1.3.3</a><a href="#v1.3.2">1.3.2</a><a href="#v1.3.1">1.3.1</a><a href="#v1.3.0">1.3.0</a><a href="#v1.2.2">1.2.2</a><a href="#v1.2.1">1.2.1</a><a href="#v1.2.0">1.2.0</a><a href="#v1.1.1">1.1.1</a><a href="#v1.1.0">1.1.0</a><a href="#v1.0.1">1.0.1</a><a href="#v1.0.0">1.0.0</a><div class="ph"></div></div></nav>
+<script>
+document.documentElement.classList.add("js");
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)], log = $("#log"), bar = $(".tl .in"), ph = $(".ph");
+
+// 播放線跟著捲動走
+let rels, links, on = -1;
+const collect = () => { rels = $$(".rel"); links = $$("a", bar); on = -1; };
+function follow(){
+  const end = document.documentElement.scrollHeight - innerHeight, mark = 96, last = rels.length - 1;
+  const tops = rels.map((r, i) => i ? r.getBoundingClientRect().top + scrollY - mark : 0);
+  // 最後幾個版本太短，捲到底也到不了，所以把超過的部分平均分給它們
+  let first = tops.findIndex(t => t >= end - innerHeight * .5); if (first < 1) first = last;
+  const from = tops[first - 1] ?? 0; for (let i = first; i <= last; i++) tops[i] = Math.min(tops[i], from + (end - from) * (i - first + 1) / (last - first + 2));
+  tops.push(Math.max(end, tops[last] + 1));
+  let i = 0; while (i < last && scrollY >= tops[i + 1] - 1) i++;
+  const a = links[i], x = a.offsetLeft + a.offsetWidth * Math.min(1, Math.max(0, (scrollY - tops[i]) / (tops[i + 1] - tops[i])));
+  ph.style.transform = `translateX(${x.toFixed(1)}px)`;
+  if (i !== on){
+    on = i; links.forEach((l, j) => { l.classList.toggle("on", j === i); j === i ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current"); });
+    bar.scrollTo({left: a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2, behavior: "instant"});
+  }
+}
+collect(); follow();
+addEventListener("scroll", () => requestAnimationFrame(follow), {passive: true});
+new ResizeObserver(follow).observe(document.body);
+
+// 這個網頁做好之後才發佈的版本，直接從 GitHub 補上；查不到的話就照原本的顯示。規則和 build.py 一樣
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const md = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "$1");
+const FIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+function notes(body){
+  const text = [], add = [], fix = [];
+  for (const line of body.replace(/\r/g, "").split("\n---")[0].split("\n")){
+    if (!line.trim()) continue;
+    if (!line.startsWith("- ")){ text.push(`<p>${md(line)}</p>`); continue; }
+    const s = line.slice(2).trim(), m = s.match(/^\*\*(.+?)\*\*[：，]?(.*)$/) || s.match(/^([^：，。]{2,48})：(.+)$/);
+    if (/^修正/.test(s)) fix.push(`<li>${FIX}${md(s)}</li>`);
+    else add.push(m ? `<li><b>${md(m[1])}</b>${md(m[2])}</li>` : `<li>${md(s)}</li>`);
+  }
+  return text.join("") + (add.length ? `<ul>${add.join("")}</ul>` : "") + (fix.length ? `<ul class="fix">${fix.join("")}</ul>` : "");
+}
+const size = f => `${Math.round(f.size / 1048576)} MB`;
+fetch("https://api.github.com/repos/ItsFauzh/subtitle-tool/releases?per_page=100").then(r => r.ok ? r.json() : null).then(all => {
+  const exe = r => r.assets.find(a => a.name.endsWith(".exe")), old = rels[0], have = new Set(rels.map(r => r.id));
+  const more = (all || []).filter(r => !r.draft && !r.prerelease && exe(r) && /^v[\d.]+$/.test(r.tag_name) && !have.has(r.tag_name) && Date.parse(r.published_at) > Date.parse($("time", old).dateTime));
+  if (!more.length) return;
+  const y = scrollY, h = document.body.scrollHeight, view = $(".view", old), go = $(".go", old);
+  old.classList.remove("new"); view.remove(); go.remove(); $(".files", old).hidden = false;
+  more.sort((a, b) => Date.parse(a.published_at) - Date.parse(b.published_at)).forEach(r => {
+    const v = r.tag_name.slice(1), f = exe(r), d = new Intl.DateTimeFormat("zh-TW", {timeZone: "Asia/Taipei", year: "numeric", month: "long", day: "numeric"}).format(new Date(r.published_at));
+    log.insertAdjacentHTML("afterbegin", `<article class="rel" id="v${v}"><div class="meta"><h2><a href="#v${v}">${v}</a></h2><time datetime="${esc(r.published_at)}">${d.replace(/(\d+)/g, " $1 ").trim()}</time></div><div class="what">${notes(r.body || "")}<div class="files"><a href="${esc(f.browser_download_url)}">下載這一版（${size(f)}）</a><a href="${esc(r.html_url)}">在 GitHub 看</a></div></div></article>`);
+    bar.insertAdjacentHTML("afterbegin", `<a href="#v${v}">${v}</a>`);
+  });
+  const top = log.firstElementChild, f = exe(more[more.length - 1]), v = top.id.slice(1);
+  top.classList.add("new"); $(".files", top).hidden = true; $(".what", top).append(go); top.append(view); $(".cap", view).textContent = `${v} 更新了啥？`;
+  $("span", go).textContent = `下載 ${v}（${size(f)}）`; $$("[data-dl]").forEach(a => a.href = f.browser_download_url);
+  collect(); if (y > 40) scrollTo({top: y + document.body.scrollHeight - h, behavior: "instant"}); follow();
+}).catch(() => {});
+</script>
+</body>
+</html>
