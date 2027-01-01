@@ -13,9 +13,9 @@
 <meta property="og:image" content="https://itsfauzh.github.io/subtitle-tool/og.png?v=ba200890">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%235cc8ff'/%3E%3Cpath d='M9 12h14M9 20h9' stroke='%23032539' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/caption.woff2?v=97ff36c1" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/caption.woff2?v=2ff08708" as="font" type="font/woff2" crossorigin>
 <style>
-@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=97ff36c1) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=2ff08708) format("woff2");font-weight:700;font-display:swap}
 :root{
   color-scheme:dark;
   --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --clip:#36383d; --groove:#3a3c41; --line:rgba(237,238,240,.09);
@@ -28,7 +28,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;background:var(--bg);-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--text);font:17px/1.75 var(--body);padding-bottom:var(--nav);overflow-x:clip}
+body{margin:0;line-break:strict;color:var(--text);font:17px/1.75 var(--body);padding-bottom:var(--nav);overflow-x:clip}
 h1,h2,h3{font-family:var(--round);font-weight:700;line-height:1.3;margin:0;text-wrap:balance}
 h2{font-size:clamp(1.75rem,4.2vw,2.9rem)}
 h3{font-size:1.3rem}
@@ -56,18 +56,18 @@ header a.t:hover{color:var(--text)}
 .btn.go:hover{background:#fff}
 .btn svg{width:18px;height:18px;flex:none;stroke-width:2.2}
 header .btn{min-height:36px;padding:0 16px;border-radius:8px;font-size:15px}
-#hero{padding-top:clamp(24px,4.4vw,56px)}
+#hero{padding-top:24px}
 h1{font-size:clamp(2.15rem,6.3vw,4.6rem);line-height:1.22}
 h1 .l{display:block}
-.top{display:grid;grid-template-columns:auto minmax(300px,1fr);gap:24px 64px;align-items:end;margin-bottom:40px}
+.top{display:grid;grid-template-columns:auto minmax(300px,1fr);gap:24px 56px;align-items:center;margin-bottom:32px}
 .lead p{max-width:30em;color:var(--sub);font-size:16px}
-.cta{display:grid;grid-template-columns:auto auto;justify-content:start;gap:12px 4px;margin-top:20px}
-.cta .btn:not(.go){background:transparent;color:var(--sub);padding:0 16px}
-.cta .btn:not(.go):hover{background:var(--panel2);color:var(--text)}
+.cta{display:grid;grid-template-columns:auto auto;justify-content:start;gap:12px 8px;margin-top:20px}
+.cta .dc{background:var(--clip)} .cta .dc:hover{background:#43464c} .cta .dc svg{width:20px;height:20px}
 .cta small{grid-column:1/-1;color:var(--dim);font-size:13px;line-height:20px}
 [data-count]{display:inline-block;color:var(--sub)}
 @media(max-width:1080px){.top{grid-template-columns:1fr} .lead p{max-width:34em}}
-@media(max-width:400px){.cta .btn{padding:0 13px;gap:6px;font-size:15px}}
+@media(min-width:1081px){#hero .cta{grid-template-columns:1fr;justify-content:stretch;gap:12px} #hero .cta .btn{min-height:52px;font-size:17px}}
+@media(max-width:560px){#hero .cta{grid-template-columns:1fr 1fr} #hero .cta .btn{min-height:52px;padding:0 8px;font-size:15px}}
 
 /* 會動的示範視窗：長得跟軟體一樣 */
 .app{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;position:relative;overflow:hidden}
@@ -100,7 +100,9 @@ h1 .l{display:block}
 /* 運作原理：往下滑時固定在畫面上 */
 #how{margin-top:128px;scroll-margin-top:0}
 .js #how{height:560vh}
-.pin{display:flex;flex-direction:column;justify-content:center;gap:clamp(14px,2.6vh,28px);padding-block:14px}
+@media(min-width:861px){.js #how{--gap:min(128px,522px - 50svh);margin-top:var(--gap);margin-bottom:min(0px,var(--gap) - 128px)}}
+@media(min-width:861px) and (min-height:1180px){.js #how{--gap:calc(474px - 50svh)}}
+.pin{display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2.6vh,28px);padding-block:12px}
 .js .pin{position:sticky;top:0;height:calc(100svh - var(--nav));overflow:hidden}
 html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .rail{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
@@ -115,7 +117,7 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .stage{position:relative;height:min(46vh,400px);min-height:270px;background:var(--panel);border-radius:16px;overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .ch{position:absolute;left:0;top:0;font-family:var(--round);font-weight:700;line-height:1;opacity:0;will-change:transform;transform-origin:0 0;white-space:pre}
-.rowbox{position:absolute;left:0;top:0;background:var(--clip);border-radius:8px;opacity:0;font:13px/1 var(--mono);color:var(--dim);display:flex;align-items:center;padding-left:14px}
+.rowbox{position:absolute;left:0;top:0;background:var(--clip);border-radius:8px;opacity:0;font:13px/1 var(--mono);color:var(--dim);display:flex;align-items:center;padding-left:12px}
 .lexchip{position:absolute;left:50%;bottom:16px;translate:-50% 0;background:var(--solid);color:var(--onsolid);font-weight:700;font-size:14px;line-height:1.5;border-radius:8px;padding:4px 12px;opacity:0;white-space:nowrap}
 
 @media(max-height:480px) and (min-width:560px){  /* 手機橫著拿：左邊文字、右邊動畫 */
@@ -129,13 +131,13 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .bars{display:grid;gap:24px;margin-top:40px}
 .bars p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:calc(var(--w)*100%);min-width:10em;font-weight:700}
 .bars b{font:700 1.5rem/1.4 var(--round)}
-.bars i{display:block;height:40px;margin-top:6px;border-radius:8px;width:calc(var(--w)*100%);background:var(--clip)}
+.bars i{display:block;height:40px;margin-top:8px;border-radius:8px;width:calc(var(--w)*100%);background:var(--clip)}
 .bars .go i{background:var(--accent)} .bars .go b{color:var(--accent)}
 .js .bars i{clip-path:inset(0 100% 0 0 round 8px)}
 .js .bars.in i{clip-path:inset(0 0 0 0 round 8px);transition:clip-path calc(var(--w)*3s) linear .5s}
 #time dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:0 40px;margin-top:40px;border-bottom:1px solid var(--line)}
 #time dl div{grid-template-columns:auto 1fr;border:0}
-#time .note{margin-top:14px;color:var(--dim);font-size:15px;max-width:46em}
+#time .note{margin-top:16px;color:var(--dim);font-size:15px;max-width:46em}
 @media(max-width:860px){.bars .go p{justify-content:start} #time dl{grid-template-columns:1fr} #time dl div{grid-template-columns:5.5em 1fr} #time dl div+div{border-top:1px solid var(--line)}}
 
 /* 可以做到什麼：示範畫面自己站著，文字放下面 */
@@ -144,7 +146,8 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .f{display:flex;flex-direction:column}
 .f .txt{padding:20px 0 0;order:2}
 .f .txt p{color:var(--dim);margin-top:4px;font-size:16px;max-width:36em}
-.f .demo{position:relative;height:248px;background:var(--panel);border-radius:16px;overflow:hidden}
+.f .demo{position:relative;height:248px;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.veil{position:absolute;inset:0;z-index:4;background:var(--panel);opacity:0;pointer-events:none}
 .f1{grid-column:1/-1} .f2{grid-column:span 7} .f3{grid-column:span 5} .f4{grid-column:span 5} .f5{grid-column:span 7}
 .f1{flex-direction:row;align-items:center;gap:48px} .f1 .txt{flex:0 0 30%;padding:0} .f1 .demo{flex:1}
 .f6 .txt{order:0} .f6 .demo{order:1}
@@ -152,7 +155,7 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .shot.dark::after{content:"";position:absolute;inset:0;mix-blend-mode:multiply;background:linear-gradient(#0d1740,#26306e 45%,#7a4a63 85%)}
 .shot.dark{background-position:75% 55%} .shot.near{background:url(scene.png) 55% 78%/300% auto}
 .demo canvas{position:absolute;inset:0;width:100%;height:100%}
-.cl{position:absolute;height:40px;border-radius:8px;background:var(--clip);font-size:15px;line-height:40px;padding:0 10px;white-space:nowrap;overflow:hidden}
+.cl{position:absolute;height:40px;border-radius:8px;background:var(--clip);font-size:15px;line-height:40px;padding:0 12px;white-space:nowrap;overflow:hidden}
 .cl.on{background:var(--accent);color:var(--onaccent)}
 .ph{position:absolute;width:2px;background:var(--accent);top:26px;bottom:20px}
 .ph::before{content:"";position:absolute;left:-5px;top:-8px;border:6px solid transparent;border-top:8px solid var(--accent);border-bottom:0}
@@ -160,15 +163,16 @@ html:not(.js) :is(.rail,.stage,.app,.demo,.tl .ph){display:none}
 .duo .cap{font-size:clamp(1.15rem,2.4vw,1.6rem)}
 .lexrow{position:absolute;left:24px;right:24px;top:30px;background:var(--panel2);border-radius:8px;padding:12px 16px;font-size:18px}
 .lexrow b{display:block;font:12px/20px var(--mono);color:var(--dim)}
-.toast{position:absolute;left:24px;right:24px;bottom:28px;background:var(--panel2);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;line-height:1.5}
-.toast span{background:var(--solid);color:var(--onsolid);border-radius:8px;padding:5px 14px;font-weight:700;white-space:nowrap}
-.sty{display:grid;place-items:center;align-content:center;gap:22px}
+.toast{position:absolute;left:24px;right:24px;bottom:28px;background:var(--panel2);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;line-height:1.5}
+.toast span{background:var(--solid);color:var(--onsolid);border-radius:8px;padding:4px 12px;font-weight:700;white-space:nowrap}
+.sty{display:grid;place-items:center;align-content:center;gap:24px}
 .sty .cap{font-size:2.2rem;height:66px;display:grid;place-items:center;white-space:nowrap}
-.sws{display:flex;gap:6px}
+.sws{display:flex;gap:4px}
 .sws button{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
 .sws button::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--k);transition:scale .25s var(--ease)}
 .sws button[aria-pressed=true]::before{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--text)}
-.sws button:hover::before{scale:1.1}
+.sws button:hover::before{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--groove)}
+.sws button[aria-pressed=true]:hover::before{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--text)}
 .sws button:focus-visible{outline:2px solid var(--text)}
 .sty label{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--dim)}
 /* 滑桿和軟體裡的一樣：一條細線，左邊亮、右邊暗 */
@@ -190,6 +194,72 @@ input[type=range]{width:170px;height:28px;margin:0;cursor:pointer;accent-color:v
   .cl{font-size:13px;padding:0 7px}
 }
 
+/* 功能分成三段 */
+.grp+.grp{margin-top:128px}
+.f0{grid-column:1/-1}
+.sm{display:none}
+@media(max-width:560px){.lg{display:none} .sm{display:inline} .toast{left:12px;right:12px;font-size:13px;padding-left:12px} .grp+.grp{margin-top:96px}}
+
+/* 產生字幕的進度視窗：和軟體裡的同一個 */
+.f .gen{height:auto;padding:24px;border:1px solid var(--line)}
+.gen .gh{display:flex;align-items:baseline;justify-content:space-between;gap:24px;white-space:nowrap}
+.gen .gh b{font-size:24px;line-height:32px;font-weight:600} .gen .gh span,.gen .ga span{color:var(--dim);font-size:13px;line-height:20px}
+.gen .gm{margin-top:4px;min-height:20px;font-size:14px;line-height:20px;color:var(--sub);font-variant-numeric:tabular-nums}
+.gen .gs{position:relative;height:216px;margin-top:20px;border-radius:8px;background:var(--bg);overflow:hidden}
+.gen .gs .cut{mask-image:linear-gradient(90deg,transparent,#000 56px calc(100% - 56px),transparent)}
+.gen .big{position:absolute;inset:20px 24px auto;text-align:center;opacity:0} .gen .big b{display:block;font-size:32px;line-height:44px;font-weight:600} .gen .big span{display:block;margin-top:4px;font-size:14px;line-height:20px;color:var(--sub)}
+.gen .at{position:absolute;left:-6px;top:0;width:12px;color:var(--accent);opacity:0;will-change:transform}
+.gen .at::before{content:"";position:absolute;inset:0 0 auto;height:7px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)}
+.gen .at::after{content:"";position:absolute;left:5px;top:4px;bottom:0;width:2px;background:currentColor}
+.gen ol{list-style:none;display:flex;gap:8px;margin:20px 0 0;padding:0}
+.gen li{flex:1;min-width:0;color:var(--dim);font-size:13px;line-height:20px;white-space:nowrap;transition:color .25s}
+.gen li i{display:block;height:4px;margin-bottom:8px;border-radius:2px;background:var(--groove);overflow:hidden} .gen li i::after{content:"";display:block;height:100%;border-radius:2px;background:var(--solid);transform-origin:0 0;transform:scaleX(var(--p,0))}
+.gen li.done{color:var(--sub)} .gen li.on{color:var(--text);font-weight:600}
+.gen .ga{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:24px} .gen .ga b{height:36px;padding:0 16px;border-radius:8px;background:#2d2f33;font-size:14px;line-height:36px;font-weight:400}
+@media(max-width:560px){.f .gen{padding:16px} .gen .gh b{font-size:20px} .gen .gm{min-height:40px} .gen .gs{height:200px} .gen ol{gap:4px} .gen li{font-size:11px} .gen .gs .cut{mask-image:linear-gradient(90deg,transparent,#000 24px calc(100% - 24px),transparent)}}
+
+/* 兩種斷句方式 */
+.f .spl{height:328px}
+.seg{position:absolute;left:24px;top:24px;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg)}
+.seg button{all:unset;cursor:pointer;box-sizing:border-box;height:36px;padding:0 16px;border-radius:8px;color:var(--dim);font-size:15px;line-height:36px;white-space:nowrap;transition:background-color .2s,color .2s}
+.seg button:hover{color:var(--text)} .seg button[aria-pressed=true]{background:var(--clip);color:var(--text)}
+.seg button:focus-visible,.pk button:focus-visible,.sw button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.rows{position:absolute;left:24px;right:24px;top:84px;bottom:12px;font-size:17px;line-height:36px}
+.rows>*{position:absolute;left:0;top:0;height:36px;white-space:nowrap;transition:transform .45s var(--ease),opacity .3s}
+.rows u{right:0;border-top:1px solid var(--line);text-decoration:none} .rows b{width:32px;text-align:right;font:12px/36px var(--mono);color:var(--dim)}
+
+/* 分割、快捷鍵、匯入 */
+.kbd{font:13px/24px var(--mono);color:var(--text);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 8px;white-space:nowrap;transition:background-color .2s,color .2s}
+.kbd.rec{background:var(--accent);color:var(--onaccent);font-family:var(--body)}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:0 40px;align-content:center;padding:0 32px}
+.keys div{display:flex;align-items:center;justify-content:space-between;height:48px;font-size:15px;color:var(--sub)} .keys div:nth-child(n+3){border-top:1px solid var(--line)}
+@media(max-width:560px){.keys{grid-template-columns:1fr;padding:0 20px} .keys div:nth-child(odd){display:none} .keys div:nth-child(4)~div,.keys div:nth-child(4){border-top:1px solid var(--line)}}
+.demo .file{top:0;z-index:2;white-space:nowrap}
+.imp ol{list-style:none;margin:0;padding:0;position:absolute;left:24px;right:24px;top:16px}
+.imp li{display:grid;grid-template-columns:32px 1fr;gap:12px;height:36px;font-size:15px;line-height:36px;white-space:nowrap} .imp li b{font:12px/36px var(--mono);color:var(--dim);text-align:right}
+.imp .toast{justify-content:flex-start;gap:8px} .imp .toast em{flex:1;min-width:0;font-style:normal} .imp .toast span.q{background:#35373c;color:var(--text)}
+
+/* 字幕樣式：左邊預覽，右邊可以按 */
+.f .look{height:auto;display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:24px;padding:16px}
+.look .pv{position:relative;min-height:440px;border-radius:8px;overflow:hidden;background:#0c0d0e}
+.look .ctl{display:flex;flex-direction:column;justify-content:center;gap:20px;padding-right:8px}
+.pk{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
+.pk button{all:unset;cursor:pointer;font-size:13px;line-height:20px;color:var(--dim);border-radius:8px;transition:color .2s}
+.pk button i{display:block;position:relative;height:48px;margin-bottom:4px;border-radius:8px;background:#565a62;overflow:hidden}
+.pk button:hover{color:var(--text)} .pk button[aria-pressed=true]{color:var(--text)} .pk button[aria-pressed=true] i{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--solid)}
+.look .ln{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;font-size:15px;color:var(--dim)} .look .lns{display:grid;gap:4px} .look .sws{margin-right:-8px;gap:0}
+.sw button{all:unset;cursor:pointer;width:36px;height:20px;border-radius:10px;background:#45474d;position:relative;transition:background-color .2s}
+.sw button::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .2s var(--ease),background-color .2s}
+.sw button[aria-checked=true]{background:var(--solid)} .sw button[aria-checked=true]::before{translate:16px 0;background:var(--onsolid)}
+@media(max-width:1140px){.f .look{grid-template-columns:1fr;gap:20px} .look .pv{min-height:0;aspect-ratio:16/9} .look .ctl{padding:0} .pk{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:560px){.f .look{padding:12px} .pk{grid-template-columns:1fr 1fr}}
+
+/* 免費字型：名字用那個字型自己的樣子 */
+.fonts{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:36px;gap:0 8px;align-content:center;padding:0 16px}
+.fonts div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border-radius:8px;color:var(--sub);font-size:15px;white-space:nowrap;transition:background-color .25s,color .25s} .fonts svg{height:20px;max-width:100%;min-width:0}
+.fonts div.on{background:var(--panel2);color:var(--text)} .fonts small{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.fonts{padding:0 8px} .fonts div{padding:0 8px} .fonts svg{height:16px}}
+
 /* 安裝 */
 .getgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px 80px;margin-top:32px;align-items:start}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s;border-top:1px solid var(--line)}
@@ -199,10 +269,18 @@ input[type=range]{width:170px;height:28px;margin:0;cursor:pointer;accent-color:v
 .steps b{font-size:18px}
 .steps p{color:var(--dim);font-size:16px}
 dl{margin:0;border-top:1px solid var(--line)}
-dl div{display:grid;grid-template-columns:5.5em 1fr;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:5.5em 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
 dt{color:var(--dim)} dd{margin:0}
 .getgrid .cta{margin-top:24px}
 @media(max-width:860px){.getgrid{grid-template-columns:1fr}}
+
+/* Discord 群組 */
+#chat{padding-top:128px}
+.chat{display:flex;align-items:center;justify-content:space-between;gap:32px 48px;padding:64px;border-radius:16px;background:var(--panel)}
+.chat .cap{margin-left:.06em} .chat p{margin-top:16px;color:var(--sub);font-size:18px}
+.chat .btn{flex:none;min-height:72px;padding:0 32px;gap:12px;font-size:20px} .chat .btn svg{width:28px;height:28px}
+@media(max-width:1080px){.chat{flex-direction:column;align-items:flex-start;padding:48px}}
+@media(max-width:560px){#chat{padding-top:96px} .chat{padding:32px 20px} .chat .btn{width:100%;padding:0 16px;min-height:64px} .chat p{font-size:16px}}
 
 /* 常見問題：標題在左，問題在右 */
 #faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:32px 48px;align-content:start;padding-block:128px 96px;min-height:70svh}
@@ -213,11 +291,12 @@ summary{cursor:pointer;list-style:none;padding:20px 40px 20px 0;font-weight:700;
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";position:absolute;right:10px;top:50%;width:8px;height:8px;margin-top:-8px;border:solid var(--dim);border-width:0 2px 2px 0;rotate:45deg;transition:rotate .35s var(--ease),margin .35s}
 details[open] summary::after{rotate:225deg;margin-top:-2px}
+small a{color:inherit;white-space:nowrap} [data-ver] span{white-space:nowrap}
 details p{padding:0 40px 24px 0;color:var(--sub);font-size:16px;max-width:44em}
 details::details-content{height:0;overflow:clip;transition:height .35s var(--ease),content-visibility .35s allow-discrete}
 details[open]::details-content{height:auto}
-footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:15px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
+footer{border-top:1px solid var(--line);padding:24px 0 32px;color:var(--dim);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px}
 
 /* 整頁的時間軸 */
 .tl{position:fixed;inset:auto 0 0;height:var(--nav);background:var(--panel);border-top:1px solid var(--line);z-index:20}
@@ -231,7 +310,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 26px}
 
 /* 進場 */
 @media(prefers-reduced-motion:no-preference){
-  .js .rise{opacity:0;translate:0 26px} .js .rise.in{opacity:1;translate:0;transition:opacity .7s,translate .8s var(--ease);transition-delay:var(--d,0s)}
+  .js .rise{opacity:0;translate:0 12px} .js .rise.in{opacity:1;translate:0;transition:opacity .7s,translate .8s var(--ease);transition-delay:var(--d,0s)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto} *,*::before,*::after{transition-duration:.01ms!important}}
 </style>
@@ -243,6 +322,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
 
 <header class="wrap">
   <a class="logo" href="#hero"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#5cc8ff"/><path d="M9 12h14M9 20h9" stroke="#032539" stroke-width="4" stroke-linecap="round"/></svg>你說啥？</a>
+  <a class="t" href="https://discord.gg/WtC6W2MTmz">Discord 群組</a>
   <a class="t" href="https://github.com/ItsFauzh/subtitle-tool">GitHub</a>
   <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest">下載</a>
 </header>
@@ -252,11 +332,11 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
   <div class="top">
   <h1><span class="l rise">把影片拖進來，</span><span class="l rise" style="--d:.12s"><span class="nb">自動變成</span><span class="nb cap">繁體中文字幕</span></span></h1>
   <div class="lead rise" style="--d:.24s">
-    <p><b>讓觀眾不用再問：你說啥？</b><br>這個軟體會聽影片裡的人在講什麼，打成字幕、對好時間，再切成一句一句。你只要檢查、改一改，就能匯出。</p>
+    <p><b>讓觀眾不用再問：你說啥？</b></p>
     <div class="cta">
       <a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>下載 Windows 版</a>
-      <a class="btn" href="#how">看它怎麼運作</a>
-      <small>免費，不用註冊。<span data-ver></span><span data-count></span></small>
+      <a class="btn dc" href="https://discord.gg/WtC6W2MTmz"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg><span><span class="lg">加入 </span>Discord 群組</span></a>
+      <small>免費，不用註冊。<span data-ver></span><span data-count></span> <a data-new hidden>看更新內容</a></small>
     </div>
   </div>
   </div>
@@ -273,7 +353,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
 
   <ul class="points">
     <li class="rise"><b>影片不會上傳</b>辨識、編輯、匯出都在你自己的電腦上執行。</li>
-    <li class="rise" style="--d:.1s"><b>聽得懂台灣國語</b>使用聯發科針對台灣口音訓練的語音模型，中英夾雜也可以。</li>
+    <li class="rise" style="--d:.1s"><b>超精準識別</b>除了名詞和專有名詞，幾乎都能識別正確。常用的名詞加進詞庫，會更準。</li>
     <li class="rise" style="--d:.2s"><b>知道一句話在哪裡結束</b>會看整段話的意思來斷句，不是湊滿字數就硬切。</li>
   </ul>
 </section>
@@ -293,39 +373,68 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
 </section>
 
 <section id="time" class="wrap">
-  <h2 class="rise"><span class="nb">20 分鐘的影片，</span><span class="nb">大約 4 分 15 秒</span></h2>
+  <h2 class="rise"><span class="nb">20 分鐘的影片，</span><span class="nb">大約 3 分 50 秒</span></h2>
   <div class="bars rise">
     <div style="--w:1"><p>影片長度 <b>20:00</b></p><i></i></div>
-    <div class="go" style="--w:.2125"><p>產生字幕 <b>4:15</b></p><i></i></div>
+    <div class="go" style="--w:0.1917"><p>產生字幕 <b>3:50</b></p><i></i></div>
   </div>
   <dl class="rise">
     <div><dt>處理器</dt><dd>Intel Core i5-12400F</dd></div>
     <div><dt>顯示卡</dt><dd>NVIDIA RTX 3060 Ti，<span class="nb">8 GB</span></dd></div>
     <div><dt>記憶體</dt><dd>32 GB</dd></div>
   </dl>
-  <p class="note rise">在上面這台電腦實際測的，每台電腦會不一樣，沒有 NVIDIA 顯示卡會慢很多。影片檔有好幾 GB 的話，讀檔可能再多將近一分鐘。第一次下載模型的時間不算在內。</p>
+  <p class="note rise">在上面這台電腦實際測的。顯示卡越好會越快，沒有 NVIDIA 顯示卡會慢很多。軟體剛打開，或影片檔有好幾 GB 的話，載入和讀檔可能再多將近一分鐘。第一次下載模型的時間不算在內。</p>
 </section>
 
 <section id="can" class="wrap">
+  <div class="grp">
+  <h2 class="rise"><span class="nb">產生字幕，</span><span class="nb">每一步都看得到</span></h2>
+  <div class="grid">
+    <article class="f f1 f6" data-f="gen"><div class="demo gen" aria-hidden="true"><div class="gh"><b>正在辨識聲音</b><span>我的影片.mp4</span></div><p class="gm">大約還要 4 分鐘</p>
+      <div class="gs"><canvas></canvas><canvas class="cut"></canvas><div class="big"><b>246 句</b><span>正在看影片換畫面的時間</span></div><i class="at"></i></div>
+      <ol><li><i></i>準備模型</li><li><i></i>讀取聲音</li><li><i></i>辨識聲音</li><li><i></i>智慧斷句</li><li><i></i>對齊剪接點</li></ol><div class="ga"><span>做完會自動關閉</span><b>停止</b></div></div>
+      <div class="txt"><h3><span class="nb">做到哪裡、還要多久，</span><span class="nb">都看得到</span></h3><p>會顯示聽到影片的哪裡、剛聽到哪一句，還有大約還要多久。智慧斷句的時候，講的話走到藍線，就會切成一句一句。</p></div></article>
+    <article class="f f1" data-f="spl"><div class="demo spl"><div class="seg" role="group" aria-label="斷句方式"><button type="button">一口氣一句</button><button type="button">語助詞分開</button></div><div class="rows" aria-live="off"></div></div>
+      <div class="txt"><h3>兩種斷句方式，選你習慣的</h3><p>「一口氣一句」把連著講的短句放在同一行，大約 8 到 10 個字換一行。「語助詞分開」讓哇、欸、OK 自己一句。這個可以按按看。</p></div></article>
+  </div>
+  </div>
+  <div class="grp">
   <h2 class="rise"><span class="nb">改字幕，</span><span class="nb">也在同一個視窗裡</span></h2>
   <div class="grid">
-    <article class="f f1" data-f="drag"><div class="demo" aria-hidden="true"><canvas></canvas><div class="ph"></div><div class="cl">先去森林砍一點木頭</div><div class="cl on">等一下，天快黑了</div><div class="cl">我們是不是還沒做床？</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
+    <article class="f f1" data-f="drag"><div class="demo" aria-hidden="true"><canvas></canvas><div class="ph"></div><div class="cl"><span class="lg">先去森林砍一點木頭</span><span class="sm">先砍木頭</span></div><div class="cl on"><span class="lg">等一下，天快黑了</span><span class="sm">天快黑了</span></div><div class="cl"><span class="lg">我們是不是還沒做床？</span><span class="sm">沒做床？</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
       <div class="txt"><h3>看著波形，拖一下就對準</h3><p>按住字幕可以左右移動，拉兩邊可以變長或變短。碰到隔壁那句，它會自動讓位。</p></div></article>
-    <article class="f f1 f6" data-f="cut"><div class="demo" aria-hidden="true"><canvas></canvas><div class="shot"></div><div class="shot dark"></div><div class="shot near"></div><div class="cl">先去森林砍一點木頭</div><div class="cl on">等一下，天快黑了</div><div class="cl">完蛋了快跑！</div></div>
-      <div class="txt"><h3>支援 Premiere，字幕會對齊剪接點</h3><p>Premiere 匯出的影片直接拖進來，字幕會在畫面換掉的那一格一起換。影片裡沒有剪接紀錄的話，也可以自己選這支影片的 PR 專案檔。</p></div></article>
+    <article class="f f1 f6" data-f="cut"><div class="demo" aria-hidden="true"><canvas></canvas><div class="shot"></div><div class="shot dark"></div><div class="shot near"></div><div class="cl"><span class="lg">先去森林砍一點木頭</span><span class="sm">先去砍木頭</span></div><div class="cl on"><span class="lg">等一下，天快黑了</span><span class="sm">天快黑了</span></div><div class="cl"><span class="lg">完蛋了快跑！</span><span class="sm">快跑！</span></div></div>
+      <div class="txt"><h3><span class="nb">支援 Premiere 和威力導演，</span><span class="nb">字幕會對齊剪接點</span></h3><p>Premiere 匯出的影片直接拖進來，字幕會在畫面換掉的那一格一起換。影片裡沒有剪接紀錄，或是用威力導演剪的，選這支影片的專案檔就可以。以前做好的字幕也能對齊。</p></div></article>
     <article class="f f2" data-f="duo"><div class="demo" aria-hidden="true"><canvas></canvas><div class="duo"></div><div class="ph" style="top:112px"></div></div>
       <div class="txt"><h3>多人一起錄，各有各的字幕</h3><p>每個人的聲音是分開的音軌時，可以分開辨識。每個人有自己的顏色，同時講話時字幕會疊起來。</p></div></article>
     <article class="f f3" data-f="lex"><div class="demo" aria-hidden="true"><div class="lexrow"><b>0:12</b><span></span></div><div class="toast">把「苦利怕 → 苦力怕」記到詞庫？<span>記住</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
       <div class="txt"><h3>改過一次，它就記住</h3><p>改錯字時會問你要不要記到詞庫，下次自動修正。內建約 2,000 個麥塊名詞，聽錯會自動換成正確的詞。</p></div></article>
-    <article class="f f4" data-f="sty"><div class="demo sty"><div class="cap" aria-hidden="true">完蛋了快跑！</div><div class="sws" role="group" aria-label="字幕顏色"></div><label>大小 <input type="range" min="1.3" max="2.9" step=".05" value="2.2"></label></div>
-      <div class="txt"><h3>字幕長什麼樣，你決定</h3><p>顏色、字型、大小、邊框都能調，位置直接在影片上拖。上面這個可以按按看。</p></div></article>
-    <article class="f f5" data-f="out"><div class="demo" aria-hidden="true">
+    <article class="f f3" data-f="split"><div class="demo" aria-hidden="true"><canvas></canvas><div class="cl on"></div><div class="cl"></div><i class="ph" style="bottom:48px"></i></div>
+      <div class="txt"><h3>分割會切在兩個詞中間</h3><p>按「分割」時會先聽每個字是什麼時候講的，再切在離播放位置最近的地方，不會把一個詞切成兩半。</p></div></article>
+    <article class="f f2" data-f="imp"><div class="demo imp" aria-hidden="true"><ol></ol><div class="toast"><em>要怎麼處理？</em><span class="q">加進去一起用</span><span>換掉原本的</span></div><div class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>EP1.srt</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
+      <div class="txt"><h3>已經有 SRT，也可以拖進來改</h3><p>影片已經有字幕的話，會先問你要換掉原本的，還是加進去一起用。選錯了也可以復原。</p></div></article>
+    <article class="f f1 f6" data-f="keys"><div class="demo keys" aria-hidden="true"><div>播放／暫停<span class="kbd">空白鍵</span></div><div>分割這句<span class="kbd">S</span></div><div>倒退 1 秒<span class="kbd">←</span></div><div>合併下一句<span class="kbd">M</span></div><div>前進 1 秒<span class="kbd">→</span></div><div>新增一句<span class="kbd">N</span></div><div>復原<span class="kbd">Ctrl+Z</span></div><div>刪除這句<span class="kbd">Delete</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
+      <div class="txt"><h3>快捷鍵可以改成你習慣的</h3><p>點一下按鍵，再按你想用的新按鍵就好，也能搭配 Ctrl、Shift、Alt。和別的功能重複時會提醒你。</p></div></article>
+  </div>
+  </div>
+  <div class="grp">
+  <h2 class="rise"><span class="nb">字幕長什麼樣，</span><span class="nb">你決定</span></h2>
+  <div class="grid">
+    <article class="f f0" data-f="sty"><div class="demo look"><div class="pv"><img class="sc" src="scene.png" alt="" loading="lazy"><canvas role="img" aria-label="字幕樣式預覽：完蛋了快跑！"></canvas></div>
+      <div class="ctl"><div class="pk" role="group" aria-label="常見樣式"></div><div class="lns"><div class="ln">顏色<div class="sws" role="group" aria-label="字幕顏色"></div></div><label class="ln">大小 <input type="range" min="7" max="15" step=".1" value="11"></label><div class="ln sw"><span id="popn">出現時彈跳</span><button type="button" role="switch" aria-checked="true" aria-labelledby="popn"></button></div></div></div></div>
+      <div class="txt"><h3>8 種常見樣式，點一下就套用</h3><p>顏色、外框、陰影、發光都還能再調，調好可以存起來，位置直接在影片上拖。也可以加上彈跳動畫，字幕出現時會快速放大再縮回來。這個可以按按看。</p></div></article>
+    <article class="f f3" data-f="pr"><div class="demo" aria-hidden="true"><canvas></canvas><div class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>我的樣式.prtextstyle</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div>
+      <div class="txt"><h3>匯入 Premiere 的文字樣式</h3><p>把 .prtextstyle 檔拖進視窗，字型、大小、顏色、外框、陰影和底色都會帶進來。</p></div></article>
+    <article class="f f2" data-f="fonts"><div class="demo fonts" aria-hidden="true"><div data-n="gensen2-h"><span>源泉圓體 特粗</span></div><div data-n="gensen2-b"><span>源泉圓體 粗</span></div><div data-n="huninn"><span>jf 粉圓</span></div><div data-n="noto-black"><span>Noto Sans TC 特粗</span></div><div data-n="wenkai-b"><span>霞鶩文楷 粗</span></div><div data-n="cubic11"><span>俐方體 11 號</span></div><div data-n="iansui"><span>芫荽</span></div><div data-n="marker"><span>霞鶩漫黑</span></div><div data-n="lubrifont"><span>滑油字</span></div><div data-n="chocolate"><span>朱古力黑體</span></div><div data-n="serif-black"><span>Noto Serif TC 特粗</span></div></div>
+      <div class="txt"><h3>11 種免費字型，選了就下載</h3><p>圓體、黑體、楷體、明體、手寫和像素風都有。也可以用你電腦裡的字型，適合繁體中文的會直接列出來。</p></div></article>
+    <article class="f f1 f6" data-f="out"><div class="demo" aria-hidden="true">
       <div class="out"><pre>1
 00:00:10,900 --&gt; 00:00:12,400
 完蛋了快跑！</pre><em>SRT 字幕檔</em></div>
       <div class="out mp4"><img class="sc" src="scene.png" alt="" loading="lazy"><div class="cap">完蛋了快跑！</div><em>燒進影片</em></div>
       <div class="out mov"><div class="cap">完蛋了快跑！</div><em>透明背景字幕</em></div></div>
       <div class="txt"><h3>三種匯出，看你要怎麼剪</h3><p>SRT 可以匯入 Premiere 或上傳 YouTube。透明背景的字幕影片可以直接疊在剪輯軟體裡。也可以直接做出一支有字幕的影片。</p></div></article>
+  </div>
   </div>
 </section>
 
@@ -348,22 +457,31 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /site\.js/
   </div>
 </section>
 
+<section id="chat" class="wrap">
+  <div class="chat rise">
+    <div><h2><span class="nb">用起來怎麼樣？</span><span class="nb cap">來群組聊聊</span></h2>
+    <p>有問題、哪裡怪怪的、還想要什麼功能，都可以在 Discord 群組直接說。</p></div>
+    <a class="btn go" href="https://discord.gg/WtC6W2MTmz"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>加入 Discord 群組</a>
+  </div>
+</section>
+
 <section id="faq" class="wrap">
   <h2 class="rise">常見問題</h2>
   <div class="qs">
     <details><summary>我的影片會被傳到網路上嗎？</summary><p>不會。辨識、斷句、匯出都在你的電腦上執行。程式只有在下載模型、元件、字型和檢查更新時才會連網路。</p></details>
-    <details><summary>產生字幕要多久？</summary><p>看你的顯示卡。用 RTX 3060 Ti 測試，20 分鐘的影片大約 4 分 15 秒。</p></details>
+    <details><summary>產生字幕要多久？</summary><p>看你的顯示卡，越好的會越快。用 RTX 3060 Ti 測試，20 分鐘的影片大約 3 分 50 秒。</p></details>
     <details><summary>辨識會完全正確嗎？</summary><p>不會，匯出前請自己看過一遍。名字和專有名詞可以先加進「我的詞庫」，會比較準。</p></details>
     <details><summary>安裝時 Windows 跳出「已保護您的電腦」？</summary><p>因為這個安裝檔沒有購買數位簽章。確認檔案是從這個網站或 GitHub 下載的，再按「其他資訊」→「仍要執行」。</p></details>
     <details><summary>只能用在 Minecraft 影片嗎？</summary><p>不是，只要是講中文的影片都可以用，不是麥塊影片的話，把「麥塊詞彙優化」關掉就好。</p></details>
+    <details><summary>只有聲音檔，也可以產生字幕嗎？</summary><p>可以，MP3、WAV、M4A 這些聲音檔直接拖進來就好。</p></details>
     <details><summary>更新或解除安裝，我的資料會不見嗎？</summary><p>不會。專案清單、詞庫和設定會留在你的電腦上，更新和解除安裝都不會刪掉。</p></details>
   </div>
 </section>
 </main>
 
-<footer><div class="wrap"><span>「你說啥？」由 Fauzh 製作</span><a href="https://github.com/ItsFauzh/subtitle-tool">原始碼（MIT 授權）</a><a href="fonts/OFL.txt">標題字型：源泉圓體（OFL 授權）</a></div></footer>
+<footer><div class="wrap"><span>「你說啥？」由 Fauzh 製作</span><a href="https://discord.gg/WtC6W2MTmz">Discord 群組</a><a href="https://github.com/ItsFauzh/subtitle-tool">原始碼（MIT 授權）</a><a href="fonts/OFL.txt">標題字型：源泉圓體（OFL 授權）</a></div></footer>
 
 <nav class="tl" aria-label="頁面段落"><div class="in"><a href="#hero">開頭</a><a href="#how">運作原理</a><a href="#can">功能</a><a href="#get">安裝</a><a href="#faq">常見問題</a><div class="ph"></div></div></nav>
-<script src="site.js?v=cd73c5d5"></script>
+<script src="site.js?v=2f930c63"></script>
 </body>
 </html>

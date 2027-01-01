@@ -1,4 +1,4 @@
-// 字幕產生器網站的動畫。所有動畫都由同一個 rAF 迴圈畫，看不到的區塊不會執行。
+// 「你說啥？」網站的動畫。所有動畫都由同一個 rAF 迴圈畫，看不到的區塊不會執行。
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
 const part = (p, a, b) => clamp((p - a) / (b - a));                         // p 在 a~b 之間走了多少
@@ -156,7 +156,78 @@ const how = (() => {
   }};
 })();
 
-// ================= 功能：每一格跟著捲動演 =================
+// ================= 畫字幕：和軟體用一樣的比例（外框、立體厚度、陰影都以字高為單位）=================
+const ROUND = `"Caption Round","Microsoft JhengHei",sans-serif`, SQUARE = `"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif`;
+const BASE = {font: ROUND, color: "#2b7de9", tint: "line", fillC: "#ffffff", fill2: "", stroke: 1, lineC: "#000000", stroke2: 0, solid: null, solidC: "", shadow: 0, glow: 0, bar: 0};
+const LOOKS = [
+  {name: "白字黑邊", font: SQUARE, color: "#000000", stroke: .95, solid: 0}, {name: "黃字黑邊", font: SQUARE, color: "#000000", stroke: .95, solid: 0, fillC: "#ffe14a"},
+  {name: "半透明黑底", font: SQUARE, color: "#000000", tint: "bar", stroke: 0, solid: 0, bar: .6}, {name: "柔和陰影", font: SQUARE, color: "#000000", tint: "shadow", stroke: 0, solid: 0, shadow: .95},
+  {name: "雙層外框", color: "#e5383b", stroke: 1.2, solid: 0, stroke2: .95}, {name: "彩色字白邊", color: "#ff4f94", tint: "fill", stroke: 1.3, solid: 0, lineC: "#ffffff", shadow: .6},
+  {name: "綜藝漸層字", color: "#5a1d00", stroke: 1.3, solid: .85, solidC: "#2a0d00", fillC: "#fff27a", fill2: "#ff9a1f", stroke2: .7}, {name: "霓虹發光", color: "#19c8ff", tint: "glow", stroke: .45, solid: 0, lineC: "#0b7fd0", glow: 1},
+].map(s => ({...BASE, ...s}));
+// x 是中心、y 是字的基線；太寬就縮小
+function caption(g, text, x, y, fs, st, scale = 1, maxW = Infinity){
+  const pick = (p, c) => st.tint === p ? st.color : c, font = () => g.font = `700 ${fs}px ${st.font}`;
+  g.save(); font(); const wide = g.measureText(text).width + fs * .5; if (wide > maxW){ fs *= maxW / wide; font(); }
+  const line = fs * .07 * st.stroke, outer = line + fs * .07 * st.stroke2, off = fs * .06 * (st.solid ?? st.stroke), px = g.getTransform().a, mid = y - fs * .4;
+  g.translate(x, mid); g.scale(scale, scale); g.translate(-x, -mid); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineJoin = g.lineCap = "round";
+  const ring = (w, c, d = 0) => { g.strokeStyle = g.fillStyle = c; g.lineWidth = w * 2 || 1; if (w > 0) g.strokeText(text, x + d, y + d); g.fillText(text, x + d, y + d); };
+  const soft = (c, blur, dy, n) => { g.shadowColor = c; g.shadowBlur = blur * px; g.shadowOffsetY = dy * px; for (let i = 0; i < n; i++) ring(outer, c.slice(0, 7)); g.shadowColor = "transparent"; g.shadowBlur = g.shadowOffsetY = 0; };
+  if (st.bar){ const w = g.measureText(text).width + fs * .6; g.globalAlpha = st.bar; box(g, x - w / 2, y - fs * 1.02, w, fs * 1.25, fs * .15, pick("bar", "#000000")); g.globalAlpha = 1; }
+  if (st.glow) soft(pick("glow", "#19c8ff"), fs * .44 * st.glow, 0, 3);
+  if (st.shadow) soft(pick("shadow", "#000000") + Math.round(st.shadow * 255).toString(16).padStart(2, "0"), fs * .2, fs * .065, 1);
+  if (off > 0){ const n = Math.max(2, Math.ceil(off / 1.5)), c = st.solidC || mix(st.stroke2 ? "#ffffff" : pick("line", st.lineC), "#000000", .2); for (let s = n; s; s--) ring(outer, c, off * s / n); }
+  if (st.stroke2) ring(outer, "#ffffff"); if (st.stroke) ring(line, pick("line", st.lineC));
+  g.fillStyle = pick("fill", st.fillC); if (st.fill2){ const f = g.createLinearGradient(0, y - fs * .85, 0, y + fs * .08); f.addColorStop(0, st.fillC); f.addColorStop(1, st.fill2); g.fillStyle = f; }
+  g.fillText(text, x, y); g.restore();
+}
+const popScale = t => t < 0 || t >= .1 ? 1 : t < .05 ? .9 + 4 * t : 1.1 - 2 * (t - .05);  // 軟體裡的「彈跳」：0.1 秒
+let fontsReady = false; document.fonts.load('700 20px "Caption Round"', "字幕").catch(() => {}).then(() => fontsReady = true);
+
+// ================= 產生字幕的進度視窗 =================
+const gen = (() => {
+  const root = $(".gen"); if (!root) return null;
+  const cw = canvas($(".gs canvas", root)), cc = canvas($(".gs .cut", root)), head = $(".gh b", root), meta = $(".gm", root), big = $(".big", root), at = $(".at", root), lis = $$("li", root);
+  const SAY = ["哈囉大家好", "今天要來蓋一棟新的房子", "先去森林砍一點木頭", "等一下天快黑了", "我們是不是還沒做床", "完蛋了快跑", "好險前面剛好有一個山洞", "那今天就先住這裡吧"];
+  const HEAR = 7.6, CUT = 8.4, ALIGN = 2.6, END = HEAR + CUT + ALIGN, LONG = 1204, set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`, left = s => s < 60 ? "剩不到 1 分鐘" : `大約還要 ${Math.round(s / 60)} 分鐘`;
+  let t = still ? 4.4 : 0, pics = null, size = 0;
+  // 先把每一句畫好，動的時候只要搬位置
+  const make = (fs, h) => SAY.map(s => { const el = document.createElement("canvas"), g = el.getContext("2d"), d = Math.min(2, devicePixelRatio || 1); g.font = `700 ${fs}px ${ROUND}`;
+    const w = g.measureText(s).width, fw = Math.ceil(w + fs); el.width = fw * d; el.height = h * d; g.scale(d, d); caption(g, s, fw / 2, h / 2 + fs * .38, fs, BASE); return {el, w, fw}; });
+  const bar = i => { let v = 0; for (let k = 6; k >= 0; k--) v = v * .55 + (hash(i - k + 400) - .5) * 1.5; return clamp(.52 + v * .5, .06, 1); };  // 和真的影片一樣，平均音量起伏不大
+  return {root, step(dt){
+    const w = cw.w, h = cw.h; if (!w || !cc.w) return; if (!still) t += dt; if (t > END) t = 0;
+    const narrow = w < 480, pad = narrow ? 12 : 24, fs = narrow ? 24 : 32, step = t < HEAR ? 2 : t < HEAR + CUT ? 3 : 4, heard = step > 2 ? 1 : part(t, .2, HEAR - .1), u = t - HEAR, top = h - 104, iw = w - pad * 2;
+    if (fontsReady && size !== fs){ size = fs; pics = make(fs, 96); }
+    set(head, ["正在辨識聲音", "正在重新斷句", "正在對齊剪接點"][step - 2]);
+    set(meta, step === 2 ? heard < .03 ? "正在估計還要多久" : left(lerp(218, 82, heard)) : step === 3 ? `246 句都聽完了，正在決定要切在哪裡，${left(lerp(80, 30, u / CUT))}` : "快好了");
+    lis.forEach((li, i) => { li.className = i < step ? "done" : i === step ? "on" : ""; li.firstChild.style.setProperty("--p", i < step ? 1 : i > step ? 0 : step === 2 ? heard : step === 3 ? part(u, 0, CUT) : part(u - CUT, 0, ALIGN * .8)); });
+    // 波形：聽過的是亮的
+    const g = cw.g, n = Math.floor(iw / 4); g.clearRect(0, 0, w, h);
+    for (let i = 0; i < n; i++){ const b = Math.max(4, bar(i) * 60); box(g, pad + i * 4, top + 32 - b / 2, 2, b, 1, i < heard * n ? "#c9cbd1" : "#4a4c52"); }
+    g.font = "12px Consolas,monospace"; g.textBaseline = "alphabetic"; g.textAlign = "right"; g.fillStyle = C.dim; if (step > 2 || heard < .86) g.fillText(clock(LONG), w - pad, h - 16);
+    if (step === 2){ g.textAlign = "center"; g.fillStyle = C.text; g.fillText(clock(heard * LONG), clamp(pad + heard * iw, 24, w - 24), h - 16); }
+    g.textAlign = "left";
+    // 剛聽到的那句、或是一句一句切開
+    const k = cc.g, edge = Math.round(w * .607), y0 = 8; k.clearRect(0, 0, w, h);
+    if (pics && step === 2){
+      const q = (t - .7) / .86, i = Math.floor(q), age = (q - i) * .86, put = (j, a, dy) => { const p = pics[j]; if (!p || a <= 0) return; const s = Math.min(1, (w - 8) / p.fw); k.globalAlpha = a; k.drawImage(p.el, (w - p.fw * s) / 2, y0 + dy + 48 * (1 - s), p.fw * s, 96 * s); k.globalAlpha = 1; };
+      const e = out(part(age, 0, .18)); if (q >= 0) put(i, e * (1 - part(age, .76, .86)) * (1 - part(t, HEAR - .15, HEAR)), (1 - e) * 8);  // 上一句淡掉才換下一句
+    } else if (pics && step === 3){
+      let s = u - .1, i = 0, go = 0, cut = 0; const L = 28, R = 10;  // 走到藍線 → 切開 → 停一下，換下一句
+      for (;; i++){ const a = .5 + pics[i % pics.length].w / 640, all = a + .4 + .25; if (s < all){ go = out(clamp(s / a)); cut = out(part(s, a, a + .4)); break; } s -= all; }
+      const shown = ease(part(u, 0, .3)) * (1 - part(u, CUT - .25, CUT)), wOf = j => pics[j % pics.length].w, xs = [];
+      let x = edge + R - go * (R + wOf(i)); for (let j = i; x < w + 20; j++){ xs.push([j, x + (j === i ? -L : R) * cut]); x += wOf(j); }
+      let r = edge - L - go * (R + wOf(i)) - L * cut; for (let j = i - 1; j >= 0 && r > -20; j--){ xs.push([j, r - wOf(j)]); r -= wOf(j) + R + L; }
+      for (const [x0, x1, a] of [[0, edge, 1], [edge, w, .35]]){ k.save(); k.beginPath(); k.rect(x0, 0, x1 - x0, h); k.clip(); k.globalAlpha = a * shown; for (const [j, px] of xs){ const p = pics[j % pics.length]; k.drawImage(p.el, px - (p.fw - p.w) / 2, y0, p.fw, 96); } k.restore(); }
+    }
+    at.style.height = step === 3 ? "76px" : "84px"; place(at, step === 3 ? edge : pad + heard * iw, step === 3 ? 18 : top - 12); show(at, step === 2 ? 1 : step === 3 ? 1 - part(u, CUT - .25, CUT) : 0);
+    show(big, step === 4 ? part(u - CUT, 0, .25) : 0);
+  }};
+})();
+
+// ================= 功能：每一格自己播放，p 從 0 演到 1 =================
 const FEATURES = {
   drag(el){
     const cv = canvas($("canvas", el)), [A, B, D] = $$(".cl", el), ph = $(".ph", el), cur = $(".cur", el), amp = voice([[.03, .27, 9], [.4, .66, 7], [.685, .96, 9]]);
@@ -170,7 +241,7 @@ const FEATURES = {
       place(cur, lerp(x1, .88, to2) * w + ex * .085 * w - 4, lerp(lerp(h * .85, 78, to1), 74, to2)); show(cur, part(p, .04, .12));
     };
   },
-  // 三段畫面、兩個剪接點：字幕本來晚一點點才換，滑下來就對齊了
+  // 三段畫面、兩個剪接點：字幕本來晚一點點才換，接著就對齊了
   cut(el){
     const cv = canvas($("canvas", el)), shots = $$(".shot", el), subs = $$(".cl", el), CUT = [.35, .69];
     const amp = voice([[.03, .3, 9], [.39, .64, 7], [.73, .92, 5]]);
@@ -191,7 +262,7 @@ const FEATURES = {
     const amps = [0, 1].map(k => voice(V.filter(v => v[3] === k).map(([a, b, s]) => [a, b, s.replace("，", "").length])));
     const caps = V.map(([, , s, k]) => { const d = document.createElement("div"); d.className = "cap"; d.textContent = s; d.style.setProperty("--c", col[k]); duo.append(d); return d; });
     return p => {
-      const {g, w, h} = cv; if (!w) return; const t = lerp(.02, .99, part(p, .08, .95)); g.clearRect(0, 0, w, h);
+      const {g, w, h} = cv; if (!w) return; const t = lerp(.02, .99, p); g.clearRect(0, 0, w, h);
       [0, 1].forEach(k => { const y = 122 + k * 48; box(g, 16, y, w - 32, 42, 8, C.track);
         g.globalAlpha = .55; wave(g, 16, w - 16, w, 0, amps[k], y + 21, 38, col[k]); g.globalAlpha = 1; wave(g, 16, Math.min(w - 16, t * w), w, 0, amps[k], y + 21, 38, k ? "#ffb27a" : "#8fbcf7"); });
       ph.style.left = t * w - 1 + "px";
@@ -202,20 +273,86 @@ const FEATURES = {
     const txt = $(".lexrow span", el), toast = $(".toast", el), ok = $(".toast span", el), cur = $(".cur", el);
     return p => {
       const w = el.clientWidth, h = el.clientHeight, fixed = p > .34, up = out(part(p, .42, .56));
-      txt.innerHTML = fixed ? '小心後面有<mark style="background:none;color:var(--accent)">苦力怕</mark>' : p > .24 ? '小心後面有<span style="border-right:2px solid var(--accent)"></span>' : "小心後面有苦利怕";
+      const html = fixed ? '小心後面有<mark style="background:none;color:var(--accent)">苦力怕</mark>' : p > .24 ? '小心後面有<span style="border-right:2px solid var(--accent)"></span>' : "小心後面有苦利怕"; if (html !== el.now) txt.innerHTML = el.now = html;
       toast.style.transform = `translateY(${((1 - up) * 60).toFixed(1)}px)`; show(toast, up);
       ok.textContent = p > .8 ? "已記住" : "記住"; ok.style.scale = p > .74 && p < .8 ? .93 : 1;
       const k = ease(part(p, .5, .74)); place(cur, lerp(w * .45, w - 62, k), lerp(74, h - 50, k)); show(cur, part(p, .08, .18));
     };
   },
+  // 兩種斷句方式：同一段話，切法不一樣
+  spl(el){
+    const rows = $(".rows", el), btns = $$(".seg button", el), SAY = [["哇", "這棟房子好大", "0:02", "0:03"], ["欸", "那我們先去砍木頭", "0:05", "0:06"], ["OK", "天快黑了", "0:09", "0:10"]], H = 38; let mine = false, on = -1;
+    const mk = (tag, s) => { const e = document.createElement(tag); e.textContent = s; rows.append(e); return e; }, lines = [1, 2, 3, 4, 5].map(i => { const u = mk("u", ""); u.style.transform = `translateY(${i * H - 1}px)`; return u; });
+    const items = SAY.map(([a, b, t0, t1]) => ({a: mk("span", a), b: mk("span", b), t0: mk("b", t0), t1: mk("b", t1)}));
+    const go = k => { on = k; btns.forEach((b, i) => b.setAttribute("aria-pressed", i === k)); lines.forEach((l, i) => l.style.opacity = k || i < 2 ? 1 : 0);
+      items.forEach((m, i) => { const y = (k ? i * 2 : i) * H; place(m.t0, 0, y); place(m.a, 48, y); place(m.t1, 0, y + (k ? H : 0)); show(m.t1, k); place(m.b, k ? 48 : 48 + m.a.offsetWidth + 6, y + (k ? H : 0)); }); };
+    btns.forEach((b, i) => b.onclick = () => { mine = true; go(i); });
+    return p => { const k = mine ? on : p > .5 ? 1 : 0; if (k !== on || !el.dataset.in){ el.dataset.in = 1; go(k); } };
+  },
+  // 播放位置在「木頭」中間，會切在「木頭」後面
+  split(el){
+    const cv = canvas($("canvas", el)), [A, B] = $$(".cl", el), ph = $(".ph", el), W = [["先去", .05, .15], ["森林", .16, .27], ["砍", .28, .33], ["一點", .34, .44], ["木頭", .45, .57], ["天", .68, .73], ["快", .74, .8], ["黑了", .81, .94]];
+    const amp = voice(W.map(([s, a, b]) => [a, b, s.length])), HEAD = .535, AT = .625;
+    return p => {
+      const {g, w, h} = cv; if (!w) return; const pad = 16, X = t => pad + t * (w - pad * 2), k = ease(part(p, .56, .78)), m = out(part(p, .3, .5)), on = k > 0;
+      g.clearRect(0, 0, w, h); wave(g, X(0), X(1), w - pad * 2, 0, amp, 152, 88, C.wave, pad); wave(g, X(.03), X(on ? AT : .97), w - pad * 2, 0, amp, 152, 88, C.accent, pad);
+      g.font = `${w < 400 ? 12 : 13}px ${BODY}`; g.textAlign = "center"; g.textBaseline = "middle";
+      W.forEach(([s, a, b]) => { g.globalAlpha = m; g.fillStyle = C.dim; g.fillRect(X(a), 208, X(b) - X(a) - 1, 2); g.fillStyle = C.text; g.fillText(s, (X(a) + X(b)) / 2, 224); });
+      g.globalAlpha = 1; g.textAlign = "left"; const q = ease(part(p, .46, .6));
+      if (q > 0){ g.fillStyle = C.text; g.fillRect(X(AT) - 1, 40, 2, 160 * q); }
+      const gap = k * 4; A.textContent = on ? "先去森林砍一點木頭" : "先去森林砍一點木頭 天快黑了"; A.style.cssText = `left:${X(.03)}px;width:${X(on ? AT : .97) - X(.03) - gap}px;top:48px`;
+      B.textContent = "天快黑了"; B.style.cssText = `left:${X(AT) + gap}px;width:${X(.97) - X(AT) - gap}px;top:48px;opacity:${on ? 1 : 0}`; ph.style.left = X(HEAD) - 1 + "px";
+    };
+  },
+  imp(el){
+    const ol = $("ol", el), toast = $(".toast", el), ok = $(".toast span:last-child", el), file = $(".file", el), cur = $(".cur", el);
+    const OLD = [["0:00", "哈囉大家好"], ["0:02", "今天要來改一棟房子"], ["0:04", "先去森林看一點木頭"]], NEW = [["0:00", "哈囉大家好"], ["0:02", "今天要來蓋一棟新的房子"], ["0:04", "先去森林砍一點木頭"]]; let now = null;
+    const fill = L => { if (now === L) return; now = L; ol.replaceChildren(...L.map(([a, b]) => { const li = document.createElement("li"), t = document.createElement("b"); t.textContent = a; li.append(t, b); return li; })); };
+    return p => {
+      const w = el.clientWidth, h = el.clientHeight, m = ease(part(p, .06, .3)), gone = part(p, .32, .4), up = out(part(p, .4, .52)), k = ease(part(p, .54, .72)), sw = part(p, .78, .92), fx = lerp(w * .78, w * .4, m), fy = lerp(h * .8, 64, m);
+      fill(sw > .5 ? NEW : OLD); ol.style.opacity = (1 - .7 * Math.sin(sw * Math.PI)).toFixed(3);
+      place(file, fx + 10, fy + 14, 1 - .2 * gone); show(file, part(p, .02, .08) * (1 - gone));
+      toast.style.transform = `translateY(${((1 - up) * 60).toFixed(1)}px)`; show(toast, up); ok.style.scale = p > .73 && p < .79 ? .95 : 1;
+      place(cur, lerp(fx, w - 64, k), lerp(fy, h - 46, k)); show(cur, part(p, .02, .08));
+    };
+  },
+  keys(el){
+    const k = $$(".kbd", el)[1], cur = $(".cur", el);
+    return p => {
+      const a = ease(part(p, .15, .42)), rec = p > .46 && p < .74, done = p >= .74, s = rec ? "請按新的按鍵…" : done ? "Ctrl+K" : "S"; if (k.textContent !== s) k.textContent = s;
+      k.classList.toggle("rec", rec); const r = k.getBoundingClientRect(), o = el.getBoundingClientRect(); place(cur, lerp(o.width * .55, r.right - o.left - 8, a), lerp(o.height * .9, r.top - o.top + 18, a)); show(cur, part(p, .08, .16));
+    };
+  },
+  // 8 種常見樣式，和軟體裡的參數一樣
   sty(el){
-    const cap = $(".cap", el), sws = $(".sws", el), size = $("input", el); let mine = false, on = -1;
+    const cv = canvas($(".pv canvas", el)), pk = $(".pk", el), sws = $(".sws", el), size = $("input", el), sw = $(".sw button", el); let mine = false, on = 0, tint = -1, pop = true, since = -1, last = "";
     const cols = ["#2b7de9", "#f47b20", "#e5383b", "#8b5cf6", "#26a547"], names = ["藍色", "橘色", "紅色", "紫色", "綠色"];
-    const pick = i => { if (i === on) return; on = i; cap.style.setProperty("--c", cols[i]); $$("button", sws).forEach((b, k) => b.setAttribute("aria-pressed", k === i)); };
-    cols.forEach((c, i) => { const b = document.createElement("button"); b.type = "button"; b.style.setProperty("--k", c); b.setAttribute("aria-label", names[i]); b.onclick = () => { mine = true; pick(i); }; sws.append(b); });
-    size.oninput = () => { mine = true; cap.style.fontSize = size.value + "rem"; }; pick(0);
-    return p => { if (mine) return;  // 訪客自己調過之後，捲動就不再改它
-      pick(Math.min(4, Math.floor(part(p, .2, .95) * 5))); const s = 1.7 + 1.0 * Math.sin(part(p, .1, .95) * Math.PI * .8); size.value = s; cap.style.fontSize = s + "rem"; };
+    const draw = (s = 1) => { const {g, w, h} = cv; if (!w) return; g.clearRect(0, 0, w, h); caption(g, "完蛋了快跑！", w / 2, h * .88, h * size.value / 100, tint < 0 ? LOOKS[on] : {...LOOKS[on], color: cols[tint]}, s, w * .96); };
+    const hop = () => { if (!pop || still) return draw(); since = performance.now(); (function f(){ const t = (performance.now() - since) / 1000; draw(popScale(t)); if (t < .1) requestAnimationFrame(f); })(); };
+    const mark = () => { $$("button", pk).forEach((b, i) => b.setAttribute("aria-pressed", i === on)); $$("button", sws).forEach((b, i) => b.setAttribute("aria-pressed", i === tint)); };
+    const pick = i => { if (i === on && tint < 0) return hop(); on = i; tint = -1; mark(); hop(); };
+    const thumbs = LOOKS.map((st, i) => { const b = document.createElement("button"), box = document.createElement("i"), c = document.createElement("canvas"); b.type = "button"; box.append(c); b.append(box, st.name); b.onclick = () => { mine = true; pick(i); }; pk.append(b); return canvas(c); });
+    cols.forEach((c, i) => { const b = document.createElement("button"); b.type = "button"; b.style.setProperty("--k", c); b.setAttribute("aria-label", names[i]); b.onclick = () => { mine = true; tint = i; mark(); draw(); }; sws.append(b); });
+    size.oninput = () => { mine = true; draw(); }; sw.onclick = () => { mine = true; pop = !pop; sw.setAttribute("aria-checked", pop); if (pop) hop(); }; mark();
+    return p => {
+      const key = `${cv.w}|${thumbs[0].w}|${fontsReady}`; if (key !== last){ last = key; draw(); thumbs.forEach((c, i) => { if (c.w){ c.g.clearRect(0, 0, c.w, c.h); caption(c.g, "字幕", c.w / 2, c.h * .5 + 9, 24, LOOKS[i]); } }); }
+      if (mine) return; const i = [6, 7, 0, 1, 2, 3, 5, 4][Math.min(7, Math.floor(part(p, .1, .95) * 8))]; if (i !== on) pick(i);  // 訪客自己按過之後，就不再自動換
+    };
+  },
+  pr(el){
+    const cv = canvas($("canvas", el)), file = $(".file", el), cur = $(".cur", el), A = LOOKS[0], B = {...BASE, color: "#f47b20", stroke: 1.15, solid: .9, solidC: "#7a3200", stroke2: 0, fillC: "#fff6d8"};
+    return p => {
+      const {g, w, h} = cv; if (!w) return; const m = ease(part(p, .1, .46)), gone = part(p, .5, .6), on = p > .56, x = lerp(w * .62, w * .28, m), y = lerp(h * .8, h * .52, m);
+      g.clearRect(0, 0, w, h); caption(g, "完蛋了快跑！", w / 2, h / 2 + 15, w < 400 ? 40 : 44, on ? B : A, 1 + .1 * Math.sin(part(p, .56, .68) * Math.PI), w - 32);
+      place(file, x + 10, y + 14, 1 - .2 * gone); show(file, part(p, .03, .1) * (1 - gone)); place(cur, x, y); show(cur, part(p, .03, .1) * (1 - part(p, .7, .8)));
+    };
+  },
+  fonts(el){
+    const list = $$("[data-n]", el), pct = document.createElement("small"), ORDER = [0, 4, 5]; let asked = false;
+    return p => {
+      if (!asked){ asked = true; fetch("fonts/names.json?v=58713c85").then(r => r.ok ? r.json() : {}).then(d => list.forEach(x => { const f = d[x.dataset.n]; if (f) $("span", x).outerHTML = `<svg viewBox="0 0 ${f.w} 112" fill="currentColor" role="img" aria-label="${$("span", x).textContent}"><path d="${f.d}"/></svg>`; })).catch(() => {}); }
+      const q = part(p, .1, .95) * ORDER.length, i = Math.min(ORDER.length - 1, Math.floor(q)), on = list[ORDER[i]], k = part(q - i, .1, .75); list.forEach(x => x.classList.toggle("on", x === on)); on.append(pct); pct.textContent = k < 1 ? `${Math.round(k * 100)}%` : "已下載";
+    };
   },
   out(el){
     const cards = $$(".out", el), order = [-1, 1, 0];
@@ -223,12 +360,18 @@ const FEATURES = {
       cards.forEach((c, i) => c.style.transform = `translate(${(order[i] * gap * k).toFixed(1)}px,0) rotate(${(order[i] * 4 * (1 - k)).toFixed(2)}deg)`); };
   },
 };
-const feats = $$("[data-f]").filter(card => FEATURES[card.dataset.f]).map(card => {
-  const el = $(".demo", card), run = FEATURES[card.dataset.f](el); let p = 0, last = -1;
+// 每一格：[演幾秒, 演完停幾秒, 重來時要不要淡出, 關掉動畫的人看到哪裡]
+const PLAYS = {drag: [5, 1.8, 1], cut: [5, 1.8, 1], duo: [8, .2, 1, .77], lex: [6, 1.8, 1], spl: [7.5, 0, 0], split: [5, 2, 1], imp: [7, 1.8, 1], keys: [5, 1.8, 1], sty: [14, 0, 0], pr: [5, 1.8, 1], fonts: [9, .8, 0], out: [3, 2.6, 1]};
+const feats = $$("[data-f]").filter(card => FEATURES[card.dataset.f]).map((card, n) => {
+  const el = $(".demo", card), run = FEATURES[card.dataset.f](el), [LEN, HOLD, FADE, REST = .95] = PLAYS[card.dataset.f], F = FADE ? .3 : 0, LAG = n % 2 * .7;
+  let c = -LAG, last = -1, go = false, hold = false, again = false; const veil = document.createElement("i"); veil.className = "veil"; if (F) el.append(veil);
+  // 看得到三分之一才開始演，整格離開畫面就回到開頭
+  new IntersectionObserver(es => { const e = es.at(-1); if (!e.isIntersecting){ go = again = false; c = -LAG; } else if (e.intersectionRatio >= .33) go = true; }, {threshold: [0, .33], rootMargin: "0px 0px -52px 0px"}).observe(el);
+  if ($("button", el)){ for (const [k, v] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) el.addEventListener(k, () => hold = v); }  // 可以按的：滑鼠在上面時先停著
   return {root: el, step(dt){
-    const r = el.getBoundingClientRect(), vh = innerHeight, to = still ? .95 : part(r.top + r.height * .4, vh * .92, vh * .4);
-    p += (to - p) * (still ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(to - p) < .0005) p = to;
-    if (p !== last || el.dataset.w !== String(el.clientWidth)){ last = p; el.dataset.w = el.clientWidth; run(p); requestAnimationFrame(() => run(p)); }
+    if (go && !hold && !still) c += dt; if (c >= LEN + HOLD + F){ c = 0; again = true; }
+    const p = still ? REST : clamp(c / LEN); if (F) show(veil, still ? 0 : Math.max(part(c, LEN + HOLD, LEN + HOLD + F), again ? 1 - part(c, 0, F) : 0));
+    if (el.dataset.w !== String(el.clientWidth)){ el.dataset.w = el.clientWidth; last = p; run(p); requestAnimationFrame(() => run(p)); } else if (p !== last){ last = p; run(p); }
   }};
 });
 
@@ -249,7 +392,7 @@ const nav = (() => {
 // ================= 進場、主迴圈 =================
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); seen.unobserve(e.target); } }), {rootMargin: "0px 0px -8% 0px"});
 $$(".rise").forEach(el => seen.observe(el));
-const live = new Set(), parts = [hero, how, ...feats], near = new IntersectionObserver(es => es.forEach(e => { const p = parts.find(x => x.root === e.target); e.isIntersecting ? live.add(p) : live.delete(p); }), {rootMargin: "120px"});
+const live = new Set(), parts = [hero, how, gen, ...feats].filter(Boolean), near = new IntersectionObserver(es => es.forEach(e => { const p = parts.find(x => x.root === e.target); e.isIntersecting ? live.add(p) : live.delete(p); }), {rootMargin: "120px"});
 parts.forEach(p => near.observe(p.root));
 let before = 0;
 requestAnimationFrame(function loop(ts){
@@ -264,5 +407,6 @@ fetch("https://api.github.com/repos/ItsFauzh/subtitle-tool/releases?per_page=100
   const d = list[0], f = d && exe(d); if (!f) return;
   $("[data-count]").textContent = `已下載 ${list.reduce((n, r) => n + exe(r).download_count, 0).toLocaleString("zh-TW")} 次`;
   $$("[data-dl]").forEach(a => a.href = f.browser_download_url);
-  $("[data-ver]").textContent = `目前版本 ${d.tag_name.replace(/^v/, "")}，安裝檔 ${Math.round(f.size / 1048576)} MB。`;
+  const a = $("[data-new]"); a.href = d.html_url; a.hidden = false;
+  $("[data-ver]").innerHTML = `<span>目前版本 ${d.tag_name.replace(/^v/, "").replace(/[^\w.-]/g, "")}，</span><span>安裝檔 ${Math.round(f.size / 1048576)} MB。</span>`;
 }).catch(() => {});
