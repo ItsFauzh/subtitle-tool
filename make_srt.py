@@ -221,12 +221,25 @@ class ToTraditional:
         return done
 
 
-def taiwan_words(text, convert=OpenCC("s2twp").convert, back=OpenCC("t2s").convert):
-    """詞彙換成台灣用語（軟件 → 軟體）。只換詞，不動本來就對的字（只要、干擾）。"""
+def script_text(text):
+    """逐字稿先變成和字幕一樣的寫法：簡體的稿子不能把聽對的繁體字換成簡體。一行一行轉，行數不會變。"""
+    to_trad = ToTraditional()
+    to_trad(text)  # 先看過整份，才知道是不是簡體
+    lines = [(line, to_trad(line)) for line in text.split("\n")]
+    return "\n".join(new if len(new) == len(old) else old for old, new in lines).replace("甚麼", "什麼")
+
+
+def taiwan_words(text, wrote=lambda *_: False, convert=OpenCC("s2twp").convert, back=OpenCC("t2s").convert):
+    """
+    詞彙換成台灣用語（軟件 → 軟體）。只換詞，不動本來就對的字（只要、干擾）。
+    wrote(原本的, 換成的)：逐字稿裡就是這樣寫的話不換。
+    """
     out, done = convert(text), []
     for op, a, b, c, d in SequenceMatcher(None, text, out, autojunk=False).get_opcodes():
-        if op == "replace" and b - a == d - c:
+        if op == "replace" and b - a == d - c and not wrote(text[max(0, a - 1):b + 1], out[max(0, c - 1):d + 1]):
             done += [x if back(x) == back(y) else y for x, y in zip(text[a:b], out[c:d])]
+        elif op != "equal" and wrote(text[max(0, a - 1):b + 1], out[max(0, c - 1):d + 1]):
+            done.append(text[a:b])
         else:
             done.append(out[c:d])
     return "".join(done)
@@ -503,9 +516,11 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         lex = lexicon.load()
     to_trad = ToTraditional()
     minecraft = "minecraft" in lex["presets"]
-    script = Script(script, minecraft) if script.strip() else None
-    fixes = lexicon.make_fixer(lex["fixes"], lexicon.CASES[upper])
-    fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
+    script = Script(script_text(script), minecraft) if script.strip() else None
+    minecraft = script.minecraft if script else minecraft  # 稿子不是在講麥塊：不套麥塊用詞
+    wrote = script.wrote if script else lambda *_: False  # 稿子本來就這樣寫的，後面這兩步也不能改
+    fixes = lexicon.make_fixer([p for p in lex["fixes"] if not wrote(*p)], lexicon.CASES[upper])
+    fix = (lambda s: fixes(taiwan_words(s, wrote))) if taiwan_phrases else fixes
     all_words = lexicon.all_words(lex, parse_vocab(vocab))
     add_words(all_words)  # 斷句時不要切開詞庫裡的詞
     if minecraft:
@@ -566,7 +581,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     def corrected(words, listen=listen):
         """換掉聽錯的麥塊名詞；出問題的話就用原本的，不能讓辨識停下來。"""
         try:
-            return mcwords.correct(words, listen, add_words)
+            return mcwords.correct(words, listen, add_words, *([script.allows] if script else []))
         except Exception:  # noqa: BLE001
             return words
 
@@ -599,7 +614,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
         yield from realigner.flush()
 
     def lines(source, voice, breaks=None):
-        realigner = Realigner(voice)
+        realigner = Realigner(voice, exact=breaks is not None)
         builder = (LineBuilder(max_chars, fix, breaks, solo=True) if split == "solo"
                    else FlowBuilder(max_chars, fix, breaks))
         for words in aligned(forward(source), realigner):
@@ -664,7 +679,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
             timed, breaks = smart.finish(
                 tokens, lambda f: report("智慧斷句中", REC_SHARE + (1 - REC_SHARE) * f, f), should_stop, sure)
             timed = [trimmed.restore(words, voice, rough) for words, rough in zip(timed, smart.heard)]
-            better = list(polish(lines(timed, voice, settle_breaks(tokens, breaks)), voice))
+            better = list(polish(lines(timed, voice, settle_breaks(tokens, breaks)), voice, True))
         except InterruptedError:
             return
         except Exception as e:  # noqa: BLE001  智慧斷句失敗不能讓辨識好的字幕不見

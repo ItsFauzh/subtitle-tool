@@ -215,10 +215,11 @@ def _plain(text):
     return re.sub(r"[\W_]+", "", text.replace("台", "臺"))
 
 
-def correct(words, listen, learn=lambda terms: None):
+def correct(words, listen, learn=lambda terms: None, allows=lambda text, a, b, term: True):
     """
     修正一句話。words：[(文字, 開始, 結束), ...]（繁體）。
     listen(開始秒, 結束秒, 提示的詞) → 重新聽一次的文字；learn(詞)：告訴斷詞字典這些詞不要切開。
+    allows(整句, 開始, 結束, 詞)：有逐字稿的時候，稿子同不同意這裡換成這個詞。
     """
     direct = _tables()[2]
     text = "".join(w for w, _, _ in words)
@@ -227,13 +228,14 @@ def correct(words, listen, learn=lambda terms: None):
         for m in re.finditer(re.escape(wrong), text):
             a, b = m.span()
             whole = a in edges and b in edges  # 「裝滿冰塊」裡的「滿冰」不是「蠻兵」
-            if (whole or len(wrong) > 2) and not _overlap(spots, a, b):
+            if (whole or len(wrong) > 2 and not _cuts_word(text, edges, a, b)) and not _overlap(spots, a, b) and \
+                    allows(text, a, b, direct[wrong]):
                 spots.append((a, b, direct[wrong]))
     if spots:
         words = _swap(words, spots)
         text = "".join(w for w, _, _ in words)
 
-    found = suspects(text)
+    found = [x for x in suspects(text) if allows(text, *x[1:])]
     if found:
         hints = list(dict.fromkeys(term for *_, term in found))[:HINTS]
         heard = _plain(listen(words[0][1], words[-1][2], hints))
@@ -249,6 +251,16 @@ def correct(words, listen, learn=lambda terms: None):
             words = _swap(words, spots)
     learn([str(w) for w, _, _ in words if isinstance(w, Fixed)])
     return words
+
+
+def _cuts_word(text, edges, a, b):
+    """頭或尾切在一個平常的詞中間：「很相似目前」裡的「相似目」不是「相思木」。"""
+    for p in (a, b):
+        if p not in edges:
+            lo, hi = max(e for e in edges if e < p), min(e for e in edges if e > p)
+            if hi - lo > 1 and _ordinary(text[lo:hi]):
+                return True
+    return False
 
 
 def _overlap(spots, a, b):

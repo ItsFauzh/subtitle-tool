@@ -7,15 +7,17 @@
   3. 整段聽爛的（中間好幾個字都和稿子不一樣）：不給提示再聽一次，說法變了表示沒聽清楚，才用稿子的
   4. 多講、少講、換句話說的地方都照實際講的，稿子有但是沒講的不會出現
   5. 本來就聽對的麥塊用詞不動：稿子可能是別的軟體聽出來的 SRT，裡面也有錯字（絲綢鎬 → 絲綢稿）
-  6. 沒把握的改動再比對一次聲音：換成稿子的字以後明顯更不像，就照原本聽到的（再來幾個 → 再再幾個）
+  6. 聽到的和稿子寫的已經一樣：誰都不能改，麥塊用詞的修正也不行（稿子 → 鎬子）
+  7. 每個改動都再比對一次聲音，臨場講的詞和稿子不一樣很常見：換成稿子的字以後明顯更不像，就照原本聽到的（再來幾個 → 再再幾個）
 """
 
 import re
 from collections import Counter, defaultdict
+from itertools import accumulate
 
 import jieba
 
-from mcwords import FUNC, Fixed, _far, _ordinary, _protected, _swap, _word_edges
+from mcwords import FUNC, Fixed, _far, _ordinary, _protected, _swap, _t2s, _word_edges, names
 
 SAME, LIKE = 0.3, 0.68   # 讀音差多少以內：直接換、要再聽一次才換
 HOMO = 0.06              # 讀音一樣（聲調可以不同）
@@ -25,7 +27,7 @@ SOUND = set("啊阿哎唉欸誒喔哦噢哼亨嗯恩呃吧嘛耶呀啦哈嘿呵�
 SAME_MAN = set("他她它牠祂")  # 聲音一模一樣，照稿子寫的
 TOOLS = set("劍鎬斧鍬鋤弓弩箭")  # 一個字的麥塊東西
 # 換上稿子的字以後，這段聲音的分數最多可以掉多少（分數是模型給的，越負越不像）：
-DROP, DROP_LOST = 5.5, 10  # 換一兩個字、整段聽爛
+DROP, DROP_LOST, DROP_NAME = 4.8, 10, 13  # 換一兩個字、整段聽爛、自己寫的稿子裡字典沒有的詞（名字、諧音）
 
 
 def _cjk(c):
@@ -38,7 +40,7 @@ def _key(text):
 
 class Script:
     def __init__(self, text, minecraft=False):
-        self.minecraft = minecraft
+        self.minecraft = minecraft and self._about_minecraft(text)
         self.rough = not re.search("[，。！？、,!?]", text)  # 沒有標點：多半是別的軟體聽出來的字幕，裡面也會有錯字
         lines = []
         for line in text.replace("\r", "").split("\n"):
@@ -52,7 +54,21 @@ class Script:
             self.pairs[self.text[i:i + 2]].append(i)
         # 稿子裡講過兩次以上、平常不會講的詞，多半是名字
         words = Counter(w for line in lines for w in jieba.cut(line) if 2 <= len(w) <= 4 and all(map(_cjk, w)))
+        self.rare = set()  # 自己寫的稿子裡，第幾個字是字典沒有的詞
+        for line, at in zip([] if self.rough else lines, accumulate(map(len, lines), initial=0)):
+            for w in jieba.cut(_t2s.convert(line)):
+                if len(w) > 1 and not jieba.dt.FREQ.get(w):
+                    self.rare.update(range(at, at + len(w)))
+                at += len(w)
         self.names = [w for w, n in words.items() if n > 1 and not _ordinary(w) and not self._plain(w)]
+
+    @staticmethod
+    def _about_minecraft(text):
+        """稿子夠長、卻幾乎沒有麥塊才有的詞：這支影片不是在講麥塊，不要套麥塊用詞。"""
+        text = text.replace("台", "臺")
+        if len(_key(text)) < 200:
+            return True
+        return sum(w in text and not _ordinary(w) for w in names() if len(w) > 1) >= 2
 
     def __bool__(self):
         return len(self.text) >= 2
@@ -111,6 +127,33 @@ class Script:
         heard = _key(text)
         return self._find(heard)[0] if len(heard) >= 3 else 0
 
+    def wrote(self, old, new):
+        """
+        自動修正、臺灣用語想把 old 換成 new：使用者自己寫的稿子裡就是寫 old 的話，不要換。
+        （沒有標點的稿子多半是別的軟體聽出來的，不能當作使用者的意思。）
+        """
+        old, new = _key(old), _key(new)
+        return not self.rough and bool(old) and old in (self.text.replace(new, "\n") if old in new else self.text)
+
+    def allows(self, text, a, b, term):
+        """
+        麥塊用詞的修正想把 text 的第 a～b 個字換成 term，稿子同不同意。
+        稿子對得到這個地方的話：已經一樣的不准換；使用者自己寫的稿子，這裡有寫 term 才換。對不到就照原本的規則。
+        """
+        heard = _key(text)
+        i, j = len(_key(text[:a])), len(_key(text[:b]))
+        good, pairs = self._find(heard) if len(heard) >= 2 else (0, [])
+        if good < MATCH:
+            return True
+        same = {y: x for x, y in pairs if heard[y] == self.text[x]}
+        left, right = max((y for y in same if y < i), default=None), min((y for y in same if y >= j), default=None)
+        lo = pairs[0][0] if left is None else same[left] + i - left
+        hi = pairs[-1][0] + 1 if right is None else same[right] - (right - j)
+        wrote = self.text[max(0, lo):max(0, hi)]
+        if wrote == heard[i:j]:  # 稿子也這樣寫。別的軟體聽出來的稿子可能錯得一樣（絲綢稿），平常的詞才算數
+            return self.rough and not _ordinary(wrote)
+        return self.rough or _key(term) in self.text[max(0, lo - 2):hi + 2]
+
     def correct(self, words, listen, score=None):
         """
         修正一句話。words：[(文字, 開始, 結束), ...]。listen(開始秒, 結束秒, 提示) → 重新聽一次的文字。
@@ -144,8 +187,9 @@ class Script:
                 small = any(heard[j] in FUNC or self.text[i] in FUNC for i, j in run)  # 「是、的、這」換錯意思就變了
                 want = "".join(self.text[i] for i, j in run)
                 if max(far) <= (HOMO if small else SAME):
-                    if not self.rough or all(heard[j] in SAME_MAN for i, j in run) or \
-                            fits(run[0][1], run[-1][1] + 1, want, DROP):
+                    name = any(i in self.rare for i, j in run)
+                    if all(heard[j] in SAME_MAN for i, j in run) or \
+                            fits(run[0][1], run[-1][1] + 1, want, DROP_NAME if name else DROP):
                         new.update({j: self.text[i] for i, j in run})
                 elif len(run) <= 3 and sum(far) / len(far) <= LIKE and len(heard) >= 4:
                     unsure.append(run)

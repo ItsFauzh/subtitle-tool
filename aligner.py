@@ -30,6 +30,9 @@ LATE, TAIL = 0.2, 0.6  # 字比有聲音的地方晚開始／早結束超過這�
 FOLLOW = {"了", "的", "們", "们"}  # 自己是一個詞的時候，一定跟著前面的字
 MIN_QUIET = 500        # 沒人講話超過這麼多毫秒，辨識前就剪掉
 OVER, HEARD = 0.25, 0.05  # 字超過剪接處這麼多秒，或後面有這麼多秒的人聲：是空白後面那句的字
+# 重新對過時間的字很準（差 0.1 秒以內）。開頭和結尾講得比較輕的時候，會被當成還沒有人講話，所以：
+SOFT_IN, SOFT_OUT = 0.45, 1.0  # 字比有聲音的地方早開始／晚結束這麼多秒以內，相信字的時間
+HALF = 0.45            # 要真的有聲音才算：至少到附近音量範圍的這裡（0 最安靜，1 最大聲）
 FAR = 0.8              # 重新對時間的時候，字移動超過這麼多秒就不可信（剪過的聲音裡沒有長的空白）
 
 
@@ -137,7 +140,17 @@ class Voice:
         """a 到 b 之間，真的有人講話的時間一共幾秒。"""
         return sum(min(q, b) - max(p, a) for p, q in self.between(a, b))
 
-    def dip(self, t, span=0.12):
+    def loud(self, a, b):
+        """a 到 b 之間夠大聲的地方 (開始, 結束)，沒有的話是 None。大不大聲是和前後 2 秒比。"""
+        i, j = max(0, round(a * 100)), round(b * 100)
+        near = self.db[max(0, i - 200):j + 200]
+        if j <= i or not near.size:
+            return None
+        lo, hi = np.percentile(near, 10), np.percentile(near, 90)
+        at = np.flatnonzero(self.db[i:j] >= lo + HALF * (hi - lo))
+        return ((i + int(at[0])) / 100, (i + int(at[-1]) + 1) / 100) if at.size >= 3 else None
+
+    def dip(self, t, span):
         """t 附近最安靜的時間點。"""
         c = int(round(t * 100))
         r = int(span * 100)
@@ -222,7 +235,9 @@ class Trimmed:
     @staticmethod
     def _far(words, rough):
         """重新對時間的時候，哪些字移動得太遠：同一個詞連講好幾次的時候常常對錯，那一串都用原本的時間。"""
-        move = [abs(s + e - s0 - e0) / 2 for (_, s, e), (_, s0, e0) in zip(words, rough)]
+        # 辨識模型常常把停頓後的第一個字拉長到前一句講完的地方（一個字 1.7 秒）：對到的時間在那個範圍裡面就不算遠
+        move = [max(s0 - (s + e) / 2, (s + e) / 2 - e0, 0.0) + min(e0 - s0, 0.4) / 2
+                for (_, s, e), (_, s0, e0) in zip(words, rough)]
         far = [m > FAR for m in move]
         for order in (range(1, len(far)), range(len(far) - 2, -1, -1)):
             for n in order:
@@ -324,10 +339,10 @@ def _split_cost(words):
     return cost
 
 
-def align(words, voice, lo=0.0, hi=1e9):
+def align(words, voice, lo=0.0, hi=1e9, exact=False):
     """
     words：[(文字, 開始, 結束), ...]，回傳時間校正後的同樣格式。
-    lo、hi：前一句的結束、下一句的開始，不能超過。
+    lo、hi：前一句的結束、下一句的開始，不能超過。exact：這些時間重新對過了，很準。
     """
     words = [(w, float(s), float(e)) for w, s, e in words]
     n = len(words)
@@ -375,20 +390,47 @@ def align(words, voice, lo=0.0, hi=1e9):
                     cur[j], bk[j] = c, i
     if cost[-1][n] == inf:
         return words
-    out, j = [None] * n, n
+    out, j, parts = [None] * n, n, []
     for k in range(len(regions), 0, -1):
         i = back[k][j]
         if i < j:
             _fit(words, weight, i, j, regions[k - 1], out)
+            parts.append((i, j))
         j = i
+    if exact:
+        _soften(words, parts[::-1], out, voice, lo, hi)
     return out
+
+
+def _soften(words, parts, out, voice, lo, hi):
+    """
+    每一段開頭和結尾講得比較輕的字：字的時間說有在講、那裡也真的有聲音的話，放回來。
+    parts：每一段是第幾個到第幾個字。
+    """
+    for i, j in parts:
+        text, s, e = out[i]
+        first = max(words[i][1], lo, words[i - 1][2] if i else lo)
+        if 0 < s - first <= SOFT_IN:
+            heard = voice.loud(first, s)
+            if heard:
+                s = max(first, heard[0] - 0.03)
+                if i and out[i - 1][2] > s:  # 前一句的尾巴讓出來
+                    out[i - 1] = (out[i - 1][0], min(out[i - 1][1], s), s)
+                out[i] = (text, s, e)
+        text, s, e = out[j - 1]
+        last = min(words[j - 1][2], out[j][1] if j < len(out) else hi)
+        if 0 < last - e <= SOFT_OUT:
+            heard = voice.loud(e, last)
+            if heard:
+                out[j - 1] = (text, s, heard[1])
 
 
 class Realigner:
     """一邊辨識一邊校正：收集幾句話，遇到停頓就把這一批對到聲音上。"""
 
-    def __init__(self, voice):
-        self.voice = voice if isinstance(voice, Voice) else Voice(voice)
+    def __init__(self, voice, exact=False):
+        """exact：字的時間重新對過了（見 align）。"""
+        self.voice, self.exact = voice if isinstance(voice, Voice) else Voice(voice), exact
         self.batch = []   # 還沒校正的句子，每句是 [(文字, 開始, 結束), ...]
         self.last = 0.0   # 已經輸出到幾秒
 
@@ -396,7 +438,8 @@ class Realigner:
         """加入一句，回傳已經校正好的句子。"""
         out = []
         if self.batch and (words[0][1] - self.batch[-1][-1][2] >= 0.6 or sum(map(len, self.batch)) >= 60):
-            out = self.flush(words[0][1] + 0.3)
+            # 時間很準的話，這一批只能到下一句開始為止：多留 0.3 秒的話，連著講的下一句就會晚 0.3 秒
+            out = self.flush(words[0][1] + (0 if self.exact else 0.3))
         self.batch.append(words)
         return out
 
@@ -404,7 +447,7 @@ class Realigner:
         batch, self.batch = self.batch, []
         if not batch:
             return []
-        words = align([w for s in batch for w in s], self.voice, self.last, hi)
+        words = align([w for s in batch for w in s], self.voice, self.last, hi, self.exact)
         self.last = max(self.last, words[-1][2])
         out, i = [], 0
         for s in batch:
@@ -413,16 +456,17 @@ class Realigner:
         return out
 
 
+DIP, DIP_EXACT = 0.12, 0.06  # 兩句連著講的時候，在多近的地方找最安靜的點切開
 LEAD, HOLD = 0.06, 0.2      # 字幕比聲音早一點點出現、講完多留一下，看起來才自然
 JOIN = 0.3                  # 兩句的空檔比這個短就接起來，不要閃一下
 MIN_SHOW = 0.6              # 一句最少顯示多久（後面有空檔的話）
 SOLO_SHOW, SOLO_LATE = 0.4, 0.3  # 單獨的語助詞（哇、欸）最少顯示多久；為了這個，下一句最多可以晚幾秒出現
 
 
-def polish(lines, voice):
-    """最後調整每句顯示的時間。lines 是產生器，一句一句進來。"""
+def polish(lines, voice, exact=False):
+    """最後調整每句顯示的時間。lines 是產生器，一句一句進來。exact：時間重新對過了（見 align）。"""
     prev = None
-    for line in _timed(lines, voice):
+    for line in _timed(lines, voice, DIP_EXACT if exact else DIP):
         if prev is not None:
             if prev.pop("alone", False):
                 _linger(prev, line)
@@ -433,14 +477,14 @@ def polish(lines, voice):
         yield _rounded(prev)
 
 
-def _timed(lines, voice):
+def _timed(lines, voice, span):
     prev = None
     for line in lines:
         line = dict(line)
         if prev is not None:
             gap = line["start"] - prev["end"]
             if gap < 0.03:  # 連著講的：切在兩個字中間最安靜的地方
-                cut = voice.dip(line["start"])
+                cut = voice.dip(line["start"], span)
                 if prev["start"] + 0.2 < cut < line["end"] - 0.2:
                     prev["end"] = line["start"] = cut
             else:
