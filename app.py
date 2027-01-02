@@ -380,6 +380,7 @@ class Job:
             self._save_srt(path, lines)
             projects.save_speakers(path, speakers, lines)
             projects.save_fixed(path, lines)
+            projects.save_styles(path, lines)
 
         # 後面的人先在背景讀好、找出哪裡有人講話（只用 CPU），輪到的時候就不用等
         files = [speakers[k]["path"] or path for k in only]
@@ -504,6 +505,7 @@ class Job:
                     self._save_srt(path, self.lines)
                     projects.save_speakers(path, [], self.lines)
                     projects.save_fixed(path, self.lines)
+                    projects.save_styles(path, self.lines)
             if self.stop.is_set():
                 self.status = "stopped"
             else:
@@ -635,6 +637,7 @@ class Handler(BaseHTTPRequestHandler):
                 if srt:
                     lines = parse_srt(read_text(srt))
                     projects.load_fixed(path, lines)
+                    projects.load_styles(path, lines)
                     return self._json({"speakers": projects.load_speakers(path, lines),
                                        "lines": lines, "file": str(srt), "spare": spare})
                 return self._json({"lines": [], "speakers": [], "file": None})
@@ -743,7 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                 if any(not 0 <= i < len(speakers) for i in only):
                     return self._error("音軌設定不對")
                 keep = [{"start": float(x["start"]), "end": float(x["end"]), "text": str(x["text"]),
-                         "spk": int(x.get("spk") or 0), "fixed": projects.clean_fixed(x.get("fixed"))}
+                         "spk": int(x.get("spk") or 0), "fixed": projects.clean_fixed(x.get("fixed")),
+                         "st": projects.clean_style(x.get("st"))}
                         for x in data.get("keep") or []]
                 for s in (speakers[i] for i in only):
                     if s["path"] and not Path(s["path"]).is_file():
@@ -861,6 +865,7 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("video"):  # 也記下每句是誰講的
                     projects.save_speakers(data["video"], clean_speakers(data.get("speakers")), data["lines"])
                     projects.save_fixed(data["video"], data["lines"])
+                    projects.save_styles(data["video"], data["lines"])
                 return self._json({"ok": True, "file": path, "spare": spare})
             if url.path == "/api/export_each":
                 # 每個人各存一個 SRT；已經有同名的檔案就先問，不直接蓋掉

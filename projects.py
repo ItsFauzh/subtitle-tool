@@ -7,6 +7,7 @@
   speakers/*.srt       影片旁邊存不進去時，字幕的備用位置
   speakers/*.json      多人分軌：有哪些人、每句是誰講的（SRT 檔本身記不了這個）
   speakers/*.fixed.json   哪幾句自動換過麥塊名詞、原本是什麼字
+  speakers/*.style.json   哪幾句單獨改過字幕樣式、改了什麼
   speakers/*.tracks.json  時間軸上的音軌：名稱、顏色、拖進來的聲音檔和位置
   speakers/*.premiere.json  這支影片選了哪個 Premiere 專案，和專案裡的剪接點
 """
@@ -223,6 +224,10 @@ def fixed_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.fixed.json"
 
 
+def style_file(video):
+    return SPEAKER_DIR / f"{project_id(video)}.style.json"
+
+
 def cuts_file(video):
     return SPEAKER_DIR / f"{project_id(video)}.premiere.json"
 
@@ -233,7 +238,7 @@ def script_file(video):
 
 def setting_files(video):
     """軟體替這支影片記的設定（不包含字幕）。"""
-    return [which(video) for which in (speaker_file, tracks_file, fixed_file, cuts_file, script_file)]
+    return [which(video) for which in (speaker_file, tracks_file, fixed_file, style_file, cuts_file, script_file)]
 
 
 def load_script(video):
@@ -328,8 +333,10 @@ def clean_fixed(items):
 
 
 def save_fixed(video, lines):
-    f = fixed_file(video)
-    data = [[*_key(x), clean_fixed(x["fixed"])] for x in lines if x.get("fixed")]
+    _save_rows(fixed_file(video), [[*_key(x), clean_fixed(x["fixed"])] for x in lines if x.get("fixed")])
+
+
+def _save_rows(f, data):
     if not data and not f.exists():
         return
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -348,6 +355,37 @@ def load_fixed(video, lines):
         s, _, t = _key(x)
         if (s, t) in saved:
             x["fixed"] = clean_fixed(saved[s, t])
+
+
+# ---------------- 單獨改過樣式的字幕 ----------------
+def clean_style(st):
+    """只留看得懂的：{look: {外觀和顏色}, font, size, pos, x, anim}。沒有東西就是 None。"""
+    def plain(v):
+        return v is None or isinstance(v, (int, float)) or isinstance(v, str) and len(v) < 200
+    if not isinstance(st, dict):
+        return None
+    out = {k: st[k] for k in ("font", "size", "pos", "x", "anim") if st.get(k) is not None and plain(st[k])}
+    if isinstance(st.get("look"), dict):
+        out["look"] = {str(k): v for k, v in list(st["look"].items())[:40] if plain(v)}
+    return out or None
+
+
+def save_styles(video, lines):
+    _save_rows(style_file(video), [[*_key(x), st] for x in lines if (st := clean_style(x.get("st")))])
+
+
+def load_styles(video, lines):
+    """把單獨改過的樣式填回從 SRT 讀到的 lines。在別的軟體改過文字的話，用開始時間對。"""
+    try:
+        rows = [(s, t, clean_style(st)) for s, e, t, st in json.loads(style_file(video).read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        return
+    exact, by_start = {(s, t): st for s, t, st in rows}, {s: st for s, t, st in rows}
+    for x in lines:
+        s, _, t = _key(x)
+        st = exact.get((s, t)) or by_start.get(s)
+        if st:
+            x["st"] = st
 
 
 # ---------------- 縮圖 ----------------
