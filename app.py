@@ -155,6 +155,8 @@ def project_tracks(video):
                 ok = Path(path).is_file()
                 out.append({**s, "stream": stream, "exists": ok, "native": False,
                             "duration": probe_audio(path)["duration"] if ok else 0.0})
+    order = {k: i for i, k in enumerate(saved)}  # 使用者排的順序；沒排過的放後面
+    out.sort(key=lambda t: order.get(track_key(t), len(order)))
     return {"tracks": out, "duration": info["duration"]}
 
 
@@ -198,6 +200,7 @@ class Job:
         self.turn = 0  # 多人分軌：這次要辨識的人裡，正在辨識第幾個（從 0 開始）
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
+        self.once = False  # 重複的話（這裡 這裡 這裡）要不要合成一條
         self.download = None  # 正在下載模型的話，是它的進度（download.Meter）
         self.cuts = None  # 影片的剪接點（premiere.find 的結果），辨識的同時在背景找
         self.stop = threading.Event()
@@ -205,9 +208,9 @@ class Job:
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None, cuts=True):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None, cuts=True, once=False):
         self.reset()
-        self.looks = looks or {}
+        self.looks, self.once = looks or {}, once
         if cuts:
             self._find_cuts(path)
         self.status = "loading"
@@ -253,6 +256,17 @@ class Job:
         thread = threading.Thread(target=work, daemon=True)
         thread.start()
         self.cuts = thread, found
+
+    def _merge_repeats(self):
+        """使用者選了「合成一條」的話，重複的話只留一次。要在對齊剪接點之前做。"""
+        if not self.once:
+            return
+        import repeats
+        with self.lock:
+            lines = repeats.merge(self.lines)
+            if lines != self.lines:
+                self.lines = lines
+                self.rev += 1
 
     def _align_cuts(self):
         """字幕都好了：把頭尾對齊影片的剪接點。不是 Premiere 匯出、也沒選過剪輯專案的影片就什麼都不做。"""
@@ -371,6 +385,7 @@ class Job:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
             ready.clear()
+        self._merge_repeats()
         self._align_cuts()
         if self._worth_saving():
             with self.lock:
@@ -456,6 +471,7 @@ class Job:
                 return
             self._lines_from(model, path, taiwan, max_chars, vocab,
                              on_line=lambda: len(self.lines) % 20 or self._save_part(path))
+            self._merge_repeats()
             self._align_cuts()
             if self._worth_saving():
                 with self.lock:
@@ -514,6 +530,17 @@ def align_cuts(d):
     out = premiere.align(lines, got["cuts"])
     times = {(x["start"], x["end"], x["text"]) for x in lines}
     return {**got, "lines": out, "changed": sum((x["start"], x["end"], x["text"]) not in times for x in out)}
+
+
+def merge_repeats(d):
+    """重複的話合成一條：{"lines", "changed" 動到幾條, "example" [原本的, 變成的]}。只算好交給介面，不會存檔。"""
+    import repeats
+    lines = [{**x, "start": float(x["start"]), "end": float(x["end"]), "text": str(x["text"])} for x in d["lines"]]
+    out = repeats.merge(lines)
+    new = {(x.get("spk"), x["start"]): x["text"] for x in out}
+    was = [(x["text"], new.get((x.get("spk"), x["start"]))) for x in lines]  # None：併進前一條了
+    example = next(([a, b] for a, b in was if b is not None and a != b), None)
+    return {"lines": out, "changed": sum(a != b for a, b in was), "example": example}
 
 
 def safe_name(s):
@@ -692,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
                           {"split": "solo" if data.get("split") == "solo" else "flow", "upper": data.get("upper") if data.get("upper") in ("all", "first", "none") else "all",
                            "script": str(data.get("script") or "")[:MAX_SCRIPT]},
-                          bool(data.get("cuts", True)))
+                          bool(data.get("cuts", True)), data.get("repeat") == "once")
                 return self._json({"ok": True})
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
                 threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
@@ -737,6 +764,8 @@ class Handler(BaseHTTPRequestHandler):
                 if p.exists():
                     subprocess.Popen(f'explorer /select,"{p}"', creationflags=NO_WINDOW)  # 檔名有逗號也要有引號才不會開錯
                 return self._json({"ok": True})
+            if url.path == "/api/repeats":
+                return self._json(merge_repeats(data))
             if url.path == "/api/suggest_fix":
                 import lexicon
                 return self._json({"fix": lexicon.suggest_fix(str(data["old"]), str(data["new"]))})

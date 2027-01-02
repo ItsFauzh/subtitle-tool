@@ -131,30 +131,36 @@ def suggest_fix(old, new):
 
 
 _ENGLISH = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*(?:[ ,\-]+[A-Za-z]+(?:['’][A-Za-z]+)*)*")  # 連在一起的一段英文
-_I = re.compile(r"(?<![A-Za-z'’])i(?![A-Za-z])")  # 「我」永遠大寫：i、i'm
+_WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
 
 
-def capital_first(s, before=""):
+def capital_each(s, before=""):
     """
-    每一段英文只有第一個字母大寫：oh my god → Oh my god。before：s 前面的字，用來知道這段英文是不是接著前面的。
-    縮寫（TNT、PVP）和 iPhone 照原樣；整段都是大寫的話（OH MY GOD）會變回小寫。
+    每個英文字的第一個字母大寫：oh my god → Oh My God。before：s 前面的字，用來知道開頭是不是接著一個字的中間。
+    縮寫（TNT、PVP）和 iPhone 照原樣；整段都是大寫的話（OH MY GOD）會變成 Oh My God。
     """
-    def one(m):
+    def phrase(m):
         run = m.group()
-        words = re.findall(r"[A-Za-z'’]+", run)
-        if run.isupper() and (len(words) > 1 or len(run) > 4):
-            run = run.lower()
-        run = re.sub(r"(?i)\bok\b", "OK", _I.sub("I", run))
-        if re.match(r"[a-z]+[A-Z]", run):  # iPhone 這種本來就有自己的寫法
-            return run
-        inside = m.start() == 0 and re.search(r"[A-Za-z]$", before) or (
-            not s[:m.start()].strip() and re.search(r"[A-Za-z]\s*$", before))
-        return run if inside else run[0].upper() + run[1:]
+        loud = run.isupper() and (len(_WORD.findall(run)) > 1 or len(run) > 4)
 
-    return _ENGLISH.sub(one, s)
+        def one(w):
+            word = w.group()
+            if word.lower() == "ok":
+                return "OK"
+            if m.start() + w.start() == 0 and re.search(r"[A-Za-z]$", before):  # 接著前面那個字的後半
+                return word.lower() if loud else word
+            if re.match(r"[a-z]+[A-Z]", word):  # iPhone 這種本來就有自己的寫法
+                return word
+            if loud and re.search(r"[AEIOUY]", word):  # 沒有母音的是縮寫（TNT、NPC）
+                word = word.lower()
+            return word[0].upper() + word[1:]
+
+        return _WORD.sub(one, run)
+
+    return _ENGLISH.sub(phrase, s)
 
 
-CASES = {"all": lambda s, before="": s.upper(), "first": capital_first, "none": lambda s, before="": s}  # 英文大寫的三種選擇
+CASES = {"all": lambda s, before="": s.upper(), "first": capital_each, "none": lambda s, before="": s}  # 英文大寫的三種選擇
 
 
 def make_fixer(fixes, rest=CASES["none"]):

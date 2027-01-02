@@ -491,7 +491,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     失敗的話是 {"problem": 原因}，前面的字幕就是最後的結果。
     vocab：額外的常用詞彙。lex：詞庫（預設讀 lexicon.json），包含常用詞彙和自動修正。
     split：斷句方式。"flow" = 一口氣一句（「哇 這棟房子好大」）；"solo" = 句首的「哇、欸、ok」自己一句。
-    upper：英文大寫。"all" = 全部（OH MY GOD）；"first" = 只有開頭（Oh my god）；"none" = 照聽到的。
+    upper：英文大寫。"all" = 全部（OH MY GOD）；"first" = 每個字的開頭（Oh My God）；"none" = 照聽到的。
     report(階段名稱, 全部的進度 0~1, 這個階段的進度 0~1)：回報進度。should_stop()：使用者按了停止，還沒開始辨識的話會丟出 InterruptedError。
     script：逐字稿，用來修正聽錯的字（transcript.py）。
     on_cut(剛切好的幾句, 接下來還沒切的字)：智慧斷句做到哪裡，給進度視窗的動畫用。
