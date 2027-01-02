@@ -17,7 +17,7 @@ Windows 上的自動字幕產生器，做給台灣的 YouTuber 和剪輯師，�
     </picture>
   </a>
   &nbsp;
-  <a href="https://discord.gg/WtC6W2MTmz">
+  <a href="https://discord.gg/GPDdX3FaFK">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/readme/dc-dark.webp">
       <img src="docs/readme/dc-light.webp" height="48" alt="加入 Discord 群組">
@@ -109,7 +109,7 @@ Windows 上的自動字幕產生器，做給台灣的 YouTuber 和剪輯師，�
 
 ## 用起來怎麼樣？來群組聊聊
 
-有問題、哪裡怪怪的、還想要什麼功能，都可以在 [Discord 群組](https://discord.gg/WtC6W2MTmz)直接說。
+有問題、哪裡怪怪的、還想要什麼功能，都可以在 [Discord 群組](https://discord.gg/GPDdX3FaFK)直接說。
 
 ## 常見問題
 
