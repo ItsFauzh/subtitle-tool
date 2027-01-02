@@ -1025,7 +1025,14 @@ async function openPath(p){
     if (d.file) setSave(d.spare ? "已載入存在軟體裡的字幕" : "已載入 " + basename(d.file));
     renderList(); markSel(true, true); updateInfo(); draw(); ownFonts();
     if (S.lines.length !== proj.lines) saveProjState();
-  } catch (e) { toast("讀取字幕失敗：" + e.message, true); }
+  } catch (e) {  // 不能當成沒有字幕讓人繼續編輯：自動儲存會把原本的字幕蓋掉
+    await ready;
+    if (S.path !== p) return;
+    const items = await loadProjects();
+    if (S.path !== p) return;
+    await switchPage(() => { video.pause(); video.removeAttribute("src"); video.load(); showHome(items); });
+    return toast("讀不到這支影片的字幕，原本的檔案沒有動。請稍等一下再打開：" + e.message, true);
+  }
   if (S.path !== p) return;
   S.ready = true; updateImport();
   if (S.lines.length) api.post("/api/split/warm", {}).catch(() => {});  // 先準備好，按分割時才不用等

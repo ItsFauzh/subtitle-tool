@@ -25,6 +25,8 @@ from paths import DATA_DIR
 from srt_io import long_path, write_srt
 
 PROJ_FILE = DATA_DIR / "projects.json"
+BACKUP_FILE = DATA_DIR / "projects.bak.json"  # 清單壞掉時用這份
+BROKEN_FILE = DATA_DIR / "projects.broken.json"
 CACHE_DIR = DATA_DIR / ".cache"
 SPEAKER_DIR = DATA_DIR / "speakers"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -39,11 +41,34 @@ def project_id(path):
     return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:16]
 
 
+def _read(path):
+    """讀清單檔。沒有這個檔案是 None，內容壞掉是 ValueError，被別的程式鎖住是 RuntimeError。"""
+    for wait in (.1, .3, .6, None):
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return None
+        except OSError as e:  # 常常是防毒軟體正在看，等一下就好
+            if wait is None:
+                raise RuntimeError("專案清單暫時讀不到，請稍等一下再試") from e
+            time.sleep(wait)
+    if not isinstance(items, list):
+        raise ValueError("專案清單的內容不對")
+    return [p for p in items if isinstance(p, dict) and p.get("id") and p.get("video")]
+
+
 def _load():
+    """讀不到的時候不能當成沒有專案：存回去清單就只剩一個，其他專案的設定會被當成沒人要的清掉。"""
     try:
-        items = json.loads(PROJ_FILE.read_text(encoding="utf-8"))
-        return [p for p in items if isinstance(p, dict) and p.get("id") and p.get("video")]
-    except (OSError, ValueError):
+        items = _read(PROJ_FILE)
+        if items is not None:
+            return items
+    except ValueError:
+        shutil.copy2(PROJ_FILE, BROKEN_FILE)  # 壞掉的留著，cleanup.sweep 看到就不刪設定
+    try:
+        return _read(BACKUP_FILE) or []
+    except ValueError:
         return []
 
 
@@ -51,6 +76,10 @@ def _save(items):
     tmp = PROJ_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, PROJ_FILE)
+    try:
+        shutil.copy2(PROJ_FILE, BACKUP_FILE)
+    except OSError:  # 備份沒存到沒關係，下次再存
+        pass
 
 
 def list_projects():

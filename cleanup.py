@@ -101,6 +101,8 @@ def sweep():
         ids, videos = {p["id"] for p in items}, [p["video"] for p in items]
     except (OSError, ValueError, KeyError, TypeError):
         return  # 讀不到專案清單：不知道哪些還要用，什麼都不能刪
+    if projects.BROKEN_FILE.exists():  # 清單壞掉過，可能少了幾個專案：設定都留著
+        settings = []
     for f in settings + thumbs:
         if f.name.split(".")[0] not in ids:
             _delete(f)

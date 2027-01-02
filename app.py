@@ -74,7 +74,10 @@ WINDOW = None
 
 
 def log_error():
-    LOG_FILE.write_text(traceback.format_exc(), encoding="utf-8")
+    try:
+        LOG_FILE.write_text(traceback.format_exc(), encoding="utf-8")
+    except OSError:  # 硬碟滿了也寫不進去：不能因為這樣，後面的錯誤處理就沒做
+        pass
 
 
 # ---------------- 工具 ----------------

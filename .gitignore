@@ -5,6 +5,8 @@ __pycache__/
 
 # 使用者自己的資料（專案清單、詞庫、介面設定），不要上傳
 projects.json
+projects.bak.json
+projects.broken.json
 lexicon.json
 speakers/
 window.json
