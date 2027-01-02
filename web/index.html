@@ -50,10 +50,9 @@ header{display:flex;align-items:center;gap:4px;margin:0 -16px;padding:0 16px;box
 body.home :is(#bImport,#bTrans,#bExport){display:none}
 
 /* 輸出影片、下載新版本的進度 */
-#rjob{display:flex;align-items:center;gap:12px;height:32px;margin-left:12px;padding:0 4px 0 12px;background:var(--panel2);border-radius:8px}
+#rjob{display:flex;align-items:center;gap:12px;height:32px;margin-left:12px;padding:0 12px;background:var(--panel2);border-radius:8px}
 #rjob[hidden]{display:none}
 #rjobText{font-size:12px;white-space:nowrap}
-#rjob .btn{height:24px;padding:0 8px;border-radius:4px;background:var(--groove)}
 .jbar{width:160px;height:4px;border-radius:2px;background:var(--groove);overflow:hidden}
 .jbar i{display:block;height:100%;width:0;background:var(--solid);transition:width .3s}
 .jbar.indet i{width:30%;animation:indet 1.2s infinite ease-in-out}
@@ -334,6 +333,14 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #mJob .btn[hidden]{display:none}
 #mJob .actions.ask span{font-size:14px;color:var(--text)}
 #mJob.bad :is(#jBig,.actions span){user-select:text}
+/* 匯出影片：同一個視窗，波形換成正在輸出的畫面和每一句字幕 */
+#mJob.out{--ph:clamp(120px,calc(100vh - 392px),225px)} #mJob.out #jStage{height:calc(var(--ph) + 107px)}
+#mJob.out :is(#jRows,#jCut,#jStage>.cap),#mJob:not(.out) #jOut{display:none}
+#jOut{transition:opacity var(--t) var(--ease)} #mJob.bad #jOut{opacity:0} #mJob.out #jBig{top:calc(50% - 44px)}
+#jPic{position:absolute;top:24px;left:50%;translate:-50%;height:var(--ph);border-radius:6px;background:#000}
+#jCaps{position:absolute;left:24px;right:24px;bottom:39px;height:24px} #jCaps canvas{position:absolute;inset:0;width:100%;height:100%}
+#jCaps .lit,#jCaps .at{transition:clip-path .8s var(--ease),translate .8s var(--ease),opacity var(--t) var(--ease)} #jCaps .at{opacity:0} #jCaps .at.show{opacity:1}
+#jNow.idle{color:var(--dim)}
 .swt{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:#45474d;position:relative;cursor:pointer;transition:background-color .2s}
 .swt::before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .2s var(--ease),background-color .2s}
 .swt:checked{background:var(--solid)}
@@ -373,7 +380,6 @@ body.home :is(#timeline,#toolbar,main,#bHome){display:none}
 .homehead{display:flex;align-items:baseline;gap:12px;margin-bottom:24px}
 .homehead h2{margin:0;font-size:20px;font-weight:600}
 .homehead span{color:var(--dim)}
-.homehead .free{margin-left:auto;font-size:12px} .homehead .free a{color:var(--sub)} .homehead .free a:hover{color:var(--text)}
 #bUpd{position:relative}
 #bUpd[hidden]{display:none}
 #bUpd.new::after{content:"";position:absolute;right:2px;top:2px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
@@ -532,7 +538,6 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
     <div id="rjob" hidden>
       <span id="rjobText">準備中…</span>
       <div class="jbar" id="rjobBar"><i></i></div>
-      <button class="btn small" id="rjobStop">停止</button>
     </div>
     <div class="spacer"></div>
     <button class="btn quiet" id="bUpd" hidden title="檢查有沒有新版本">
@@ -552,7 +557,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
   </header>
 
   <section id="home">
-    <div class="homehead"><h2>我的專案</h2><span id="homeCount"></span><span class="free">完全免費，花錢買到就是被騙了。官方網站：<a href="https://whatusay.fauzh.com/" target="_blank" rel="noopener">whatusay.fauzh.com</a></span></div>
+    <div class="homehead"><h2>我的專案</h2><span id="homeCount"></span></div>
     <div id="projGrid"></div>
     <p id="homeEmpty" hidden>還沒有專案。開啟一支影片，就會自動建立專案，下次打開可以直接從這裡繼續。</p>
   </section>
@@ -705,6 +710,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
       <canvas class="cap"></canvas><canvas class="cap"></canvas>
       <div id="jCut" class="off"><canvas></canvas><canvas></canvas><i class="at"></i></div>
       <div id="jRows"></div>
+      <div id="jOut"><canvas id="jPic"></canvas><div id="jCaps"><canvas></canvas><canvas class="lit"></canvas><i class="at"></i></div></div>
       <span id="jNow" class="off"></span><span id="jEnd" class="off"></span>
     </div>
     <ol id="jSteps"></ol>
@@ -1440,7 +1446,7 @@ async function leave(){
   endEdit();
   const wait = () => api.post("/api/closing", {ask: true}).catch(() => {});  // 先不要關
   api.post("/api/closing", {}).catch(() => {});  // 還活著，正在存
-  const updating = !$("#rjob").hidden && $("#rjobStop").hidden, out = !$("#rjob").hidden;
+  const updating = !$("#rjob").hidden, out = updating || !!(jOut && !jOut.end);
   if (S.busy || out){
     wait(); if (!$("#mLeave").hidden) return;  // 已經在問了
     $("#leaveTitle").textContent = S.busy ? "還在產生字幕，要關掉嗎？" : updating ? "還在更新，要關掉嗎？" : "還在輸出影片，要關掉嗎？";
@@ -3791,7 +3797,6 @@ $("#exEach").onclick = exportEach;
 $("#exMov").onclick = () => exportStyled("mov");
 $("#exMp4").onclick = () => exportStyled("mp4");
 
-let renderStop = false;
 function showRender(text, p, indet = false){
   $("#rjob").hidden = false; $("#rjobText").textContent = text;
   $("#rjobBar").classList.toggle("indet", indet);
@@ -3826,62 +3831,125 @@ function popSegments(segs, fps){
 }
 async function exportStyled(mode){
   $("#exportMenu").hidden = true;
-  if (!S.path || !py()) return;
-  if (!$("#rjob").hidden) return toast("正在輸出字幕影片，請等它完成");
+  if (!S.path || !py() || jobOpen()) return;
+  if (!$("#rjob").hidden) return toast("正在更新，完成後再匯出");
   const lines = S.lines.filter(l => l.text.trim() && l.end > l.start);
   if (!lines.length) return toast("目前沒有字幕可以輸出");
   if (!video.videoWidth) return toast("這個檔案沒有畫面，沒辦法輸出字幕影片");
   const stem = basename(S.path).replace(/\.[^.]+$/, "");
   const out = await py().save_file(dirname(S.path), stem + (mode === "mov" ? "_字幕層.mov" : "_字幕.mp4"), mode);
-  if (!out) return;
+  if (!out || jobOpen()) return;
   await saveNow();
-  renderStop = false; showRender("準備字幕畫面…", 0, true); await ownFonts();
+  const o = openOut(mode, out, capSegments(lines)), halt = () => { if (o.stop) throw new Error("已停止"); };
   try {
+    await ownFonts(); halt();
     const job = await api.post("/api/render/begin", {path: S.path, mode, out, audio: mode === "mp4" ? exportAudio() : null});
     // 每句畫成一張和影片一樣大的透明圖（文字一樣的句子共用一張）
     const oc = document.createElement("canvas"); oc.width = job.width; oc.height = job.height;
-    const c = oc.getContext("2d"), names = new Map(), style = {...CAP}, segs = popSegments(capSegments(lines), job.fps_value);
+    const c = oc.getContext("2d"), names = new Map(), segs = popSegments(o.segs, job.fps_value);
     const keyOf = g => JSON.stringify(g.items);
     let batch = [{name: "blank", png: oc.toDataURL("image/png")}];
     for (let i = 0; i < segs.length; i++){
-      if (renderStop) throw new Error("已停止");
+      halt();
       const t = keyOf(segs[i]);
       if (!names.has(t)){
         names.set(t, String(names.size));
-        c.clearRect(0, 0, oc.width, oc.height); drawCaptions(c, segs[i].items, oc.width, oc.height, style);
+        c.clearRect(0, 0, oc.width, oc.height); drawCaptions(c, segs[i].items, oc.width, oc.height, o.style);
         batch.push({name: names.get(t), png: oc.toDataURL("image/png")});
       }
       if (batch.length >= 8 || i === segs.length - 1){
         await api.post("/api/render/frames", {id: job.id, frames: batch}); batch = [];
-        showRender(`準備字幕畫面 ${i + 1}/${segs.length}`, (i + 1) / segs.length);
+        showOut(o, (i + 1) / segs.length, segs[i].end);
       }
     }
+    halt();
     await api.post("/api/render/start", {id: job.id,
       lines: segs.map(g => ({start: g.start, end: g.end, name: names.get(keyOf(g))}))});
-    pollRender(mode, Date.now());
+    o.step = 1; o.began = performance.now(); showOut(o, 0, 0); pollOut(o);
   } catch (e){
-    $("#rjob").hidden = true;
-    if (renderStop) toast("已停止輸出"); else toast("輸出失敗：" + e.message, true);
+    if (o.stop){ closeJob(); toast("已停止輸出"); } else failOut(o, e.message);
   }
 }
-async function pollRender(mode, t0){
+async function pollOut(o){
   let d;
-  try { d = await api.get("/api/render/status"); } catch { return setTimeout(() => pollRender(mode, t0), 1000); }
-  if (d.status === "running"){
-    let eta = "";
-    if (d.progress > 0.03){ const el = (Date.now() - t0) / 1000; eta = " · 約剩 " + fmtDur(el / d.progress - el); }
-    showRender(`輸出${mode === "mov" ? "字幕影片" : "影片"} ${Math.round(d.progress * 100)}%${eta}`, d.progress);
-    return setTimeout(() => pollRender(mode, t0), 500);
-  }
-  $("#rjob").hidden = true;
-  if (d.status === "done") toast("已輸出 " + basename(d.out), false, [{label: "開啟資料夾", fn: () => api.post("/api/open_folder", {path: d.out})}]);
-  else if (d.status === "stopped") toast("已停止輸出");
-  else toast("輸出失敗：" + d.message, true);
+  try { d = await api.get("/api/render/status"); } catch { return setTimeout(() => pollOut(o), 1000); }
+  if (d.status === "running"){ showOut(o, d.progress, d.progress * o.all); return setTimeout(() => pollOut(o), 500); }
+  if (d.status === "done") return doneOut(o, d.out);
+  if (d.status === "stopped"){ closeJob(); return toast("已停止輸出"); }
+  failOut(o, d.message);
 }
-$("#rjobStop").onclick = async () => {
-  renderStop = true; $("#rjobText").textContent = "正在停止…";
-  await api.post("/api/render/stop", {}).catch(() => {});
-};
+
+// ---- 匯出的進度：和產生字幕同一個視窗，中間是正在輸出的畫面，下面一格一格是每句字幕 ----
+let jOut = null;  // 正在匯出（或剛做完，視窗還開著）的那一次
+function openOut(mode, out, segs){
+  const o = jOut = {mode, out, segs, style: {...CAP}, all: dur(), step: 0, began: performance.now(), t0: performance.now(), stop: false, end: false, want: null, v: null};
+  enterJob(true); setSteps(["畫字幕", mode === "mov" ? "輸出字幕影片" : "輸出影片"]);
+  $("#jFile").textContent = basename(out); $("#jEnd").textContent = fmtDur(o.all); $("#jBig").classList.add("off");
+  const pic = $("#jPic"), h = pic.clientHeight, w = Math.min(h * video.videoWidth / video.videoHeight, $("#jCaps").clientWidth);
+  pic.style.width = w + "px"; pic.width = w * devicePixelRatio; pic.height = h * devicePixelRatio;
+  if (mode === "mp4"){  // 另外開一個看不見的影片來拿畫面，編輯畫面停在原本的地方
+    const v = o.v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = video.src;
+    v.onseeked = () => { drawOut(o, v, o.going); nextFrame(o); }; v.onloadeddata = () => nextFrame(o);
+  }
+  $("#jCaps").querySelectorAll("canvas").forEach((cv, i) => {
+    const W = cv.clientWidth, H = cv.clientHeight, c = fitCanvas(cv, W, H); c.fillStyle = i ? "#c9cbd1" : "#34363b"; c.beginPath();
+    for (const g of segs){ const x = g.start / o.all * W, n = Math.max(1, (g.end - g.start) / o.all * W - (segs.length > 150 ? .5 : 1)); c.roundRect(x, 0, n, H, Math.min(4, n / 2)); }
+    c.fill();
+  });
+  drawOut(o, video, now()); showOut(o, 0, 0);
+  return o;
+}
+function drawOut(o, pic, t){
+  if (jOut !== o) return;
+  const cv = $("#jPic"), c = cv.getContext("2d"), {width: w, height: h} = cv, cell = 10 * devicePixelRatio;
+  if (o.mode === "mov") for (let y = 0; y < h; y += cell) for (let x = 0; x < w; x += cell){  // 格子代表透明
+    c.fillStyle = Math.round(x / cell + y / cell) % 2 ? "#26282c" : "#1d1f22"; c.fillRect(x, y, cell, cell);
+  } else c.drawImage(pic, 0, 0, w, h);
+  const g = o.segs.find(g => g.start <= t && g.end > t);
+  if (g) drawCaptions(c, g.items, w, h, o.style);
+}
+function nextFrame(o){  // 上一張拿到了才拿下一張，影片大也不會塞車
+  const v = o.v;
+  if (jOut !== o || o.want === null || v.seeking || v.readyState < 1) return;
+  o.going = o.want; o.want = null; v.currentTime = Math.min(o.going, o.all - 0.05);
+}
+function lookAt(o, t){ if (!o.v) return drawOut(o, null, t); o.want = t; nextFrame(o); }
+function showOut(o, part, at){
+  if (jOut !== o) return;
+  const run = o.step === 1, what = o.mode === "mov" ? "字幕影片" : "影片", spent = (performance.now() - o.began) / 1000;
+  jSet($("#jTitle"), o.stop ? "正在停止" : run ? "正在輸出" + what : "正在畫字幕");
+  const meta = o.stop ? "做到一半的影片不會留下來" : run ? `${Math.round(part * 100)}%，${part > .03 ? timeLeft(spent / part - spent) : "正在估計還要多久"}` : `畫好 ${Math.round(part * 100)}%`;
+  if (/%/.test($("#jMeta").textContent) && /%/.test(meta)) $("#jMeta").textContent = meta; else jSet($("#jMeta"), meta);
+  [...$("#jSteps").children].forEach((li, i) => {
+    li.className = i === o.step ? "on" : i < o.step ? "done" : ""; li.querySelector("i").style.width = (i < o.step ? 1 : i === o.step ? part : 0) * 100 + "%";
+  });
+  placeOut(o, at, run); if (!o.stop) lookAt(o, at > 0 ? Math.max(0, at - .05) : 0); jobButtons();
+}
+function placeOut(o, at, line){  // line：要不要畫藍線
+  const box = $("#jCaps"), W = box.clientWidth, k = o.all ? clamp(at / o.all, 0, 1) : 0, lit = box.querySelector(".lit"), bar = box.querySelector(".at"), now = $("#jNow"), jump = o.seen !== o.step;
+  o.seen = o.step; const moving = [lit, bar, now];
+  if (jump) moving.forEach(e => e.style.transition = "none");  // 換下一步：從左邊重新開始，不要倒退
+  lit.style.clipPath = `inset(0 ${(1 - k) * 100}% 0 0)`; bar.style.translate = k * W + "px"; bar.classList.toggle("show", line && !o.stop);
+  now.textContent = fmtDur(line ? at : 0); now.classList.remove("off"); now.classList.toggle("idle", !line);
+  now.style.translate = clamp(24 + (line ? k : 0) * W, 38, W + 10) + "px"; $("#jEnd").classList.toggle("off", line && k > 0.88);
+  if (jump){ bar.offsetWidth; moving.forEach(e => e.style.transition = ""); }
+}
+function doneOut(o, out){
+  o.end = true; o.out = out; const t = performance.now(), a = Math.round((o.began - o.t0) / 1000), all = Math.round((t - o.t0) / 1000);
+  $("#mJob").classList.add("done"); jAsk = false;
+  jSet($("#jTitle"), o.mode === "mov" ? "字幕影片完成" : "影片完成"); jSet($("#jMeta"), `${fmtDur(o.all)} 的影片，一共花了 ${took(all)}`); $("#jFile").textContent = basename(out);
+  [...$("#jSteps").children].forEach((li, i) => { li.className = "done"; li.querySelector("i").style.width = "100%"; jSet(li.querySelector("small"), took(i ? all - a : a)); });
+  placeOut(o, o.all, false); const g = o.segs[Math.floor(o.segs.length / 3)]; lookAt(o, (g.start + g.end) / 2);
+  jobButtons(); $("#jGo").focus({preventScroll: true}); doneSound();
+}
+function failOut(o, message){
+  o.end = true; jAsk = false; const why = message.match(/^([^，。：]{2,14})[，：](.+)$/s);
+  $("#mJob").classList.add("bad"); jSet($("#jTitle"), "沒有完成"); jSet($("#jMeta"), "原本的影片和字幕都沒有變");
+  $("#jBig b").textContent = why ? why[1] : o.step ? "影片輸出到一半停住了" : "字幕沒有畫完"; $("#jBig span").textContent = why ? why[2] : message;
+  $("#jBig").classList.remove("off"); $("#jNow").classList.add("off"); $("#jEnd").classList.add("off");
+  [...$("#jSteps").children].forEach((li, i) => { if (i === o.step) li.querySelector("i").style.width = "100%"; });
+  jobButtons();
+}
 
 // ================= 語音辨識 =================
 // ---- 逐字稿 ----
@@ -4109,13 +4177,23 @@ const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
 };
 const timeLeft = s => s < 60 ? "剩不到 1 分鐘" : s < 3600 ? `大約還要 ${Math.round(s / 60)} 分鐘` : `大約還要 ${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分鐘`;
 const took = s => s < 1 ? "不到 1 秒" : s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小時 ${Math.floor(s % 3600 / 60)} 分`;
+function setSteps(names){
+  $("#jSteps").replaceChildren(...names.map(name => {
+    const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}<small></small>`; return li;
+  }));
+}
+function enterJob(out){  // 打開進度視窗。out：匯出影片
+  $("#mJob").classList.remove("bad", "done"); $("#mJob").classList.toggle("out", out); $("#mJob .actions").classList.remove("ask"); jAsk = false; $("#jStop").textContent = "停止"; $("#jNote").title = "";
+  $("#jNow").classList.remove("idle"); clearInterval(doneTimer); rippleId++;
+  video.pause(); closeStyle();  // 後面的畫面接下來都不能操作
+  document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = true);
+  $("#mJob").hidden = false; $("#mJob .card").focus({preventScroll: true});
+}
 function openJob(picked, only = []){  // only：每一條的字幕是第幾個人的
   const many = picked.length > 1, step = picked.length > 2 ? 32 : 48, high = many ? step - (step > 32 ? 8 : 4) : 64;
   $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 136 + step * picked.length) : 216) + "px");
   $("#jFile").textContent = $("#fname").textContent;
-  $("#jSteps").replaceChildren(...JOB_STEPS.map(name => {
-    const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}<small></small>`; return li;
-  }));
+  setSteps(JOB_STEPS);
   jRows = (picked.length ? picked : [null]).map((t, i) => {
     const row = document.createElement("div"); row.className = "jrow";
     row.style.top = (many ? 112 + i * step : 112) + "px"; row.style.height = high + "px";
@@ -4125,14 +4203,13 @@ function openJob(picked, only = []){  // only：每一條的字幕是第幾個�
   });
   $("#jRows").replaceChildren(...jRows.map(r => r.row)); $("#jRows").classList.toggle("many", many);
   document.querySelectorAll("#jStage .cap").forEach(c => c.classList.remove("on"));
-  jSaid = jCut = null; jAsk = jGot = false; jStageNow = ""; $("#mJob").classList.remove("bad", "done"); clearInterval(doneTimer); rippleId++; $("#jStage").classList.remove("gone");
-  video.pause(); closeStyle();  // 後面的畫面接下來都不能操作
-  document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = true);
-  $("#mJob").hidden = false; $("#mJob .card").focus({preventScroll: true});
+  jSaid = jCut = null; jGot = false; jStageNow = ""; $("#jStage").classList.remove("gone");
+  enterJob(false);
   showJob({step: J_MODEL, part: null, progress: 0, heard: 0, turn: 0, who: "", download: null});
 }
 function closeJob(){
-  $("#mJob").hidden = true; jCut = null; clearInterval(doneTimer); rippleId++;
+  if (jOut && jOut.v){ jOut.v.removeAttribute("src"); jOut.v.load(); }
+  $("#mJob").hidden = true; jCut = jOut = null; clearInterval(doneTimer); rippleId++;
   document.querySelectorAll("#app,.fpanel,.menu").forEach(el => el.inert = false);
 }
 function showJob(d){
@@ -4356,6 +4433,7 @@ function cutTick(t){
 }
 // 停止：還沒有字幕就直接停；有的話先問一次。「繼續辨識」放在原本「停止」的位置，不小心連點兩下也不會停掉
 function jobButtons(){
+  if (jOut) return outButtons();
   const bad = $("#mJob").classList.contains("bad"), box = $("#mJob .actions"), ask = jAsk && !S.stopping && !bad;
   if (!bad) jSet($("#jNote"), S.stopping ? "停好會自動關閉" : ask ? `要停止嗎？已經辨識好的 ${S.got} 句會留下來` : "可以先去做別的事，做好會響一聲");
   $("#jStop").hidden = bad; $("#jStop").disabled = !!S.stopping;
@@ -4365,7 +4443,22 @@ function jobButtons(){
     box.querySelectorAll(".btn").forEach(b => b.animate([{opacity: 0}, {opacity: 1}], {duration: 250, easing: "ease-out"}));
   }
 }
+function outButtons(){
+  const o = jOut, bad = $("#mJob").classList.contains("bad"), done = o.end && !bad, ask = jAsk && !o.stop && !o.end;
+  jSet($("#jNote"), o.end ? "" : o.stop ? "停好會自動關閉" : ask ? "要停止嗎？做到一半的影片不會留下來" : "可以先去做別的事，做好會響一聲");
+  $("#jStop").hidden = bad; $("#jStop").disabled = o.stop && !o.end; $("#jStop").textContent = done ? "開啟資料夾" : "停止";
+  $("#jGo").hidden = !(ask || o.end); $("#jGo").textContent = bad ? "關閉" : done ? "完成" : "繼續輸出"; $("#mJob .actions").classList.toggle("ask", ask);
+}
+async function stopOut(){
+  const o = jOut;
+  if (o.end) return api.post("/api/open_folder", {path: o.out}).catch(e => toast(e.message, true));
+  if (o.stop) return;
+  if (o.step && !jAsk){ jAsk = true; outButtons(); return $("#jGo").focus(); }
+  o.stop = true; jAsk = false; outButtons(); jSet($("#jTitle"), "正在停止");
+  await api.post("/api/render/stop", {}).catch(() => {});
+}
 $("#jStop").onclick = async () => {
+  if (jOut) return stopOut();
   if (S.stopping) return;
   if (S.got && !jAsk){ jAsk = true; jobButtons(); return $("#jGo").focus(); }  // 再按到空白鍵也是繼續
   S.stopping = true; jAsk = false; jobButtons(); jSet($("#jTitle"), "正在停止");
@@ -4528,15 +4621,15 @@ $("#bUpd").onclick = async () => {
   b.disabled = false; if (b.textContent.includes("檢查中")) b.querySelector("span").textContent = "檢查更新";
 };
 async function applyUpdate(sha){
-  if (S.busy || !$("#rjob").hidden) return toast("正在辨識或輸出字幕影片，完成後再更新");
+  if (S.busy || jOut || !$("#rjob").hidden) return toast("正在辨識或輸出字幕影片，完成後再更新");
   await saveNow();
   try { await api.post("/api/update/apply", {sha}); }
   catch (e){ return toast("無法更新：" + e.message, true); }
-  showRender("正在下載新版本…", 0, true); $("#rjobStop").hidden = true;
+  showRender("正在下載新版本…", 0, true);
   (async function poll(){
     const d = await api.get("/api/update/status").catch(() => null);
     if (d && d.status === "running"){ $("#rjobText").textContent = d.message; return setTimeout(poll, 700); }
-    $("#rjob").hidden = true; $("#rjobStop").hidden = false;
+    $("#rjob").hidden = true;
     if (d && d.status === "done"){
       toast("更新完成，正在重新開啟…");
       setTimeout(() => api.post("/api/update/restart", {}).catch(() => {}), 800);
@@ -4772,7 +4865,7 @@ document.addEventListener("dragleave", () => { if (--dragDepth <= 0){ dragDepth 
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", async e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
-  if (jobOpen()) return toast("正在產生字幕，完成後再拖進來");
+  if (jobOpen()) return toast(jOut ? "正在匯出影片，完成後再拖進來" : "正在產生字幕，完成後再拖進來");
   const files = e.dataTransfer.files, names = [...files].map(f => f.name);
   if (!names.length || !py()) return;
   chrome.webview.postMessageWithAdditionalObjects("FilesDropped", files);  // 先把檔案交給 pywebview，才問得到完整的位置
