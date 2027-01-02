@@ -9,15 +9,20 @@
 
 import re
 
-from segmenter import PARTICLES, word_spans
+from segmenter import PARTICLES, _t2s, word_spans
 
 NEAR = 1.0  # 同一個人的兩條一樣的字幕，中間停不到這麼多秒就合成一條
 LONGEST = 10  # 重複的一段話最多幾個字
-SOUNDS = set("哈呵嘿嘻齁吼欸诶誒啊喔哦噢嗯呃唉哎耶嘩哇呀唷喲咦蛤嗚呼噗哼")  # 笑聲和語助詞：疊著寫才像
+def _both(words):
+    """繁體和簡體的寫法都算。"""
+    return set(words) | {_t2s.convert(w) for w in words}
+
+
+SOUNDS = _both("哈呵嘿嘻齁吼欸诶誒啊喔哦噢嗯呃唉哎耶嘩哇呀唷喲咦蛤嗚呼噗哼")  # 笑聲和語助詞：疊著寫才像
 COUNTED = re.compile(r"(?:[一二兩两三四五六七八九十幾几半每]|\d+).")  # 一個一個、兩隻兩隻
-DOUBLED = set("研究 討論 考慮 休息 認識 商量 嘗試 準備 了解 觀察 打掃 整理 運動 介紹 意思 活動 收拾 BYE".split())  # 說兩次是另一種說法
-ALWAYS = set("左右 上下 前後 來回 咕嚕 叮咚 滴答 嘩啦".split())
-MEANS_MORE = set("不是 沒有 什麼".split())  # 後面直接接著別的字時意思會變：「沒有沒有人」不是「沒有人」
+DOUBLED = _both("研究 討論 考慮 休息 認識 商量 嘗試 準備 了解 觀察 打掃 整理 運動 介紹 意思 活動 收拾 BYE".split())  # 說兩次是另一種說法
+ALWAYS = _both("左右 上下 前後 來回 咕嚕 叮咚 滴答 嘩啦".split())
+MEANS_MORE = _both("不是 沒有 什麼".split())  # 後面直接接著別的字時意思會變：「沒有沒有人」不是「沒有人」
 ASKING = re.compile(r"(.)[不沒没]\1")  # 有沒有、要不要：後面的「沒有」「不要」是回答
 
 

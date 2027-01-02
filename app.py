@@ -51,6 +51,7 @@ import render
 import tracks
 import updater
 import winpos
+import zh
 from srt_io import import_srt, parse_srt, read_text, save_problem, write_srt
 
 from paths import APP_DIR, DATA_DIR, MODEL_DIR  # noqa: E402
@@ -202,6 +203,7 @@ class Job:
         self.device = ""
         self.looks = {}  # 字幕的樣子：語助詞要不要自己一句、英文要不要大寫
         self.once = False  # 重複的話（這裡 這裡 這裡）要不要合成一條
+        self.simple = False  # 字幕要不要寫成簡體字
         self.download = None  # 正在下載模型的話，是它的進度（download.Meter）
         self.cuts = None  # 影片的剪接點（premiere.find 的結果），辨識的同時在背景找
         self.stop = threading.Event()
@@ -228,9 +230,10 @@ class Job:
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None, cuts=True, once=False):
+    def start(self, path, model_name, taiwan, max_chars, vocab, speakers=None, only=None, keep=None, looks=None, cuts=True, once=False,
+              simple=False):
         self.reset()
-        self.looks, self.once = looks or {}, once
+        self.looks, self.once, self.simple = looks or {}, once, simple
         if cuts:
             self._find_cuts(path)
         self.status = "loading"
@@ -276,6 +279,10 @@ class Job:
         thread = threading.Thread(target=work, daemon=True)
         thread.start()
         self.cuts = thread, found
+
+    def shown(self, lines):
+        """字幕最後的樣子。self.lines 一直是繁體：詞庫、重複的話都要用繁體比對，要存檔或顯示的時候才換成簡體。"""
+        return zh.simple_lines(lines) if self.simple else lines
 
     def _merge_repeats(self):
         """使用者選了「合成一條」的話，重複的話只留一次。要在對齊剪接點之前做。"""
@@ -363,7 +370,7 @@ class Job:
     def _save_part(self, path):
         """辨識到一半先存一次，當掉才不會全部不見。存不進去沒關係，做完會再存。"""
         try:
-            projects.save_srt(path, self.lines, retry=False)
+            projects.save_srt(path, self.shown(self.lines), retry=False)
         except OSError:
             log_error()
 
@@ -376,7 +383,7 @@ class Job:
 
         def save():
             # 不能直接改 self.lines 的順序：介面是照「收到第幾句」來拿的，順序一變就會重複或漏掉
-            lines = sorted(keep + self.lines, key=lambda x: x["start"])
+            lines = sorted(keep + self.shown(self.lines), key=lambda x: x["start"])
             self._save_srt(path, lines)
             projects.save_speakers(path, speakers, lines)
             projects.save_fixed(path, lines)
@@ -502,10 +509,11 @@ class Job:
             self._align_cuts()
             if self._worth_saving():
                 with self.lock:
-                    self._save_srt(path, self.lines)
-                    projects.save_speakers(path, [], self.lines)
-                    projects.save_fixed(path, self.lines)
-                    projects.save_styles(path, self.lines)
+                    lines = self.shown(self.lines)
+                    self._save_srt(path, lines)
+                    projects.save_speakers(path, [], lines)
+                    projects.save_fixed(path, lines)
+                    projects.save_styles(path, lines)
             if self.stop.is_set():
                 self.status = "stopped"
             else:
@@ -676,7 +684,7 @@ class Handler(BaseHTTPRequestHandler):
                 import mcwords
                 lex = lexicon.load()
                 return self._json({
-                    "lexicon": lex,
+                    "lexicon": lex, "simple": [[zh.simple(w) for w in p] for p in lex["fixes"]],
                     "presets": {p: lexicon.preset_words(p) for p in lexicon.preset_names()},
                     "minecraft": mcwords.names(),
                     "hotwords": lexicon.hotwords(lexicon.all_words(lex)),
@@ -684,6 +692,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/job":
                 since, getting = int(q.get("since", ["0"])[0]), JOB.download
                 with JOB.lock:
+                    say = (lambda texts: [zh.simple(t) for t in texts]) if JOB.simple else list
                     if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
                         since = 0
                     return self._json({
@@ -692,8 +701,8 @@ class Handler(BaseHTTPRequestHandler):
                         "step": JOB.step, "part": JOB.part, "heard": JOB.heard,
                         "download": getting.state() if getting else None,  # 正在下載模型的話，下載了多少
                         "progress": JOB.progress, "device": JOB.device, "who": JOB.who, "turn": JOB.turn,
-                        "split": JOB.split[int(q.get("cut", ["0"])[0]):] if JOB.step == SPLIT else [], "rest": JOB.rest,
-                        "total": len(JOB.lines), "lines": JOB.lines[since:],
+                        "split": say(JOB.split[int(q.get("cut", ["0"])[0]):]) if JOB.step == SPLIT else [], "rest": say([JOB.rest])[0],
+                        "total": len(JOB.lines), "lines": JOB.shown(JOB.lines[since:]),
                     })
             if url.path == "/api/render/status":
                 return self._json(RENDER.state())
@@ -757,7 +766,7 @@ class Handler(BaseHTTPRequestHandler):
                           str(data.get("vocab", ""))[:2000], speakers, only, keep,
                           {"split": "solo" if data.get("split") == "solo" else "flow", "upper": data.get("upper") if data.get("upper") in ("all", "first", "none") else "all",
                            "script": str(data.get("script") or "")[:MAX_SCRIPT]},
-                          bool(data.get("cuts", True)), data.get("repeat") == "once")
+                          bool(data.get("cuts", True)), data.get("repeat") == "once", bool(data.get("simple")))
                 return self._json({"ok": True})
             if url.path == "/api/split/warm":  # 打開有字幕的影片時先準備，第一次分割就不用等
                 threading.Thread(target=CUTTER.warm, args=(MODEL_DIR,), daemon=True).start()
@@ -782,8 +791,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if url.path == "/api/lexicon":
                 import lexicon
+                if data.get("learned"):  # 從簡體字幕裡記下來的：詞庫裡一律放繁體，辨識時才對得上
+                    data["fixes"] = [*data.get("fixes", []), [zh.traditional(str(w)) for w in data.pop("learned")]]
                 lex = lexicon.save(data)
-                return self._json({"ok": True, "lexicon": lex,
+                return self._json({"ok": True, "lexicon": lex, "simple": [[zh.simple(w) for w in p] for p in lex["fixes"]],
                                    "hotwords": lexicon.hotwords(lexicon.all_words(lex))})
             if url.path == "/api/projects/open":
                 if not Path(data["path"]).is_file():

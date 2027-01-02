@@ -30,6 +30,12 @@ def _common():
 
 
 COMMON = _common()
+SIMPLE = {ord(bytes((hi, lo)).decode("gb2312")) for hi in range(0xB0, 0xD8) for lo in range(0xA1, 0xFF if hi < 0xD7 else 0xFA)}  # 簡體的 3,755 個常用字
+
+
+def _simple(have):
+    """寫不寫得出簡體字。"""
+    return len(SIMPLE & have) >= len(SIMPLE) * ENOUGH
 
 
 def _files():
@@ -144,7 +150,8 @@ def _look(path):
             if MUST - have or len(COMMON & have) < len(COMMON) * ENOUGH:
                 continue
             full = names.get((4, EN)) or names.get((6, EN)) or next((v for (k, _), v in names.items() if k == 4), "")
-            one = {"family": family, "label": chinese or family, "full": full, "ps": names.get((6, EN), "")}
+            one = {"family": family, "label": chinese or family, "full": full, "ps": names.get((6, EN), ""),
+                   "simple": _simple(have)}
             span = _weights(table(b"fvar"))
             if span:
                 out += [{**one, "weight": w, "variable": True} for w in (400, 700, 900) if span[0] <= w <= span[1]]
@@ -172,14 +179,15 @@ def find(names):
                         weight = WEIGHTS.get(w.split("-")[-1], 400) if span else struct.unpack(">H", table(b"OS/2")[4:6])[0]
                         out.append({"family": family, "label": n.get((16, TW)) or n.get((1, TW)) or CALLED.get(family, family),
                                     "full": n.get((4, EN)) or want[w], "ps": want.pop(w),
-                                    "weight": max(1, min(1000, weight)), "variable": bool(span)})
+                                    "weight": max(1, min(1000, weight)), "variable": bool(span),
+                                    "simple": _simple(_chars(table(b"cmap") or bytes(4)))})
         except (OSError, struct.error, IndexError, ValueError):
             continue
     return out
 
 
 def scan(files=None):
-    """電腦裡適合繁體中文的字型：[{family, label, full, ps, weight, variable}, ...]。讀過的檔案會記住。"""
+    """電腦裡適合繁體中文的字型：[{family, label, full, ps, weight, variable, simple}, ...]。讀過的檔案會記住。"""
     out, seen = [], set()
     for path in _files() if files is None else files:
         try:

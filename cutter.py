@@ -19,6 +19,7 @@ from segmenter import word_spans
 RATE = 16000
 PAD = 0.3      # 前後多聽幾秒
 NEAR = 0.35    # 前後一句離多近（秒）就一起聽：連著講的話，不一起聽會把隔壁的字也算進來
+PLAIN = {_t2s.convert(c) for c in FUNC}  # 一個字的詞裡，平常就會自己出現的（這、那、個）：用簡體比對，繁體和簡體的字幕都一樣
 THREADS = max(2, (os.cpu_count() or 4) // 2)  # 只用一半的處理器聽：全部用的話，影片播放時會頓一下
 
 
@@ -111,7 +112,7 @@ def joints(text):
         return set()
     out, pos, last = set(), 0, False
     for w in jieba.cut(simp, HMM=False):
-        plain = len(w) > 1 or text[pos] in FUNC
+        plain = len(w) > 1 or w in PLAIN
         if plain and last:
             out.add(pos)
         pos, last = pos + len(w), plain

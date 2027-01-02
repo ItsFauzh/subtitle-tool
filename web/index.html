@@ -685,6 +685,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
         <div class="set" id="setLex"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯</button></div>
         <label class="set" title="聽錯的麥塊名詞會自動換成正確的詞"><b>麥塊詞彙優化</b><input type="checkbox" class="swt" id="optMc"></label>
         <label class="set" title="例如 软件 變成 軟體"><b>詞彙轉成台灣用語</b><input type="checkbox" class="swt" id="optTw"></label>
+        <label class="set" title="全部聽完、修好錯字才換，不會影響準不準。只換字，不換說法"><b>字幕轉成簡體字</b><input type="checkbox" class="swt" id="optZh"></label>
         <label class="set" title="字幕跟著換畫面的時間切換"><b>對齊剪接點</b><input type="checkbox" class="swt" id="optCuts" checked></label>
         <div id="cutBox"><span><b></b><small></small></span><button class="btn small" id="cutFile">選擇專案檔</button></div>
       </div>
@@ -984,7 +985,7 @@ function applySpk(){  // 說話者或顏色改變時，更新畫面上所有用�
   layoutTl();
 }
 // 「額」只算單獨出現的：額外、金額、名額是正常的詞
-const FILLER = "[嗯呃欸誒]+|(?<![\\u3400-\\u9fff])額+(?![\\u3400-\\u9fff])|^[啊喔哦唉噢]+(?=\\s|$)";
+const FILLER = "[嗯呃欸誒诶]+|(?<![\\u3400-\\u9fff])[額额]+(?![\\u3400-\\u9fff])|^[啊喔哦唉噢]+(?=\\s|$)";
 const has = (text, q) => text.toLowerCase().includes(q.toLowerCase());  // 搜尋不分大小寫
 
 // ================= 開檔 =================
@@ -1681,7 +1682,7 @@ function renderList(){
     }
   }
   $("#fCount").textContent = S.lines.length;
-  updateFillCount(); updateInfo();
+  updateFillCount(); countSimple(); updateInfo();
 }
 function markSel(scroll = true, jump = false){
   tidyMany();
@@ -1807,6 +1808,20 @@ function finishEdit(){
   else if (commit(() => S.lines[i].text = text)) suggestFix(original, text);
 }
 
+// 字幕是不是簡體：詞庫的自動修正和字型要跟著換
+let onlySimple = null;  // 只有簡體才這樣寫的字（軟、體 → 软、体）
+function isSimple(text){
+  if (!onlySimple){
+    const all = (code, hi, lo) => new TextDecoder(code).decode(Uint8Array.from(hi.flatMap(h => lo.flatMap(l => [h, l])))), to = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i);
+    const tw = new Set(all("big5", to(0xA4, 0xF9), [...to(0x40, 0x7E), ...to(0xA1, 0xFE)]));
+    onlySimple = new Set([...all("gbk", to(0xB0, 0xF7), to(0xA1, 0xFE))].filter(c => !tw.has(c)));
+  }
+  for (const c of text) if (onlySimple.has(c)) return true;
+  return false;
+}
+S.simple = false;  // 整份字幕是簡體（難免有一兩句沒有簡體字，也可能有別人的繁體字幕）
+function countSimple(){ S.simple = S.lines.reduce((n, l) => n + isSimple(l.text), 0) * 5 > S.lines.length; }
+
 // 搜尋、取代、語助詞
 $("#q").addEventListener("input", e => { S.query = e.target.value.trim(); renderList(); });
 $("#bRepl").onclick = () => {
@@ -1819,7 +1834,7 @@ $("#bReplAll").onclick = () => {
   const re = new RegExp(escRe(q), "gi"), n = S.lines.reduce((k, l) => k + (l.text.match(re) || []).length, 0);
   if (!n) return toast("找不到「" + q + "」");
   if (!commit(() => { S.lines.forEach(l => l.text = l.text.replace(re, () => r).trim()); S.lines = S.lines.filter(l => l.text); })) return;
-  if (r && [...q].length >= 2 && !S.lex.fixes.some(p => p[0] === q))
+  if (r && [...q].length >= 2 && !lexFixes().some(p => p[0] === q))
     toast(`已取代 ${n} 處。要把「${q} → ${r}」記到詞庫，以後自動修正嗎？`, false,
           [{label: "記住", fn: () => learnFix([q, r])}]);
   else toast(`已取代 ${n} 處`);
@@ -3151,6 +3166,14 @@ const ownFonts = () => Promise.all([...new Set(S.lines.map(l => l.st?.font).filt
 
 const fontOf = id => CAP_FONTS.find(f => f.id === id) || PC_FONTS.find(f => f.id === id) || CAP_FONTS.find(f => f.id === "jhenghei-b");
 // 在軟體裡下載的字型用自己的名字（dl-…），才不會蓋掉電腦裡同一家的其他粗細
+// 有些字型沒有簡體字：簡體字幕先用差不多的字型代替，不然一句話裡會有兩種字
+const NO_SIMPLE = new Set(["huninn", "noto-black", "iansui", "serif-black"]);
+const swapFont = id => (ROUND.includes(id) ? ROUND : SQUARE).find(x => INSTALLED.includes(x) && !NO_SIMPLE.has(x)) || "jhenghei-b";
+const shownFont = (st, text) => NO_SIMPLE.has(fontOf(st.font).id) && (S.simple || isSimple(text)) ? {...st, font: swapFont(fontOf(st.font).id)} : st;
+function swapNote(ids = [CAP.font, ...S.lines.map(l => l.st?.font)]){  // 用到了沒有簡體字的字型，告訴使用者換成什麼
+  const id = S.simple && ids.find(x => x && NO_SIMPLE.has(fontOf(x).id));
+  return id ? `「${fontOf(id).label}」沒有簡體字，先用「${fontOf(swapFont(id)).label}」代替` : "";
+}
 const capFont = (st, px) => { const f = fontOf(st.font); return `${f.weight} ${px}px "${FONT_DL.have.includes(f.id) ? "dl-" + f.id : f.family}", "Microsoft JhengHei", sans-serif`; };
 function isDarkColor(hex){
   const n = parseInt(hex.slice(1), 16), ch = v => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -3165,7 +3188,7 @@ function capLayout(c, text, fw, fh, st = CAP){
   if (!lines.length) return null;
   const fs = fh * st.size / 100;
   const gap = fs * st.gap;
-  c.font = capFont(st, fs); c.letterSpacing = gap + "px";
+  c.font = capFont(shownFont(st, text), fs); c.letterSpacing = gap + "px";
   const line = fs * 0.07 * st.stroke, outer = line + fs * 0.07 * st.stroke2, off = fs * 0.06 * (st.solid ?? st.stroke);
   const px = st.bar ? fs * 0.3 : 0, py = st.bar ? fs * 0.1 : 0;  // 底色條比字多出來的邊
   const tw = Math.max(...lines.map(l => c.measureText(l).width)) - gap;
@@ -3422,12 +3445,13 @@ function openFonts(open){
   list.hidden = !open; $("#stFont").setAttribute("aria-expanded", open);
   if (open && !was) requestAnimationFrame(() => { const on = list.querySelector(".on"); list.scrollTop = on ? on.offsetTop - list.offsetTop - 100 : 0; });
 }
-function chooseFont(id){ setStyle({font: id}); fontReady(id).then(drawCap); }
+function chooseFont(id){ setStyle({font: id}); fontReady(id).then(drawCap); const note = swapNote([id]); if (note) toast(note); }
 // 電腦裡的字型：後端找出適合繁體中文的，這裡用字型的全名載入，粗細才不會選錯
 function usePcFonts(found){
   pcFaces.forEach(f => document.fonts.delete(f)); pcFaces = [];
   const name = w => w <= 200 ? "極細" : w <= 350 ? "細" : w <= 450 ? "一般" : w <= 550 ? "中等" : w <= 650 ? "中粗" : w <= 750 ? "粗" : "特粗";
   const known = f => CAP_FONTS.some(k => INSTALLED.includes(k.id) && k.weight === f.weight && f.full.toLowerCase().startsWith(k.reg.toLowerCase()));
+  for (const f of found) if (f.simple === false) CAP_FONTS.filter(k => INSTALLED.includes(k.id) && f.full.toLowerCase().startsWith(k.reg.toLowerCase())).forEach(k => NO_SIMPLE.add(k.id));
   PC_FONTS = found.filter(f => !known(f)).map((f, i) => {
     const alone = found.filter(x => x.label === f.label).length === 1 && f.weight > 350 && f.weight <= 450;
     let family = f.family;
@@ -3436,6 +3460,7 @@ function usePcFonts(found){
       const face = new FontFace(family, [f.full, f.ps].filter(Boolean).map(n => `local(${JSON.stringify(n)})`).join(", "), {weight: String(f.weight)});
       document.fonts.add(face); pcFaces.push(face);
     }
+    if (f.simple === false) NO_SIMPLE.add(`pc:${f.full}:${f.weight}`);
     return {id: `pc:${f.full}:${f.weight}`, label: f.label + (alone ? "" : " " + name(f.weight)), family, weight: f.weight, ps: f.ps};
   });
   INSTALLED.push(...PC_FONTS.map(f => f.id));
@@ -3463,7 +3488,7 @@ async function getFont(id){
     await useFont(id);
     if (!INSTALLED.includes(id)) INSTALLED.push(id);
     fillFonts(); if (!to || S.path === path) setStyle({font: id}, "", to && to.filter(l => S.lines.includes(l))); drawLooks();
-    toast(`${name} 可以用了`);
+    toast(swapNote([id]) || `${name} 可以用了`);
   } catch (e) { toast(e.message, true); }
   finally { fontBusy = ""; }
 }
@@ -3898,7 +3923,8 @@ for (const id of ["#optSplit", "#optRep", "#optUp"])  // 三組圖卡用起來�
     set(v){ const r = this.querySelector(`[value="${CSS.escape(v)}"]`); if (r) r.checked = true; }});
 // 範例的每一句，拆成詞。輪流放在影片上；動到哪個選項，就先放看得出差別的那一句
 const EX = [["哇", "這裡", "這裡", "這裡"], ["oh my god", "乾草捆", "也太多了吧"], ["這個軟體", "真的很好用"], ["我們今天", "要來蓋", "一個超級大的", "城堡", "給大家看"]];
-const EX_OF = {optSplit: 0, optRep: 0, optUp: 1, optMc: 1, optTw: 2, optMax: 3};
+const EX_OF = {optSplit: 0, optRep: 0, optUp: 1, optMc: 1, optTw: 2, optZh: 2, optMax: 3};
+const EX_ZH = Object.fromEntries("這这裡里乾干個个軟软體体們们來来蓋盖級级給给".match(/../gu).map(x => [...x]));  // 範例裡有用到的簡體字
 // 第 k 句照現在的選項會寫成哪幾條字幕
 function exampleLines(k){
   const o = transOpts(), out = []; let last = "";
@@ -3909,7 +3935,7 @@ function exampleLines(k){
     if (!l || countChars(join) > o.max_chars || (o.split === "solo" && /^(哇|oh my god)$/.test(last))) out.push(t); else out[out.length - 1] = join;
     last = w;
   }
-  return out;
+  return o.simple ? out.map(t => t.replace(/./gu, c => EX_ZH[c] || c)) : out;
 }
 let pvAt = [0, 0], pvTimer = 0;  // 第幾句、那一句的第幾條
 function drawPicture(){  // 影片現在的畫面
@@ -3930,7 +3956,7 @@ function nextExample(k){  // k：直接換到第幾句；沒有的話換下一�
 function waitExample(){ clearTimeout(pvTimer); pvTimer = setTimeout(() => { if (!$("#mTrans").hidden) nextExample(); }, 1700); }
 $("#pv").onclick = () => nextExample();
 const maxChars = () => Math.round(+$("#optMax").value) || 16;  // 拉桿是連續的，拖起來才順；要用的時候才取整數
-const transOpts = () => ({model: $("#optModel").value, max_chars: maxChars(), taiwan: $("#optTw").checked,
+const transOpts = () => ({model: $("#optModel").value, max_chars: maxChars(), taiwan: $("#optTw").checked, simple: $("#optZh").checked,
   split: $("#optSplit").value, repeat: $("#optRep").value, upper: $("#optUp").value, cuts: $("#optCuts").checked});
 const showMax = () => { $("#optMaxN").textContent = maxChars() + " 字"; };
 $("#optMax").addEventListener("keydown", e => {  // 鍵盤一次還是一個字
@@ -3960,8 +3986,9 @@ $("#cutFile").onclick = () => pickProject();
 function openTrans(){
   if (!S.path || S.busy) return;
   $("#mTrans").hidden = false; cutSaid = null;
-  const many = S.tracks.length > 1;  // 只有一條音軌的話，左邊比較空，多放兩個設定
-  if (many){ $("#trR").prepend($("#setModel")); $("#setMax").after($("#setLex")); } else { $("#setScript").before($("#setModel")); $("#setScript").after($("#setLex")); }
+  const n = S.tracks.filter(canRec).length;  // 音軌少的話，左邊比較空，多放一兩個設定，視窗才不會太高
+  if (S.tracks.length > 1) $("#trR").prepend($("#setModel")); else $("#setScript").before($("#setModel"));
+  $(n > 2 ? "#setMax" : "#setScript").after($("#setLex"));
   renderPick(); showScript(); showMax(); showCutBox(); drawPicture(); nextExample(0); $("#trLay").scrollTop = 0;
 }
 const canRec = t => !t.hide && t.exists !== false;
@@ -4044,7 +4071,7 @@ async function poll(){
   setTimeout(poll, S.stopping ? 200 : 400);
 }
 function finishJob(d){
-  S.busy = false; setBusyUI(); projDirty(true);
+  S.busy = false; setBusyUI(); projDirty(true); countSimple();
   if (d.status !== "done" && !d.total){  // 還沒辨識出字幕就停止或失敗：回到按「產生字幕」之前的樣子，檔案也沒有動過
     restore(S.before.snap); S.undo = S.before.undo; S.redo = S.before.redo;
     updateUndo(); renderList(); draw(); refreshCap();
@@ -4054,8 +4081,8 @@ function finishJob(d){
   }
   const out = basename(srtPath());
   if (d.status === "done" || d.status === "stopped"){
-    const n = S.lines.length, done = d.status === "done", note = d.note ? "。" + d.note : "";
-    if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, d.note, d.spent); else closeJob();
+    const n = S.lines.length, done = d.status === "done", said = [d.note, swapNote()].filter(Boolean).join("。"), note = said ? "。" + said : "";
+    if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, said, d.spent); else closeJob();
     if (d.spare) tellSpare(done ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
     else if (!done) toast(`已停止，辨識好的 ${n} 句已存成 ${out}`);
     setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
@@ -4255,7 +4282,7 @@ function showCut(d){
     box.querySelector(".at").style.left = CUT_AT - 6 + "px";
     jCut = {got: 0, queue: [], rest: "", parts: [], phase: "wait", p: 0, len: 1, w, h, last: 0, dirty: true,
             color: multi() ? jRows[d.turn].t.color : CAP.color, ctx: [fitCanvas(a, CUT_AT, h), fitCanvas(b, w - CUT_AT, h)]};
-    const c = jCut.ctx[0]; c.font = capFont(CAP, CUT_SIZE); jCut.space = c.measureText(" ").width;
+    const c = jCut.ctx[0]; c.font = capFont(shownFont(CAP, d.rest), CUT_SIZE); jCut.space = c.measureText(" ").width;
   }
   const k = jCut; k.got += d.split.length; k.queue.push(...d.split); k.rest = d.rest;
   if (d.split.length && k.parts.length && !k.parts.at(-1).sure) k.parts.pop();  // 知道這幾個字怎麼切了：同樣的位置換成切好的
@@ -4273,7 +4300,7 @@ function fillCut(){
 }
 function cutPart(text, sure, last = false){
   const k = jCut, m = k.ctx[0], gap = CUT_SIZE * CAP.gap;
-  m.font = capFont(CAP, CUT_SIZE); m.letterSpacing = gap + "px";
+  m.font = capFont(shownFont(CAP, text), CUT_SIZE); m.letterSpacing = gap + "px";
   const w = m.measureText(text).width, fw = w * 1.08 + CUT_SIZE * 2;
   // 字、字後面的光和陰影、底色分開放：畫的時候先畫全部的底色，再畫光，最後畫字，才不會蓋到前一段的字
   const at = more => {
@@ -4362,19 +4389,20 @@ function setBusyUI(){
 }
 
 // ================= 我的詞庫 =================
-S.lex = {vocab: [], fixes: [], presets: []}; S.mcNames = []; S.hot = [];
+S.lex = {vocab: [], fixes: [], presets: []}; S.mcNames = []; S.hot = []; S.lexZh = [];
+const lexFixes = () => S.simple ? S.lexZh : S.lex.fixes;  // 詞庫放的是繁體，簡體字幕要用換好的那一份
 const splitWords = s => s.split(/[\s,，、;；]+/).filter(Boolean);
 
 async function loadLex(){
   try {
     const d = await api.get("/api/lexicon");
-    S.lex = d.lexicon; S.mcNames = d.minecraft; S.hot = d.hotwords;
+    S.lex = d.lexicon; S.lexZh = d.simple; S.mcNames = d.minecraft; S.hot = d.hotwords;
   } catch (e) { toast("讀取詞庫失敗：" + e.message, true); }
   updateLexSummary();
 }
 async function saveLex(lex){
   const d = await api.post("/api/lexicon", lex);
-  S.lex = d.lexicon; S.hot = d.hotwords; updateLexSummary();
+  S.lex = d.lexicon; S.lexZh = d.simple; S.hot = d.hotwords; updateLexSummary();
 }
 function updateLexSummary(){
   const L = S.lex, parts = [];
@@ -4393,10 +4421,10 @@ $("#optMc").onchange = e => {
 
 // 把詞庫的自動修正套用到一段文字（長的詞先換）
 function fixer(){
-  const map = new Map(S.lex.fixes.map(p => [p[0].toLowerCase(), p[1]])), pairs = [...S.lex.fixes];
+  const all = lexFixes(), map = new Map(all.map(p => [p[0].toLowerCase(), p[1]])), pairs = [...all];
   if (!pairs.length) return s => s;
   // 「終界 → 終界龍」：本來就是「終界龍」的不能再換一次，變成「終界龍龍」（和 lexicon.py 一樣）
-  for (const [wrong, right] of S.lex.fixes) if (has(right, wrong) && !map.has(right.toLowerCase())){ map.set(right.toLowerCase(), right); pairs.push([right, right]); }
+  for (const [wrong, right] of all) if (has(right, wrong) && !map.has(right.toLowerCase())){ map.set(right.toLowerCase(), right); pairs.push([right, right]); }
   pairs.sort((a, b) => [...b[0]].length - [...a[0]].length);
   const re = new RegExp(pairs.map(p => escRe(p[0])).join("|"), "gi");  // 英文不分大小寫
   return s => s.replace(re, m => map.get(m.toLowerCase()));
@@ -4415,7 +4443,7 @@ async function suggestFix(oldText, newText){
   catch (e) { /* 找不到就不問 */ }
 }
 function offerLearn(fix){
-  if (!fix || S.lex.fixes.some(p => p[0] === fix[0])) return;
+  if (!fix || lexFixes().some(p => p[0] === fix[0])) return;
   const others = S.lines.filter(l => l.text.includes(fix[0])).length;
   toast(`要記住「${fix[0]} → ${fix[1]}」嗎？以後辨識時會自動修正`, false, [
     {label: others ? `記住，並修正其他 ${others} 句` : "記住", fn: () => learnFix(fix, others > 0)},
@@ -4423,7 +4451,7 @@ function offerLearn(fix){
 }
 async function learnFix(fix, applyNow = false){
   try {
-    await saveLex({...S.lex, fixes: [...S.lex.fixes, fix]});
+    await saveLex(S.simple ? {...S.lex, learned: fix} : {...S.lex, fixes: [...S.lex.fixes, fix]});
     if (applyNow) applyFixesToLines(); else toast(`已記住「${fix[0]} → ${fix[1]}」`);
   } catch (e) { toast("儲存詞庫失敗：" + e.message, true); }
 }
@@ -4746,7 +4774,7 @@ document.addEventListener("drop", async e => {
     const o = JSON.parse(localStorage.transOpts2 || "{}");  // 上次「產生字幕」用的設定
     if (o.model) $("#optModel").value = o.model;
     if (o.max_chars) $("#optMax").value = o.max_chars;
-    $("#optTw").checked = !!o.taiwan;
+    $("#optTw").checked = !!o.taiwan; $("#optZh").checked = !!o.simple;
     if (o.split) $("#optSplit").value = o.split;
     if (o.repeat) $("#optRep").value = o.repeat;
     $("#optUp").value = o.upper === false ? "none" : typeof o.upper === "string" ? o.upper : "all";  // 以前是開關：false = 不改
