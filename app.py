@@ -621,6 +621,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(compute_peaks(path, int(q.get("stream", ["0"])[0])))
             if url.path == "/api/tracks":
                 return self._json(project_tracks(path))
+            if url.path == "/api/fps":  # 每秒幾格：一格一格看的時候用。只有聲音的檔案就當成 30
+                try:
+                    return self._json({"fps": render.probe(render.find_ffprobe(find_ffmpeg()), path)["fps_value"]})
+                except (RuntimeError, ValueError, KeyError):
+                    return self._json({"fps": 30})
             if url.path == "/api/track_audio":
                 return self._json({"file": tracks.playable(
                     find_ffmpeg(), render.find_ffprobe(find_ffmpeg()), path, int(q.get("stream", ["0"])[0]),
