@@ -643,7 +643,7 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
           <label><input type="radio" name="rep" value="keep" checked>照講的寫</label><label><input type="radio" name="rep" value="once">合成一條</label></div></div>
         <div class="set"><b id="lbUp">英文大寫</b><div class="seg" id="optUp" role="radiogroup" aria-labelledby="lbUp">
           <label><input type="radio" name="up" value="all" checked>全部</label><label><input type="radio" name="up" value="first">開頭</label><label><input type="radio" name="up" value="none">不改</label></div></div>
-        <label class="set" id="setMax"><b>每行最多字數</b><span class="num"><input type="range" id="optMax" min="6" max="40" value="16"><output id="optMaxN">16 字</output></span></label>
+        <label class="set" id="setMax"><b>每行最多字數</b><span class="num"><input type="range" id="optMax" min="6" max="40" step="any" value="16"><output id="optMaxN">16 字</output></span></label>
         <div class="set" id="setLex"><span><b>我的詞庫</b><small id="lexSum">會使用我的詞庫</small></span><button class="btn small" id="optLex">編輯</button></div>
         <label class="set" title="聽錯的麥塊名詞會自動換成正確的詞"><b>麥塊詞彙優化</b><input type="checkbox" class="swt" id="optMc"></label>
         <label class="set" title="例如 软件 變成 軟體"><b>詞彙轉成台灣用語</b><input type="checkbox" class="swt" id="optTw"></label>
@@ -3493,15 +3493,25 @@ function nextExample(k){  // k：直接換到第幾句；沒有的話換下一�
   const fresh = k !== undefined;
   pvAt = fresh ? [k, 0] : pvAt[1] + 1 < exampleLines(pvAt[0]).length ? [pvAt[0], pvAt[1] + 1] : [(pvAt[0] + 1) % EX.length, 0];
   drawExample(); $("#pv canvas:last-child").animate([{opacity: 0}, {opacity: 1}], {duration: 160, easing: "ease-out"});
-  clearTimeout(pvTimer); pvTimer = setTimeout(() => { if (!$("#mTrans").hidden) nextExample(); }, 1700);
+  waitExample();
 }
+function waitExample(){ clearTimeout(pvTimer); pvTimer = setTimeout(() => { if (!$("#mTrans").hidden) nextExample(); }, 1700); }
 $("#pv").onclick = () => nextExample();
-const transOpts = () => ({model: $("#optModel").value, max_chars: +$("#optMax").value || 16, taiwan: $("#optTw").checked,
+const maxChars = () => Math.round(+$("#optMax").value) || 16;  // 拉桿是連續的，拖起來才順；要用的時候才取整數
+const transOpts = () => ({model: $("#optModel").value, max_chars: maxChars(), taiwan: $("#optTw").checked,
   split: $("#optSplit").value, repeat: $("#optRep").value, upper: $("#optUp").value, cuts: $("#optCuts").checked});
-const showMax = () => { $("#optMaxN").textContent = $("#optMax").value + " 字"; };
+const showMax = () => { $("#optMaxN").textContent = maxChars() + " 字"; };
+$("#optMax").addEventListener("keydown", e => {  // 鍵盤一次還是一個字
+  const by = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key]; if (!by) return;
+  e.preventDefault(); $("#optMax").value = maxChars() + by; $("#optMax").dispatchEvent(new Event("input", {bubbles: true}));
+});
 $("#trR").parentElement.addEventListener("input", e => {
-  const k = EX_OF[(e.target.closest(".seg") || e.target).id]; showMax(); showCutBox(); localStorage.transOpts2 = JSON.stringify(transOpts());
-  if (k !== undefined) k === pvAt[0] && e.target.id === "optMax" ? drawExample() : nextExample(k);
+  const k = EX_OF[(e.target.closest(".seg") || e.target).id];
+  if (e.target.id === "optMax"){  // 拖的時候一直停在這一句，字數真的變了才重畫
+    const was = $("#optMaxN").textContent; showMax();
+    if (pvAt[0] === k){ pvAt[1] = 0; waitExample(); if (was === $("#optMaxN").textContent) return; drawExample(); } else nextExample(k);
+  } else if (k !== undefined) nextExample(k);
+  showCutBox(); localStorage.transOpts2 = JSON.stringify(transOpts());
 });
 // 剪輯專案的框。cutSaid：剛剛讀取的結果 {text, sub, busy}，沒有的話看影片本身有沒有剪接紀錄
 let cutSaid = null;
@@ -3577,7 +3587,7 @@ $("#optGo").onclick = async () => {
   setSpeakers(speakers); S.got = 0; S.rev = 0; S.keep = keep.slice();
   S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
-  openJob(picked, opts.cuts);
+  openJob(picked);
   poll();
 };
 let jobStart = 0;
@@ -3615,27 +3625,27 @@ function finishJob(d){
     const n = S.lines.length, done = d.status === "done", note = d.note ? "。" + d.note : "";
     if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, d.note); else closeJob();
     if (d.spare) tellSpare(done ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
-    else if (done){ if (d.note && !/^已對齊[^。]*$/.test(d.note)) toast(`完成！共 ${n} 句${note}`); }  // 有特別的事才再說一次，完成的視窗已經寫了
-    else toast(`已停止，辨識好的 ${n} 句已存成 ${out}`);
+    else if (!done) toast(`已停止，辨識好的 ${n} 句已存成 ${out}`);
     setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
   }
   else { failJob(d); scheduleSave(); }  // 已經辨識好的先存起來
   renderList(); draw();
 }
 
-// ---- 進度視窗：開始辨識就打開，做完自動關閉；失敗的話留著，看得到原因 ----
-const JOB_STEPS = ["準備模型", "讀取聲音", "辨識聲音", "智慧斷句", "對齊剪接點"], [J_MODEL, J_SOUND, J_LISTEN, J_SPLIT, J_ALIGN] = [0, 1, 2, 3, 4];
+// ---- 進度視窗：開始辨識就打開，做完或失敗都留著，按了按鈕才關 ----
+// 對齊剪接點不列出來：辨識的時候就在背後找剪接點，最後幾乎不用等；真的要等的話，算在智慧斷句裡
+const JOB_STEPS = ["準備模型", "讀取聲音", "辨識聲音", "智慧斷句"], [J_MODEL, J_SOUND, J_LISTEN, J_SPLIT, J_ALIGN] = [0, 1, 2, 3, 4];
 let jGot = false, jStageNow = "", jRows = [], jSaid = null, jAsk = false;  // 每條波形、畫面上那句字幕、正在問要不要停止
 const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
   if (el.textContent === text) return;
   el.textContent = text; el.animate([{opacity: 0}, {opacity: 1}], {duration: 350, easing: "ease-out"});
 };
 const timeLeft = s => s < 60 ? "剩不到 1 分鐘" : s < 3600 ? `大約還要 ${Math.round(s / 60)} 分鐘` : `大約還要 ${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分鐘`;
-function openJob(picked, cuts){
+function openJob(picked){
   const many = picked.length > 1, step = picked.length > 2 ? 32 : 48, high = many ? step - (step > 32 ? 8 : 4) : 64;
   $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 136 + step * picked.length) : 216) + "px");
   $("#jFile").textContent = $("#fname").textContent;
-  $("#jSteps").replaceChildren(...JOB_STEPS.slice(0, cuts ? 5 : 4).map(name => {
+  $("#jSteps").replaceChildren(...JOB_STEPS.map(name => {
     const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}`; return li;
   }));
   jRows = (picked.length ? picked : [null]).map((t, i) => {
@@ -3664,22 +3674,21 @@ function showJob(d){
     jSet($("#jTitle"), "正在停止"); jSet($("#jMeta"), n ? "辨識好的字幕會留下來" : "原本的字幕不會變");
   } else {
     jSet($("#jTitle"), get ? "正在下載模型" : ["正在載入模型", who ? `正在讀取${who}的聲音` : "正在讀取聲音", who ? `正在辨識${who}的聲音` : "正在辨識聲音",
-      who ? `正在幫${who}重新斷句` : "正在重新斷句", "正在對齊剪接點"][step]);
+      who ? `正在幫${who}重新斷句` : "正在重新斷句", "正在整理字幕"][step]);
     const spent = (performance.now() - jobStart) / 1000, left = jobStart && d.progress > 0.03 ? timeLeft(spent / d.progress - spent) : "";
     const about = get ? get.tail || (get.size ? "正在估計還要多久" : "正在準備下載") : step === J_MODEL ? "載入好就會開始聽" : step === J_SOUND ? "讀好就會開始聽" : step === J_ALIGN ? "快好了" : left || "正在估計還要多久";
     const many = jRows.length > 1 && step > J_MODEL && step < J_ALIGN;
     jSet($("#jMeta"), (many ? `第 ${d.turn + 1} 個人，共 ${jRows.length} 個人，` : "") + (step === J_SPLIT ? (many ? "" : `${n} 句都聽完了，`) + "正在決定要切在哪裡，" : "") + about);
   }
-  // 五個步驟
   [...$("#jSteps").children].forEach((li, i) => {
-    const on = i === step, part = i < step ? 1 : on ? get ? get.share : d.part : 0, bar = li.firstElementChild;
+    const on = i === Math.min(step, J_SPLIT), part = i < step ? 1 : on ? get ? get.share : d.part : 0, bar = li.firstElementChild;
     li.className = on ? "on" : i < step ? "done" : "";
     bar.classList.toggle("indet", part === null); bar.firstElementChild.style.width = part === null ? "" : part * 100 + "%";
   });
   // 中間的大字：下載了多少、一共有幾句
   const big = get && get.size ? [get.size, "第一次使用才要下載" + (get.of > 1 ? `，這是第 ${get.nth} 個，共 ${get.of} 個` : "")]
     : step === J_SOUND && d.part !== null && !S.stopping ? [Math.round(d.part * 100) + "%", "找出有人講話的地方"]
-    : step === J_ALIGN ? [`${n} 句`, "正在看影片換畫面的時間"] : null;
+    : step === J_ALIGN ? [`${n} 句字幕`, ""] : null;
   $("#jBig").classList.toggle("off", !big);
   if (big){ $("#jBig b").textContent = big[0]; $("#jBig span").textContent = big[1]; }
   // 波形：聽過的是亮的，藍線是聽到哪裡
@@ -3728,12 +3737,12 @@ function drawJobWave(r, all){
   });
 }
 // ---- 完成：一道聲波從左到右掃過聲音線，音效跟著它響 ----
-const DONE_SWEEP = 900, DONE_STAY = 2600;  // 聲波掃多久、完成的畫面停多久（毫秒）
+const DONE_SWEEP = 900;  // 聲波掃多久（毫秒）
 let doneTimer = 0, rippleId = 0;
 function celebrate(n, saved, note){
   $("#mJob").classList.add("done");
-  jSet($("#jTitle"), "字幕完成"); jSet($("#jMeta"), note); jSet($("#jNote"), "");
-  $("#jStop").hidden = true; $("#jGo").hidden = false; $("#jGo").textContent = "關閉"; $("#mJob .actions").classList.remove("ask");
+  jSet($("#jTitle"), "字幕完成"); jSet($("#jMeta"), note || "按「辨識完成」就可以開始改字幕"); jSet($("#jNote"), "");
+  $("#jStop").hidden = true; $("#jGo").hidden = false; $("#jGo").textContent = "辨識完成"; $("#mJob .actions").classList.remove("ask"); jAsk = false;
   [...$("#jSteps").children].forEach(li => {
     const bar = li.firstElementChild; li.className = "done"; bar.classList.remove("indet"); bar.firstElementChild.style.width = "100%";
   });
@@ -3742,15 +3751,10 @@ function celebrate(n, saved, note){
   $("#jBig b").textContent = `${n} 句字幕`; $("#jBig span").textContent = saved; $("#jBig").classList.remove("off");
   $("#jGo").focus({preventScroll: true});
   rippleJob(); doneSound();
-  // 人在別的視窗的話，等他回來再播一次動畫，才開始倒數關閉
+  // 人在別的視窗的話，等他回來再播一次動畫
   const away = () => document.hidden || !document.hasFocus();
-  let was = away(), since = performance.now();
   clearInterval(doneTimer);
-  doneTimer = setInterval(() => {
-    if (away()){ was = true; return; }
-    if (was){ was = false; since = performance.now(); rippleJob(); }
-    if (performance.now() - since >= DONE_STAY) closeJob();
-  }, 100);
+  if (away()) doneTimer = setInterval(() => { if (!away()){ clearInterval(doneTimer); rippleJob(); } }, 100);
 }
 function rippleJob(){
   const t0 = performance.now(), id = ++rippleId, accent = [92, 200, 255], base = [201, 203, 209];
@@ -3883,7 +3887,7 @@ function cutTick(t){
 // 停止：還沒有字幕就直接停；有的話先問一次。「繼續辨識」放在原本「停止」的位置，不小心連點兩下也不會停掉
 function jobButtons(){
   const bad = $("#mJob").classList.contains("bad"), box = $("#mJob .actions"), ask = jAsk && !S.stopping && !bad;
-  if (!bad) jSet($("#jNote"), S.stopping ? "停好會自動關閉" : ask ? `要停止嗎？已經辨識好的 ${S.got} 句會留下來` : "做完會自動關閉");
+  if (!bad) jSet($("#jNote"), S.stopping ? "停好會自動關閉" : ask ? `要停止嗎？已經辨識好的 ${S.got} 句會留下來` : "可以先去做別的事，做好會響一聲");
   $("#jStop").hidden = bad; $("#jStop").disabled = !!S.stopping;
   $("#jGo").hidden = !(ask || bad); $("#jGo").textContent = bad ? "關閉" : "繼續辨識";
   if (box.classList.contains("ask") !== ask){
@@ -3909,7 +3913,7 @@ function failJob(d){
   $("#jStage").classList.toggle("gone", $("#jBig").offsetHeight > 80);  // 原因很長的話，波形讓位
   jRows.forEach(r => r.at.classList.remove("show")); $("#jNow").classList.add("off"); $("#jEnd").classList.add("off");
   [...$("#jSteps").children].forEach((li, i) => {
-    li.className = i === d.step ? "on" : i < d.step ? "done" : "";
+    li.className = i === Math.min(d.step, J_SPLIT) ? "on" : i < d.step ? "done" : "";
     li.firstElementChild.classList.remove("indet"); li.querySelector("i").style.width = i <= d.step ? "100%" : "0";
   });
   $("#jNote").textContent = "詳細紀錄在 " + d.log; $("#jNote").title = d.log;

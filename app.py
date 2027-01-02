@@ -172,7 +172,7 @@ def clean_tracks(items):
 
 
 # ---------------- 語音辨識工作 ----------------
-MODEL, SOUND, LISTEN, SPLIT, ALIGN = range(5)  # 進度視窗的五個步驟：準備模型、讀取聲音、辨識聲音、智慧斷句、對齊剪接點
+MODEL, SOUND, LISTEN, SPLIT, ALIGN = range(5)  # 做到哪一步：準備模型、讀取聲音、辨識聲音、智慧斷句、對齊剪接點（進度視窗只列前四個）
 
 
 class Job:
