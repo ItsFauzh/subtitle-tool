@@ -188,7 +188,8 @@ class Job:
         self.status = "idle"  # idle / loading / running / done / stopped / error
         self.message = ""  # 失敗的原因
         self.progress = 0.0  # 全部做了多少
-        self.step = MODEL  # 正在做哪個步驟
+        self.spent = [0.0] * 4  # 準備模型、讀取聲音、辨識聲音、智慧斷句各花了幾秒（下載模型不算），完成時告訴使用者
+        self._step, self._since = MODEL, time.monotonic()  # 正在做哪個步驟、時間算到哪裡了
         self.part = None  # 這個步驟做了多少（0～1），不知道就是 None
         self.heard = 0.0  # 聽到第幾秒
         self.split, self.rest = [], ""  # 智慧斷句：已經切好的每一句、接下來還沒切的字（進度視窗的動畫）
@@ -204,6 +205,25 @@ class Job:
         self.download = None  # 正在下載模型的話，是它的進度（download.Meter）
         self.cuts = None  # 影片的剪接點（premiere.find 的結果），辨識的同時在背景找
         self.stop = threading.Event()
+
+    @property
+    def step(self):
+        return self._step
+
+    @step.setter
+    def step(self, step):
+        self._count()
+        self._step = step
+
+    def _count(self):
+        """把到現在為止的時間，記在正在做的步驟上。等剪接點的時間算在智慧斷句裡，和進度視窗一樣。"""
+        now = time.monotonic()
+        self.spent[min(self._step, SPLIT)] += now - self._since
+        self._since = now
+
+    def _done(self):
+        self._count()
+        self.status, self.progress = "done", 1.0
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
@@ -453,12 +473,15 @@ class Job:
         return self.models[name]
 
     def _download(self, total, work, stop, nth, of):
+        began = time.monotonic()
         self.download = download.Meter(total, nth, of, should_stop=stop.is_set)
         try:
             with download.stoppable(stop):
                 work(self.download.bar())
         finally:
             self.download = None
+            if not stop.is_set():  # 第一次才要下載，不算在辨識的時間裡
+                self.spent[MODEL] -= time.monotonic() - began
 
     def _run(self, path, model_name, taiwan, max_chars, vocab, speakers, only, keep):
         try:
@@ -467,7 +490,10 @@ class Job:
             model, self.device = self._wait(self._get_models, model_name, self.stop)
             if speakers:
                 self._run_tracks(path, model, taiwan, max_chars, vocab, speakers, only, keep)
-                self.status, self.progress = ("stopped", self.progress) if self.stop.is_set() else ("done", 1.0)
+                if self.stop.is_set():
+                    self.status = "stopped"
+                else:
+                    self._done()
                 return
             self._lines_from(model, path, taiwan, max_chars, vocab,
                              on_line=lambda: len(self.lines) % 20 or self._save_part(path))
@@ -481,7 +507,7 @@ class Job:
             if self.stop.is_set():
                 self.status = "stopped"
             else:
-                self.status, self.progress = "done", 1.0
+                self._done()
         except InterruptedError:  # 還在準備模型就按了停止
             self.status = "stopped"
         except Exception as e:  # noqa: BLE001
@@ -650,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                     if int(q.get("rev", ["0"])[0]) != JOB.rev:  # 字幕整批換過了，全部重新給
                         since = 0
                     return self._json({
-                        "rev": JOB.rev, "note": JOB.note, "spare": JOB.spare,
+                        "rev": JOB.rev, "note": JOB.note, "spare": JOB.spare, "spent": JOB.spent,
                         "status": JOB.status, "message": JOB.message, "log": str(LOG_FILE),
                         "step": JOB.step, "part": JOB.part, "heard": JOB.heard,
                         "download": getting.state() if getting else None,  # 正在下載模型的話，下載了多少

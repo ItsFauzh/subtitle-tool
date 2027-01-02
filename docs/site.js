@@ -189,6 +189,7 @@ const gen = (() => {
   const root = $(".gen"); if (!root) return null;
   const cw = canvas($(".gs canvas", root)), cc = canvas($(".gs .cut", root)), head = $(".gh b", root), meta = $(".gm", root), big = $(".big", root), at = $(".at", root), lis = $$("li", root), tip = $(".ga span", root), go = $(".ga b", root);
   const SAY = ["哈囉大家好", "今天要來蓋一棟新的房子", "先去森林砍一點木頭", "等一下天快黑了", "我們是不是還沒做床", "完蛋了快跑", "好險前面剛好有一個山洞", "那今天就先住這裡吧"];
+  const SPENT = ["4 秒", "10 秒", "2 分 16 秒", "1 分 20 秒"];  // 加起來是 3 分 50 秒
   const HEAR = 7.6, CUT = 8.4, DONE = 2.6, END = HEAR + CUT + DONE, LONG = 1204, set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`, left = s => s < 60 ? "剩不到 1 分鐘" : `大約還要 ${Math.round(s / 60)} 分鐘`;
   let t = still ? 4.4 : 0, pics = null, size = 0;
@@ -201,9 +202,9 @@ const gen = (() => {
     const narrow = w < 480, pad = narrow ? 12 : 24, fs = narrow ? 24 : 32, step = t < HEAR ? 2 : t < HEAR + CUT ? 3 : 4, heard = step > 2 ? 1 : part(t, .2, HEAR - .1), u = t - HEAR, top = h - 104, iw = w - pad * 2;
     if (fontsReady && size !== fs){ size = fs; pics = make(fs, 96); }
     set(head, ["正在辨識聲音", "正在重新斷句", "字幕完成"][step - 2]);
-    set(meta, step === 2 ? heard < .03 ? "正在估計還要多久" : left(lerp(218, 82, heard)) : step === 3 ? `246 句都聽完了，正在決定要切在哪裡，${left(lerp(80, 30, u / CUT))}` : "按「辨識完成」就可以開始改字幕");
+    set(meta, step === 2 ? heard < .03 ? "正在估計還要多久" : left(lerp(218, 82, heard)) : step === 3 ? `246 句都聽完了，正在決定要切在哪裡，${left(lerp(80, 30, u / CUT))}` : "20:04 的影片，一共花了 3 分 50 秒");
     set(tip, step > 3 ? "" : "可以先去做別的事，做好會響一聲"); set(go, step > 3 ? "辨識完成" : "停止"); go.classList.toggle("ok", step > 3);
-    lis.forEach((li, i) => { li.className = i < step ? "done" : i === step ? "on" : ""; li.firstChild.style.setProperty("--p", i < step ? 1 : i > step ? 0 : step === 2 ? heard : part(u, 0, CUT)); });
+    lis.forEach((li, i) => { li.className = i < step ? "done" : i === step ? "on" : ""; set(li.lastChild, step > 3 ? SPENT[i] : ""); li.firstChild.style.setProperty("--p", i < step ? 1 : i > step ? 0 : step === 2 ? heard : part(u, 0, CUT)); });
     // 波形：聽過的是亮的
     const g = cw.g, n = Math.floor(iw / 4); g.clearRect(0, 0, w, h);
     for (let i = 0; i < n; i++){ const b = Math.max(4, bar(i) * 60); box(g, pad + i * 4, top + 32 - b / 2, 2, b, 1, i < heard * n ? "#c9cbd1" : "#4a4c52"); }

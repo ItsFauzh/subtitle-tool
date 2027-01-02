@@ -291,6 +291,8 @@ mark{background:#facc15;color:#111;border-radius:2px}
 .jrow{position:absolute;left:24px;right:24px;display:flex;align-items:center;gap:8px;color:var(--sub);transition:color .25s}
 .jrow.on{color:var(--text)}
 .jrow span{width:88px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jrow em{flex:none;width:56px;color:var(--sub);font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+#jRows.many~#jEnd{right:88px}
 .jrow .dot{flex:none;width:8px;height:8px;border-radius:50%}
 .jwave{position:relative;flex:1;height:100%}
 .jwave canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -306,6 +308,8 @@ mark{background:#facc15;color:#111;border-radius:2px}
 #jSteps li{flex:1;color:var(--dim);line-height:20px;transition:color .25s}
 #jSteps li.done{color:var(--sub)} #jSteps li.on{color:var(--text);font-weight:600}
 #jSteps .jbar{width:auto;margin-bottom:8px}
+#jSteps small{display:block;color:var(--dim);font-size:inherit;font-variant-numeric:tabular-nums}
+#mJob.done .card{margin-bottom:-20px}  /* 完成時多一行時間：只往下長，上面的內容不會跳 */
 #jSteps .jbar i{border-radius:2px;transition:width .8s var(--ease)}
 #jSteps .jbar.indet i{width:40%}
 #mJob.bad #jSteps li.on i{background:var(--warn)}
@@ -3587,7 +3591,7 @@ $("#optGo").onclick = async () => {
   setSpeakers(speakers); S.got = 0; S.rev = 0; S.keep = keep.slice();
   S.lines = keep; S.sel = -1; S.busy = true; jobStart = 0;
   setBusyUI(); renderList(); draw();
-  openJob(picked);
+  openJob(picked, only);
   poll();
 };
 let jobStart = 0;
@@ -3623,7 +3627,7 @@ function finishJob(d){
   const out = basename(srtPath());
   if (d.status === "done" || d.status === "stopped"){
     const n = S.lines.length, done = d.status === "done", note = d.note ? "。" + d.note : "";
-    if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, d.note); else closeJob();
+    if (done) celebrate(n, d.spare ? "已存在軟體裡" : "已存成 " + out, d.note, d.spent); else closeJob();
     if (d.spare) tellSpare(done ? `完成！共 ${n} 句${note}。` : `已停止，辨識好 ${n} 句。`, true);
     else if (!done) toast(`已停止，辨識好的 ${n} 句已存成 ${out}`);
     setSave(d.spare ? "已儲存在軟體裡" : "已儲存 " + out);
@@ -3641,21 +3645,22 @@ const jSet = (el, text) => {  // 換字的時候淡入，不要突然跳
   el.textContent = text; el.animate([{opacity: 0}, {opacity: 1}], {duration: 350, easing: "ease-out"});
 };
 const timeLeft = s => s < 60 ? "剩不到 1 分鐘" : s < 3600 ? `大約還要 ${Math.round(s / 60)} 分鐘` : `大約還要 ${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分鐘`;
-function openJob(picked){
+const took = s => s < 1 ? "不到 1 秒" : s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小時 ${Math.floor(s % 3600 / 60)} 分`;
+function openJob(picked, only = []){  // only：每一條的字幕是第幾個人的
   const many = picked.length > 1, step = picked.length > 2 ? 32 : 48, high = many ? step - (step > 32 ? 8 : 4) : 64;
   $("#jStage").style.setProperty("--jh", (many ? Math.max(216, 136 + step * picked.length) : 216) + "px");
   $("#jFile").textContent = $("#fname").textContent;
   $("#jSteps").replaceChildren(...JOB_STEPS.map(name => {
-    const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}`; return li;
+    const li = document.createElement("li"); li.innerHTML = `<div class="jbar"><i></i></div>${name}<small></small>`; return li;
   }));
   jRows = (picked.length ? picked : [null]).map((t, i) => {
     const row = document.createElement("div"); row.className = "jrow";
     row.style.top = (many ? 112 + i * step : 112) + "px"; row.style.height = high + "px";
     row.innerHTML = (many ? `<i class="dot" style="background:${t.color}"></i><span>${esc(t.name)}</span>` : "") +
-      '<div class="jwave"><canvas></canvas><canvas class="lit"></canvas><i class="at"></i></div>';
-    return {t, row, wave: row.querySelector(".jwave"), lit: row.querySelector(".lit"), at: row.querySelector(".at"), peaks: undefined};
+      '<div class="jwave"><canvas></canvas><canvas class="lit"></canvas><i class="at"></i></div>' + (many ? "<em></em>" : "");
+    return {t, row, spk: only[i], wave: row.querySelector(".jwave"), lit: row.querySelector(".lit"), at: row.querySelector(".at"), peaks: undefined};
   });
-  $("#jRows").replaceChildren(...jRows.map(r => r.row));
+  $("#jRows").replaceChildren(...jRows.map(r => r.row)); $("#jRows").classList.toggle("many", many);
   document.querySelectorAll("#jStage .cap").forEach(c => c.classList.remove("on"));
   jSaid = jCut = null; jAsk = jGot = false; jStageNow = ""; $("#mJob").classList.remove("bad", "done"); clearInterval(doneTimer); rippleId++; $("#jStage").classList.remove("gone");
   video.pause(); closeStyle();  // 後面的畫面接下來都不能操作
@@ -3739,15 +3744,17 @@ function drawJobWave(r, all){
 // ---- 完成：一道聲波從左到右掃過聲音線，音效跟著它響 ----
 const DONE_SWEEP = 900;  // 聲波掃多久（毫秒）
 let doneTimer = 0, rippleId = 0;
-function celebrate(n, saved, note){
+function celebrate(n, saved, note, spent){
+  let sum = 0; const each = spent.map(x => -Math.round(sum) + Math.round(sum += x)), all = Math.round(sum);  // 總數照實際的取整數，四步加起來也剛好是它
   $("#mJob").classList.add("done");
-  jSet($("#jTitle"), "字幕完成"); jSet($("#jMeta"), note || "按「辨識完成」就可以開始改字幕"); jSet($("#jNote"), "");
+  jSet($("#jTitle"), "字幕完成"); jSet($("#jMeta"), `${fmtDur(dur())} 的${video.videoWidth ? "影片" : "聲音檔"}，一共花了 ${took(all)}${note ? "。" + note : ""}`); jSet($("#jNote"), "");
   $("#jStop").hidden = true; $("#jGo").hidden = false; $("#jGo").textContent = "辨識完成"; $("#mJob .actions").classList.remove("ask"); jAsk = false;
-  [...$("#jSteps").children].forEach(li => {
-    const bar = li.firstElementChild; li.className = "done"; bar.classList.remove("indet"); bar.firstElementChild.style.width = "100%";
+  [...$("#jSteps").children].forEach((li, i) => {
+    const bar = li.firstElementChild; li.className = "done"; jSet(li.querySelector("small"), spent[i] ? took(each[i]) : "略過"); bar.classList.remove("indet"); bar.firstElementChild.style.width = "100%";
   });
   sayLine(null); showCut(null); ["#jNow", "#jEnd"].forEach(x => $(x).classList.add("off")); $("#jStage").classList.remove("wait");
-  jRows.forEach(r => { r.row.classList.add("on"); r.at.classList.remove("show"); r.lit.style.clipPath = "inset(0)"; });
+  jRows.forEach(r => { const em = r.row.querySelector("em"); if (em) jSet(em, S.lines.filter(l => l.spk === r.spk).length + " 句");
+    r.row.classList.add("on"); r.at.classList.remove("show"); r.lit.style.clipPath = "inset(0)"; });
   $("#jBig b").textContent = `${n} 句字幕`; $("#jBig span").textContent = saved; $("#jBig").classList.remove("off");
   $("#jGo").focus({preventScroll: true});
   rippleJob(); doneSound();
