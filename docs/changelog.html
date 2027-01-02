@@ -14,10 +14,10 @@
 <meta property="og:image" content="https://whatusay.fauzh.com/og.png?v=ba200890">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%235cc8ff'/%3E%3Cpath d='M9 12h14M9 20h9' stroke='%23032539' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/caption.woff2?v=b89239f8" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/caption.woff2?v=3138675b" as="font" type="font/woff2" crossorigin>
 <style>
 /* 顏色、字型、按鈕和 index.html 一樣，那邊改了這裡也要改 */
-@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=b89239f8) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Caption Round";src:url(fonts/caption.woff2?v=3138675b) format("woff2");font-weight:700;font-display:swap}
 :root{
   color-scheme:dark;
   --bg:#131416; --panel:#1a1b1e; --panel2:#242629; --clip:#36383d; --line:rgba(237,238,240,.09);
@@ -109,31 +109,27 @@ h1{font-size:clamp(2.6rem,6vw,4.25rem);line-height:1.22}
 .what li.go1::before{content:"";position:absolute;left:-16px;top:5px;width:4px;height:20px;border-radius:2px;background:var(--clip);opacity:0;transition:opacity .25s,background-color .25s}
 .what li.go1:hover::before{opacity:1} .what li.go1.on::before{opacity:1;background:var(--accent)}
 .what li.go1 b{transition:color .25s} .what li.go1.on b{color:var(--accent)}
-.win{display:flex;flex-direction:column;padding:16px;background:var(--panel)}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;flex:none;white-space:nowrap}
-.bt{flex:none;height:28px;padding:0 12px;border-radius:8px;background:#2d2f33;font-size:13px;line-height:28px;font-style:normal;white-space:nowrap}
+.win{display:flex;flex-direction:column;padding:12px;background:var(--panel)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;height:40px;flex:none;white-space:nowrap}
 .sw{flex:none;width:36px;height:20px;border-radius:10px;background:#45474d;position:relative} .sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff} .sw.on{background:var(--solid)} .sw.on::after{left:19px;background:#17181a}
-.pv{position:relative;height:132px;border-radius:8px;overflow:hidden;flex:none} .pv img{object-position:50% 78%}
-.pv .cap{position:absolute;inset:auto 0 12px;text-align:center;font-size:min(25px,5.6cqw);white-space:nowrap}
-.key{display:grid;place-items:center;width:32px;height:28px;border-radius:6px;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line),inset 0 -2px 0 rgba(237,238,240,.16);font:13px/1 var(--mono);color:var(--text)} .key.hit{background:var(--accent);color:var(--onaccent);box-shadow:none}
-.tlc{flex:1;min-height:0}
-.set2{display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px;flex:none} .set2 span{min-width:0} .set2 small{display:block;color:var(--dim);font-size:12px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.dim{position:absolute;inset:0;background:rgba(10,11,12,.6)}
-.scb{position:absolute;inset:12px;display:flex;flex-direction:column;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);will-change:transform}
-.scb h3{margin:0;font-size:18px;line-height:28px;font-weight:600}
-.tx{position:relative;flex:1;min-height:0;margin-top:8px;padding:12px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);line-height:24px;transition:border-color .15s} .tx.over{border-color:var(--text)} .tx p{color:var(--dim);line-height:24px} .tx div{height:24px;visibility:hidden}
-.sbr{display:flex;align-items:center;justify-content:space-between;height:28px;margin-top:8px;flex:none;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
-.act{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:12px;flex:none}
-.act b{height:36px;padding:0 16px;border-radius:8px;background:#2d2f33;font-weight:400;line-height:36px;white-space:nowrap} .act b.p{background:var(--solid);color:#17181a}
-.foot{margin:auto -16px 0;padding:16px 16px 0;border-top:1px solid var(--line)}
-.srt{position:absolute;left:0;top:0;width:232px;height:212px;padding:8px 12px;border-radius:8px;background:#36383d;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:1} .srt div{display:flex;align-items:center;gap:8px;height:28px;margin-bottom:4px} .srt svg{width:18px;height:18px;color:var(--sub)}
-.srt i{position:absolute;left:12px;height:16px;font:12px/16px var(--mono);font-style:normal;color:var(--sub);white-space:nowrap}
-.fw{position:absolute;left:0;top:0;line-height:24px;white-space:nowrap;z-index:2;will-change:transform}
-.chk{display:flex;flex-direction:column;gap:8px;padding:12px 16px 16px;background:var(--panel)} .chk header{display:flex;justify-content:space-between;width:auto;height:20px;margin:0;padding:0 12px;border:0;border-radius:0;background:none;color:var(--dim);font-size:12px;line-height:20px;gap:0}
-.cmp{position:relative;flex:1;min-height:0;padding:8px 12px;border-radius:8px;background:var(--bg)} .cmp .wv{height:28px} .cmp .ln{position:absolute;left:12px;right:12px;bottom:8px;height:28px;line-height:28px;font-size:16px;white-space:nowrap}
-.cmp .ln>*{position:absolute;top:0;will-change:transform} .cmp .hr,.cmp .nw{left:0} .cmp .nw em{font-style:normal;color:var(--accent)} .cmp .sc1{right:0;color:var(--sub)} .cmp .sc1::after{content:"";position:absolute;left:0;right:0;top:14px;height:1px;background:currentColor;transform-origin:0 0;transform:scaleX(var(--k,0))}
-.cmp .tag{right:0;top:4px;height:20px;padding:0 8px;border-radius:6px;background:var(--panel2);color:var(--sub);font-size:11px;line-height:20px}
-@container (max-width:340px){.scb{inset:8px;padding:12px} .srt{width:208px} .srt i{font-size:11px} .cmp .ln{font-size:15px}}
+.pv{position:relative;height:144px;border-radius:8px;overflow:hidden;flex:none} .pv img{object-position:50% 78%}
+.pv .at{position:absolute;inset:auto 0 8px;text-align:center;white-space:nowrap} .pv .cap{display:inline-block;padding:4px 8px;font-size:min(24px,5.4cqw)}
+.bx{display:inline-block;position:relative;border:1px dashed transparent;border-radius:6px} .bx.on{border-color:rgba(255,255,255,.85)} .bx.on::after{content:"";position:absolute;right:-5px;bottom:-5px;width:6px;height:6px;border:2px solid #17181a;border-radius:3px;background:#fff}
+.tlc{flex:1;min-width:0;min-height:0}
+.hd{display:flex;align-items:center;gap:12px;height:28px;flex:none;color:var(--dim);font-size:13px;white-space:nowrap} .hd b{position:relative;padding-left:12px;color:var(--text);font-weight:600} .hd b::before{content:"";position:absolute;left:0;top:3px;width:3px;height:14px;border-radius:2px;background:var(--accent)} .hd b.many::before{background:var(--solid)} .hd i{font:13px/1 var(--mono);color:var(--text)}
+.key{display:grid;place-items:center;height:24px;margin-left:auto;padding:0 8px;border-radius:6px;background:var(--accent);color:var(--onaccent);font:12px/1 var(--mono);opacity:0}
+.bd{display:flex;gap:8px;flex:1;min-height:0;margin-top:4px} .tools{display:flex;flex-direction:column;gap:4px;padding-top:24px;flex:none} .tb{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:var(--sub)} .tb.on{background:#2d2f33;color:var(--text)} .tb svg{width:16px;height:16px}
+.scope{display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;flex:none;white-space:nowrap} .scope b{display:block;font-weight:600} .scope small{display:block;color:var(--dim);font-size:12px;line-height:20px}
+.rg{position:relative;flex:1;max-width:184px;height:16px;margin-left:auto} .rg::before,.rg i::before{content:"";position:absolute;left:0;right:0;top:6px;height:4px;border-radius:2px;background:#3a3c41} .rg i{position:absolute;inset:0;transform-origin:0 0} .rg i::before{background:#c9cbd1} .rg u{position:absolute;left:0;top:2px;width:12px;height:12px;border-radius:50%;background:#c9cbd1;box-shadow:0 0 0 2px var(--panel)}
+.vl{width:32px;text-align:right;color:var(--sub);font:13px/20px var(--mono)}
+.strip{height:60px;flex:none;margin-top:auto}
+.under{position:relative;flex:1;margin-top:4px} .under>div{position:absolute;inset:0}
+.act{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:12px -12px 0;padding:12px 12px 0;border-top:1px solid var(--line)} .act b{height:36px;padding:0 16px;border-radius:8px;background:#2d2f33;font-weight:400;line-height:36px;white-space:nowrap} .act b.p{background:var(--solid);color:#17181a}
+.ls{padding-top:4px} .ls p{position:relative;display:flex;align-items:center;gap:12px;height:36px;margin:0;padding:0 12px;border-radius:8px;color:var(--text);line-height:20px;white-space:nowrap} .ls p.on{background:#22303a} .ls p.on::before{content:"";position:absolute;left:0;top:10px;width:3px;height:16px;border-radius:2px;background:var(--accent)} .ls i{color:var(--dim);font:13px/1 var(--mono)} .ls em{margin-left:auto;color:var(--dim);font-size:13px;font-style:normal}
+.vo{height:36px;flex:none;margin:8px 0}
+.sp{flex:1;min-height:0;padding:8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:var(--bg)} .sp h4{margin:0 0 4px;padding:0 8px;color:var(--dim);font-size:12px;font-weight:400;line-height:16px} .sp p{display:flex;align-items:center;justify-content:space-between;height:28px;margin:0;padding:0 8px;border-radius:6px;color:var(--dim);white-space:nowrap} .sp p.on{background:var(--panel2);color:var(--text)} .sp p.was{color:var(--sub)}
+.sp s{position:relative;color:var(--dim);text-decoration:none} .sp s::after{content:"";position:absolute;left:0;right:0;top:9px;height:2px;border-radius:1px;background:var(--text);transform-origin:0 0;transform:scaleX(var(--k,0))} .sp em{color:var(--sub);font-size:12px;font-style:normal}
+@container (max-width:340px){.hd{gap:8px} .hd,.hd i{font-size:12px} .scope small{max-width:220px;overflow:hidden;text-overflow:ellipsis}}
 footer{border-top:1px solid var(--line);padding:24px 0 32px;color:var(--dim);font-size:15px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px}
 
@@ -170,31 +166,44 @@ html:not(.js) .ph{display:none}
   <a class="t" href="changelog.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>更新日誌</a>
   <a class="t" href="https://discord.gg/GPDdX3FaFK"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord 群組</a>
   <a class="t" href="https://github.com/ItsFauzh/subtitle-tool"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>GitHub</a>
-  <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.1/SubtitleTool-Setup-1.4.1.exe">下載</a>
+  <a class="btn" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.2/SubtitleTool-Setup-1.4.2.exe">下載</a>
 </header>
 <main class="wrap">
   <div class="top"><h1><span class="cap">更新日誌</span></h1><p>已經安裝的話，打開軟體就會提示更新，不用重新下載。</p></div>
   <div id="log">
-<article class="rel new" id="v1.4.1"><div class="meta"><h2><a href="#v1.4.1">1.4.1</a></h2><time datetime="2027-01-02T10:30:00Z">2027 年 1 月 2 日</time></div><div class="what"><ul><li><b>分割就切在播放線的位置</b>播放線停在哪就切在哪，不會再往前跑。每個字會照聲音分到前一句或後一句，按下去也不用等。</li><li><b>逐字稿可以用 SRT</b>選檔案、拖進來或直接貼上都行，編號和時間會自動拿掉，只用裡面的字。</li><li><b>逐字稿比較不會把對的字改錯</b>沒把握的字會先和聲音比對，明顯不像的就照聽到的。像「再來幾個」不會再變成「再再幾個」。</li><li>本來就聽對的麥塊用詞，稿子寫錯也不會被改掉，例如「絲綢鎬」不會變成「絲綢稿」。</li></ul><div class="files" hidden><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.1/SubtitleTool-Setup-1.4.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.4.1">在 GitHub 看</a></div><a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.1/SubtitleTool-Setup-1.4.1.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>下載 1.4.1（13 MB）</span></a></div><figure class="view" aria-label="1.4.1 更新重點的動畫"><div class="show"><div class="scr" aria-hidden="true"><div class="sc win">
-  <div class="pv"><img src="scene.png" alt=""><span class="cap"></span></div>
-  <div class="row"><span>分割這句</span><i class="key">S</i></div>
-  <div class="tlc"><canvas></canvas></div>
+<article class="rel new" id="v1.4.2"><div class="meta"><h2><a href="#v1.4.2">1.4.2</a></h2><time datetime="2027-01-03T04:00:00Z">2027 年 1 月 3 日</time></div><div class="what"><ul><li><b>時間軸重新設計</b>拖一個框可以一次選好幾句，一起移動或刪除。左邊多了「向後全選」和「剃刀」，按住 Ctrl 可以一起拉兩句的交界，在字幕上按右鍵有選單。</li><li><b>可以單獨改一句字幕的樣式</b>在「字幕樣式」關掉「套用到全部字幕」，就只會改選到的那幾句，例如把一句放大。面板也分成三頁，常用的設定不用一直往下捲。</li><li><b>字幕可以做成簡體字</b>在「產生字幕」打開「字幕轉成簡體字」，做好的字幕和 SRT 就是簡體。只換字，不換說法，也不會影響準不準。</li><li><b>逐字稿更不容易把對的字改掉</b>平常講話的詞也一樣，每個改動都要先和聲音比對。稿子裡的名字還是會照稿子寫。</li><li><b>字幕和聲音對得更準</b>沒有剪接點的地方，字幕會跟著聲音開始和結束，輕聲的開頭和尾音不會被切掉。</li><li>播放鍵兩邊可以一格一格走，或直接跳到上一個、下一個剪接點。</li><li>移動播放線改成拖上面的時間尺，在波形上拖曳現在是框選。</li><li>粉圓、芫荽、Noto 黑體特粗、Noto 宋體特粗沒有簡體字，簡體字幕會先用差不多的字型代替。</li></ul><div class="files" hidden><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.2/SubtitleTool-Setup-1.4.2.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.4.2">在 GitHub 看</a></div><a class="btn go" data-dl href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.2/SubtitleTool-Setup-1.4.2.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>下載 1.4.2（13 MB）</span></a></div><figure class="view" aria-label="1.4.2 更新重點的動畫"><div class="show"><div class="scr" aria-hidden="true"><div class="sc win">
+  <div class="hd"><b>這句</b><span>開始 <i></i></span><span>結束 <i></i></span><kbd class="key">Ctrl</kbd></div>
+  <div class="bd"><div class="tools">
+    <span class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5v15.2l4.1-3.7 2.7 5.6 2.9-1.4-2.7-5.5 5.5-.6z"/></svg></span>
+    <span class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14M9 12h11M15 7l5 5-5 5"/></svg></span>
+    <span class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(45 12 12)"><path d="M2.5 7.5h19v9h-19z"/><path d="M9 12h6"/></g></svg></span>
+    <span class="tb on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg></span>
+  </div><div class="tlc"><canvas></canvas></div></div>
 </div>
 
 <div class="sc win">
-  <div class="row"><span>麥塊詞彙優化</span><i class="sw on"></i></div>
-  <div class="row"><span>對齊剪接點</span><i class="sw on"></i></div>
-  <div class="set2"><span>逐字稿<small></small></span><i class="bt"></i></div>
-  <div class="act foot"><b>取消</b><b class="p">開始辨識</b></div>
-  <div class="dim"></div>
-  <div class="scb"><h3>逐字稿</h3>
-    <div class="tx"><p>把稿子貼在這裡，或把 .txt、.srt 檔拖進來</p><div></div><div></div><div></div></div>
-    <div class="sbr"><span></span><i class="bt">選擇檔案</i></div>
-    <div class="act"><b>取消</b><b class="p">完成</b></div></div>
-  <div class="srt"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>村莊影片.srt</div></div>
+  <div class="pv"><img src="scene.png" alt=""><div class="at"><span class="bx on"><span class="cap"></span></span></div></div>
+  <div class="scope"><span><b>套用到全部字幕</b><small></small></span><i class="sw on"></i></div>
+  <div class="row" style="height:32px"><span>大小</span><span class="rg"><i></i><u></u></span><span class="vl"></span></div>
+  <div class="strip"><canvas></canvas></div>
 </div>
 
-<div class="sc chk"><header><span>聽到的</span><span>稿子寫的</span></header></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div><div class="bars"><button type="button"><i></i></button><button type="button"><i></i></button><button type="button"><i></i></button></div><div class="say"><b></b><button type="button" aria-label="暫停動畫"><svg class="stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><svg class="play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button></div></div><div class="off"><img src="scene.png" alt=""><figcaption class="cap">1.4.1 更新了啥？</figcaption></div></figure></article>
+<div class="sc win">
+  <div class="pv"><img src="scene.png" alt=""><div class="at"><span class="cap"></span></div></div>
+  <div class="under"><div class="st"><div class="row"><span>詞彙轉成台灣用語</span><i class="sw"></i></div><div class="row"><span>字幕轉成簡體字</span><i class="sw"></i></div><div class="act"><b>取消</b><b class="p">開始辨識</b></div></div><div class="ls"></div></div>
+</div>
+
+<div class="sc win">
+  <div class="pv" style="height:120px"><img src="scene.png" alt=""><div class="at"><span class="cap"></span></div></div>
+  <div class="vo"><canvas></canvas></div>
+  <div class="sp"><h4>逐字稿</h4></div>
+</div>
+
+<div class="sc win">
+  <div class="pv" style="height:124px"><img src="scene.png" alt=""><div class="at"><span class="cap"></span></div></div>
+  <div class="tlc" style="margin-top:8px"><canvas></canvas></div>
+</div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 .9L8.3 21z" fill="#fff" stroke="#17181a" stroke-width="1.5"/></svg></div><div class="bars"><button type="button"><i></i></button><button type="button"><i></i></button><button type="button"><i></i></button><button type="button"><i></i></button><button type="button"><i></i></button></div><div class="say"><b></b><button type="button" aria-label="暫停動畫"><svg class="stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><svg class="play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button></div></div><div class="off"><img src="scene.png" alt=""><figcaption class="cap">1.4.2 更新了啥？</figcaption></div></figure></article>
+<article class="rel" id="v1.4.1"><div class="meta"><h2><a href="#v1.4.1">1.4.1</a></h2><time datetime="2027-01-02T10:10:38Z">2027 年 1 月 2 日</time></div><div class="what"><ul><li><b>分割就切在播放線的位置</b>播放線停在哪就切在哪，不會再往前跑。每個字會照聲音分到前一句或後一句，按下去也不用等。</li><li><b>逐字稿可以用 SRT</b>選檔案、拖進來或直接貼上都行，編號和時間會自動拿掉，只用裡面的字。</li><li><b>逐字稿比較不會把對的字改錯</b>沒把握的字會先和聲音比對，明顯不像的就照聽到的。像「再來幾個」不會再變成「再再幾個」。</li><li>本來就聽對的麥塊用詞，稿子寫錯也不會被改掉，例如「絲綢鎬」不會變成「絲綢稿」。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.1/SubtitleTool-Setup-1.4.1.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.4.1">在 GitHub 看</a></div></div></article>
 <article class="rel" id="v1.4.0"><div class="meta"><h2><a href="#v1.4.0">1.4.0</a></h2><time datetime="2027-01-02T05:21:23Z">2027 年 1 月 2 日</time></div><div class="what"><ul><li><b>「產生字幕」視窗重新設計</b>所有設定一打開就看得到。左邊用你的影片畫面和字幕樣式示範，改選項時字幕會跟著變。</li><li><b>剪輯專案可以直接在「產生字幕」裡讀取</b>把 Premiere（.prproj）或威力導演（.pds）的專案檔拖進來，或按「選擇專案檔」，讀到幾個剪接點會馬上告訴你。</li><li><b>音軌可以調整順序</b>按住音軌左邊的點上下拖，時間軸上每個人的字幕也會跟著換位置，可以復原。</li><li><b>重複的話可以合成一條</b>連續說「這裡 這裡 這裡」，可以選擇只寫一次「這裡」，顯示的時間一樣長。已經做好的字幕，按清單上面的「重複」也可以整理。</li><li><b>辨識完不會自己關掉視窗</b>做好會響一聲，看完結果按「辨識完成」才關。會寫一共花了多久、每一步各花多久，多人影片還會寫每個人有幾句。「完成音效」的開關拿掉了，固定會響。</li><li>英文大寫選「開頭」時，每個字的開頭都會大寫，例如 Oh My God。</li><li>辨識模式的「台灣國語」改名成「最精準」，用的還是同一個模型。</li><li>辨識視窗拿掉「對齊剪接點」這一步，剪接點在辨識時就會一起處理，字幕一樣會對齊。</li><li>「每行最多字數」的拉桿拖起來更順，會緊跟著滑鼠。</li><li>匯出選單的說明改成「剪輯軟體」，因為 SRT 不是只有 Premiere 能用。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.4.0/SubtitleTool-Setup-1.4.0.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.4.0">在 GitHub 看</a></div></div></article>
 <article class="rel" id="v1.3.15"><div class="meta"><h2><a href="#v1.3.15">1.3.15</a></h2><time datetime="2027-01-02T02:53:24Z">2027 年 1 月 2 日</time></div><div class="what"><ul><li>Discord 群組換了新的邀請連結（discord.gg/GPDdX3FaFK），舊的已經過期。打開軟體時會再介紹一次群組，還沒加入的可以從那裡加入。</li><li>關視窗時會先存好最後的修改，正在改的字也算；還在產生字幕或輸出影片的話，會先問要不要關。</li><li>影片換了資料夾以後，字幕和逐字稿會跟著過去，不會變成 0 句。</li><li>輸出影片會全部做完才換掉同名的舊影片，中途停止也不會弄壞舊的。舊影片正在播放、換不掉的話，會另外存成「片名 (2)」。</li><li>更新到一半失敗的話，會自動回到原本的版本。</li><li>刪除語助詞時，不會再刪掉「額外」「金額」的「額」；自動修正不會再把「終界龍」變成「終界龍龍」。</li><li>岩漿這類詞庫裡的詞，比較不會被切成兩句。</li><li>搜尋和取代不分英文大小寫；搜尋時按上一句、下一句，只會在找到的句子裡跳。</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正連開兩次軟體時，第二個視窗什麼都不能按的問題。現在會直接回到原本的視窗。</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正其他小問題：改名字時用輸入法選字按 Enter 就直接送出、換影片後播放速度和按鈕顯示的不一樣、重新打開專案時播放位置回到開頭、合併後結束時間變短、時間差 0.001 秒、重新輸出影片後波形還是舊的、逐字稿裡的「晚上8:30」少了前面幾個字、檔名有逗號時開錯資料夾。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.15/SubtitleTool-Setup-1.3.15.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.15">在 GitHub 看</a></div></div></article>
 <article class="rel" id="v1.3.14"><div class="meta"><h2><a href="#v1.3.14">1.3.14</a></h2><time datetime="2027-01-01T17:49:35Z">2027 年 1 月 2 日</time></div><div class="what"><ul><li>在時間軸拉播放線或字幕時按住 Shift，會直接貼到最靠近的字幕邊緣，放開就恢復自由移動。</li><li><b>多人字幕準備聲音更快</b>前一個人還在辨識時，會先用處理器讀好後面的人的聲音，找出哪裡有人講話。</li><li>檢查更新時如果遇到「憑證過期」，會自動換方法再試；真的連不上的話，會說明是電腦時間不對，還是網路的問題。</li><li><b>英文大寫可以選</b>全部大寫（OH MY GOD）、開頭大寫（Oh my god）或不改。</li></ul><ul class="fix"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正直接打開 mp3、aac 聲音檔時，越後面聽到的聲音和波形、字幕差越多的問題（一小時的檔案最多差 5 秒）。時間軸也會顯示到真正的結尾。原本的字幕時間是對的，不用重做。</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>修正辨識卡在重複同一個字，後面一段話整個沒有字幕的問題。辨識完會再檢查一次，有人講話卻沒有字幕的地方會重新聽，聽清楚了就補上。</li></ul><div class="files"><a href="https://github.com/ItsFauzh/subtitle-tool/releases/download/v1.3.14/SubtitleTool-Setup-1.3.14.exe">下載這一版（13 MB）</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases/tag/v1.3.14">在 GitHub 看</a></div></div></article>
@@ -222,7 +231,7 @@ html:not(.js) .ph{display:none}
   </div>
 </main>
 <footer><div class="wrap"><span>「你說啥？」由 Fauzh 製作</span><a href="./">回首頁</a><a href="https://discord.gg/GPDdX3FaFK">Discord 群組</a><a href="https://github.com/ItsFauzh/subtitle-tool/releases">GitHub 上的所有版本</a></div></footer>
-<nav class="tl" aria-label="版本"><div class="in"><a href="#v1.4.1">1.4.1</a><a href="#v1.4.0">1.4.0</a><a href="#v1.3.15">1.3.15</a><a href="#v1.3.14">1.3.14</a><a href="#v1.3.13">1.3.13</a><a href="#v1.3.12">1.3.12</a><a href="#v1.3.11">1.3.11</a><a href="#v1.3.10">1.3.10</a><a href="#v1.3.9">1.3.9</a><a href="#v1.3.8">1.3.8</a><a href="#v1.3.7">1.3.7</a><a href="#v1.3.6">1.3.6</a><a href="#v1.3.5">1.3.5</a><a href="#v1.3.4">1.3.4</a><a href="#v1.3.3">1.3.3</a><a href="#v1.3.2">1.3.2</a><a href="#v1.3.1">1.3.1</a><a href="#v1.3.0">1.3.0</a><a href="#v1.2.2">1.2.2</a><a href="#v1.2.1">1.2.1</a><a href="#v1.2.0">1.2.0</a><a href="#v1.1.1">1.1.1</a><a href="#v1.1.0">1.1.0</a><a href="#v1.0.1">1.0.1</a><a href="#v1.0.0">1.0.0</a><div class="ph"></div></div></nav>
+<nav class="tl" aria-label="版本"><div class="in"><a href="#v1.4.2">1.4.2</a><a href="#v1.4.1">1.4.1</a><a href="#v1.4.0">1.4.0</a><a href="#v1.3.15">1.3.15</a><a href="#v1.3.14">1.3.14</a><a href="#v1.3.13">1.3.13</a><a href="#v1.3.12">1.3.12</a><a href="#v1.3.11">1.3.11</a><a href="#v1.3.10">1.3.10</a><a href="#v1.3.9">1.3.9</a><a href="#v1.3.8">1.3.8</a><a href="#v1.3.7">1.3.7</a><a href="#v1.3.6">1.3.6</a><a href="#v1.3.5">1.3.5</a><a href="#v1.3.4">1.3.4</a><a href="#v1.3.3">1.3.3</a><a href="#v1.3.2">1.3.2</a><a href="#v1.3.1">1.3.1</a><a href="#v1.3.0">1.3.0</a><a href="#v1.2.2">1.2.2</a><a href="#v1.2.1">1.2.1</a><a href="#v1.2.0">1.2.0</a><a href="#v1.1.1">1.1.1</a><a href="#v1.1.0">1.1.0</a><a href="#v1.0.1">1.0.1</a><a href="#v1.0.0">1.0.0</a><div class="ph"></div></div></nav>
 <script>
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)], log = $("#log"), bar = $(".tl .in"), ph = $(".ph");
 
@@ -275,48 +284,81 @@ function wave(g, x0, x1, left, w, amp, mid, h, color){
   g.fill();
 }
 const SHOW = ({scr, spot, mouse, caption}) => {
-  const [cut, srt, chk] = $$(".sc", scr), ACCENT = "#5cc8ff", ON = "#032539";
+  const [ed, sty, zh, say, syn] = $$(".sc", scr), ACCENT = "#5cc8ff", ON = "#032539", PICK = "#e9eaed";
 
-  // 1. 拉播放線、按 S：就在那條線切開。再播一次，字和聲音對得上
-  const sub = $(".cap", cut), key = $(".key", cut), cv = $("canvas", cut), A = .04, B = .96, X = .5, LINE = [["先挖一點鐵", A, X], ["再去找村莊", X, B]], amp = voice([[A + .02, X - .02, 5], [X + .02, B - .01, 5]]);
-  const split = t => {
-    const {g, w, h} = fit(cv), two = t >= 2, run = t >= 3.2 && t < 5.8, head = t < 3.1 ? lerp(.16, X, ease(part(t, .6, 1.5))) : lerp(A, B, part(t, 3.2, 5.8)), on = head >= X ? 1 : 0, top = 12, mid = top + 32 + (h - top - 32) / 2;
-    caption(sub, two ? LINE[on][0] : "先挖一點鐵再去找村莊", t); key.classList.toggle("hit", t >= 1.95 && t < 2.15); key.style.transform = `translateY(${t >= 1.95 && t < 2.1 ? 1 : 0}px)`;
-    box(g, 0, top, w, 28, 6, "#202124"); wave(g, A * w, B * w, 0, w, amp, mid, h - top - 36, "#75777e");
-    if (run) wave(g, LINE[on][1] * w, head * w, 0, w, amp, mid, h - top - 36, ACCENT);
-    g.font = "13px " + BODY; g.textBaseline = "middle"; const flash = two ? 1 - part(t, 2, 2.5) : 0;
-    const clip = (s, a, b, hot) => { const x = a * w, cw = (b - a) * w; box(g, x, top + 2, cw, 24, 6, hot ? ACCENT : mix("#36383d", ACCENT, flash * .5)); g.fillStyle = hot ? ON : "#e4e5e8"; g.fillText(s, x + 8, top + 15); };
-    if (two) LINE.forEach(([s, a, b], i) => clip(s, a + (i ? 1 / w : 0), b - (i ? 0 : 1 / w), run && on === i)); else clip(LINE[0][0] + LINE[1][0], A, B, false);
-    const x = Math.round(head * w); g.fillStyle = "#fff"; g.fillRect(x - 1, 2, 2, h - 2); g.beginPath(); g.moveTo(x - 6, 0); g.lineTo(x + 6, 0); g.lineTo(x, 8); g.fill();
-    const o = spot(cv, 0, 0), y = o[1] + 5; mouse(t, [[.1, [scr.clientWidth * .5, 200]], [.55, [o[0] + .16 * w, y]], [.6, [o[0] + .16 * w, y]], [1.5, [o[0] + X * w, y]], [9, [o[0] + X * w, y]]], [.6], 1.6);
+  // 照軟體的樣子畫時間軸：上面留 18 像素給播放線的頭，再來字幕 30 像素，最下面是波形。位置都用 0 到 1
+  const TOP = 20, LANE = 30, line = (g, x, y, h, c, w = 2) => { g.fillStyle = c; g.fillRect(Math.round(x) - w / 2, y, w, h); };
+  const rim = (g, w, a, b, c, lw, dash = []) => { g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.roundRect(a * w + 2, TOP + 1, (b - a) * w - 4, LANE - 2, 5); g.stroke(); g.setLineDash([]); };
+  const note = (g, w, s, x, y, left = x - 10) => {  // 右邊放不下就放到左邊
+     g.font = "12px " + getComputedStyle(scr).fontFamily; const tw = g.measureText(s).width + 16; if (x + tw > w) x = left - 10 - tw; box(g, x, y, tw, 20, 4, PICK); g.fillStyle = "#17181a"; g.fillText(s, x + 8, y + 10); };
+  const track = (g, w, h, clips, amp, waves = true) => {
+    const y = TOP + LANE + 9, rh = h - y, mid = y + rh / 2; g.textBaseline = "middle"; box(g, 0, TOP - 3, w, LANE + 6, 8, "#202124"); if (waves) box(g, 0, y, w, rh, 6, "#202124");
+    if (waves){ wave(g, 0, w, 0, w, amp, mid, rh - 12, "#75777e"); for (const c of clips) if (c.lit){ g.globalAlpha = c.lit * .07; g.fillStyle = ACCENT; g.fillRect(c.a * w, TOP - 3, (c.b - c.a) * w, h - TOP + 3); g.globalAlpha = c.lit; wave(g, c.a * w, c.b * w, 0, w, amp, mid, rh - 12, ACCENT); g.globalAlpha = 1; } }
+    for (const c of clips){
+      const x = c.a * w + 1, cw = (c.b - c.a) * w - 2; box(g, x, TOP, cw, LANE, 6, c.lit ? mix("#4a4d54", ACCENT, c.lit) : "#4a4d54");
+      g.save(); g.beginPath(); g.rect(x + 6, TOP, cw - 12, LANE); g.clip(); const ink = c.lit ? mix("#ffffff", ON, c.lit) : "#ffffff"; let tx = Math.max(x, 0) + 8;
+      if (c.own){ g.strokeStyle = ink; g.lineWidth = 1.25; g.lineCap = "round"; g.beginPath(); for (const [p, q, r, s] of [[.5, -3, .5, -4.5], [.5, -4.5, 9.5, -4.5], [9.5, -4.5, 9.5, -3], [5, -4.5, 5, 4.5], [3, 4.5, 7, 4.5]]){ g.moveTo(tx + p, TOP + 15 + q); g.lineTo(tx + r, TOP + 15 + s); } g.stroke(); tx += 16; }
+      g.font = "12px " + getComputedStyle(scr).fontFamily; g.fillStyle = ink; g.fillText(c.s, tx, TOP + LANE / 2 + 1); g.restore(); if (c.many) rim(g, w, c.a, c.b, PICK, 2);
+    }
+    return {y, rh};
+  };
+  const head = (g, x, h) => { line(g, x, 8, h - 8, ACCENT); g.fillStyle = ACCENT; g.beginPath(); g.moveTo(x - 8, 2); g.lineTo(x + 8, 2); g.lineTo(x, 13); g.fill(); };
+  const clock = s => `0:${s < 10 ? "0" : ""}${s.toFixed(3)}`, tap = (el, t, at) => el.style.scale = t >= at - .06 && t < at + .1 ? .97 : 1;
+
+  // 1. 框選兩句一起移到聲音上；剃刀切開；按住 Ctrl 拉兩句的交界
+  const cv = $("canvas", ed), tag = $(".hd b", ed), [from, to] = $$(".hd i", ed), times = $$(".hd span", ed), ctrl = $(".key", ed), tools = $$(".tb", ed), sec = x => 4.6 + x * 6, amp1 = voice([[.005, .11, 2], [.17, .32, 3], [.35, .52, 4], [.66, .82, 3], [.88, .98, 2]]);
+  const edit = t => {
+    const {g, w, h} = fit(cv), d = -.08 * ease(part(t, 2.1, 2.85)), cut = t >= 4.7, edge = lerp(.9, .85, ease(part(t, 6.6, 7.3))), razor = t >= 3.6 && t < 5.6, bx = lerp(.215, .635, ease(part(t, .5, 1.4))), many = k => t >= .5 && t < 4.7 && bx > k;
+    const [A, B, C] = w < 300 ? ["走", "天黑", "做床"] : ["走吧", "天快黑", "還沒做床"];  // 手機上方塊比較窄，字少一點
+    const clips = [{s: A, a: 0, b: .125}, {s: B, a: .25 + d, b: .4 + d, many: many(.25)}, {s: C, a: .43 + d, b: .6 + d, many: many(.43)}, ...cut ? [{s: "完蛋了", a: .66, b: edge, lit: 1}, {s: "快跑", a: edge, b: .98}] : [{s: "完蛋了快跑", a: .66, b: .98}]];
+    const {y, rh} = track(g, w, h, clips, amp1), low = y + rh * .62, n = many(.43) ? 2 : many(.25) ? 1 : 0, foot = y + rh - 28, o = spot(cv, 0, 0), at = (x, yy) => [o[0] + x * w, o[1] + yy], ly = TOP + LANE / 2;
+    if (t >= .5 && t < 1.5){ const yy = lerp(low, ly, ease(part(t, .5, 1.4))), x0 = Math.round(.215 * w) + .5, x1 = Math.round(bx * w) + .5, a = Math.round(low) + .5, b = Math.round(yy) + .5; g.fillStyle = "rgba(233,234,237,.1)"; g.fillRect(x0, b, x1 - x0, a - b); g.strokeStyle = PICK; g.lineWidth = 1; g.strokeRect(x0, b, x1 - x0, a - b); }
+    if (t >= 2.15 && t < 3){ rim(g, w, .25, .4, "rgba(233,234,237,.5)", 1, [4, 4]); rim(g, w, .43, .6, "rgba(233,234,237,.5)", 1, [4, 4]); note(g, w, `${(d * 6).toFixed(3)} 秒`, (.52 + d) * w + 10, y + 4); }
+    const mx = lerp(.62, .9, ease(part(t, 3.75, 4.45))); if (razor && !cut && mx > .66){ rim(g, w, .66, .98, PICK, 1.5); line(g, mx * w, TOP - 3, h - TOP + 3, PICK); note(g, w, clock(sec(mx)), mx * w + 10, foot); }
+    const roll = t >= 6.2 && t < 7.5; if (roll){ if (t >= 6.6){ g.strokeStyle = "rgba(233,234,237,.5)"; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(Math.round(.9 * w) + .5, TOP - 3); g.lineTo(Math.round(.9 * w) + .5, h); g.stroke(); g.setLineDash([]); note(g, w, `${((edge - .9) * 6).toFixed(3)} 秒`, .9 * w + 10, foot, edge * w); } line(g, edge * w, TOP - 3, h - TOP + 3, ACCENT); }
+    text(tag, n ? `選了 ${n} 句` : "這句"); tag.classList.toggle("many", n > 0); times.forEach(e => show(e, cut ? 1 : 0)); text(from, clock(sec(.66))); text(to, clock(sec(edge)));
+    tools[0].classList.toggle("on", !razor); tools[2].classList.toggle("on", razor); show(ctrl, part(t, 6.15, 6.25) * (1 - part(t, 7.5, 7.6)));
+    const T = k => spot(tools[k], .55, .6), rest = at(.85, ly + 2);
+    mouse(t, [[.1, at(.2, low + 12)], [.45, at(.215, low)], [.5, at(.215, low)], [1.4, at(.635, ly)], [1.5, at(.635, ly)], [1.95, at(.52, ly)], [2.1, at(.52, ly)], [2.85, at(.44, ly)], [3.05, at(.44, ly)], [3.5, T(2)], [3.7, T(2)], [4.45, at(.9, ly)], [4.95, at(.9, ly)], [5.45, T(0)], [5.7, T(0)], [6.2, at(.9, ly + 2)], [6.6, at(.9, ly + 2)], [7.3, rest], [9, rest]], [.5, 2.1, 3.6, 4.7, 5.6, 6.6], 7.7);
   };
 
-  // 2. SRT 拖進來：編號和時間留在檔案裡，只有講的話放進稿子
-  const dim = $(".dim", srt), card = $(".scb", srt), tx = $(".tx", card), hint = $("p", tx), goal = $$("div", tx), cnt = $(".sbr span", card), okb = $(".p", card), file = $(".srt", srt), set2 = $(".set2", srt), SAY = ["今天要來蓋一座城堡", "先去挖一點石頭", "小心後面有苦力怕"], AT = ["01,200 --> 00:00:03,000", "03,400 --> 00:00:04,900", "05,300 --> 00:00:06,800"];
-  SAY.forEach((s, i) => { const y = 40 + i * 56; file.insertAdjacentHTML("beforeend", `<i style="top:${y}px">${i + 1}</i><i style="top:${y + 16}px">00:00:${AT[i]}</i>`); });
-  const fly = SAY.map(s => { const e = document.createElement("span"); e.className = "fw"; e.textContent = s; srt.append(e); return e; });
+  // 2. 關掉「套用到全部字幕」，只把這一句放大；再播一次，前後兩句都沒變
+  const pic = $(".cap", sty), frame = $(".bx", sty), who = $("small", sty), sw = $(".sw", sty), rg = $(".rg", sty), fill = $("i", rg), knob = $("u", rg), val = $(".vl", sty), strip = $("canvas", sty), THREE = [["我們是不是還沒做床？", 0, .37], ["完蛋了快跑！", .39, .63], ["好險前面有山洞", .66, 1]];
+  const style = t => {
+    const off = t >= 1, size = 6 + 6 * ease(part(t, 1.7, 2.8)), play = t >= 3.5, hx = play ? Math.min(.995, (t - 3.5) / 3.1) : .398, k = hx < .38 ? 0 : hx < .645 ? 1 : 2, big = k === 1 ? size : 6, v = Math.round(big * 4) / 4, W = scr.clientWidth, {g, w, h} = fit(strip);
+    caption(pic, THREE[k][0], t); pic.style.fontSize = `${(Math.min(22, W * .05) * big / 6).toFixed(2)}px`; frame.classList.toggle("on", !play); sw.classList.toggle("on", !off); text(who, off ? "只改這一句：" + THREE[k][0] : "現在改的會用在每一句"); text(val, `${v}%`);
+    const f = (big - 2) / 18, rw = rg.clientWidth - 12; fill.style.transform = `scaleX(${((f * rw + 6) / rg.clientWidth).toFixed(4)})`; knob.style.transform = `translateX(${(f * rw).toFixed(2)}px)`;
+    track(g, w, h, THREE.map(([s, a, b], i) => ({s, a, b, lit: i === k ? 1 : 0, own: i === 1 && t >= 1.75})), null, false); head(g, clamp(hx * w, 8, w - 8), h - 4);
+    const s0 = spot(sw, .5, .6), r0 = spot(rg, 0, .5), kx = z => [r0[0] + 6 + (z - 2) / 18 * rw, r0[1] + 2]; mouse(t, [[.2, [s0[0] - 70, s0[1] + 34]], [.85, s0], [1.1, s0], [1.6, kx(6)], [1.7, kx(6)], [2.8, kx(12)], [9, kx(12)]], [1, 1.7], 3.1);
+  };
+
+  // 3. 打開開關，範例馬上變成簡體；辨識完，做好的字幕都是簡體
+  const cap3 = $(".cap", zh), st = $(".st", zh), ls = $(".ls", zh), on3 = $$(".sw", zh)[1], go3 = $(".act .p", zh), DONE = [["0:00", "哈啰大家好", 5], ["0:02", "今天要来盖一栋新的房子", 11], ["0:04", "先去森林砍一点木头", 9], ["0:06", "等一下，天快黑了", 8]];
+  ls.innerHTML = DONE.map(([a, s, n], i) => `<p lang="zh-Hans"><i>${i + 1}</i><i>${a}</i><span>${s}</span><em>${n} 字</em></p>`).join(""); const rows = $$("p", ls);
+  const simple = t => {
+    const on = t >= 1.1, res = t >= 2.9, k = clamp(Math.floor((t - 3.2) / .95), 0, 3); cap3.lang = on ? "zh-Hans" : "zh-Hant"; caption(cap3, res ? DONE[k][1] : on ? "这个软件真的很好用" : "這個軟件真的很好用", t);
+    on3.classList.toggle("on", on); tap(go3, t, 2.5); show(st, 1 - part(t, 2.7, 2.85)); show(ls, part(t, 2.85, 2.9)); rows.forEach((r, i) => { const e = out(part(t, 2.9 + i * .05, 3.15 + i * .05)); show(r, e); r.style.transform = `translateY(${((1 - e) * 8).toFixed(1)}px)`; r.classList.toggle("on", i === k); });
+    const a = spot(on3, .5, .6), b = spot(go3, .5, .6); mouse(t, [[.2, [a[0] - 80, a[1] + 50]], [.95, a], [1.7, a], [2.35, b], [9, b]], [1.1, 2.5], 2.7);
+  };
+
+  // 4. 和稿子不一樣的地方先聽聲音：聽對的留著，名字照稿子寫
+  const cap4 = $(".cap", say), vo = $("canvas", say), sp = $(".sp", say), TALK = [["再來我們去挖礦", "<s>在來</s>我們去挖礦", "照聽到的", "再來我們去挖礦", 7], ["阿姐快過來", "阿傑快過來", "照稿子", "阿傑快過來", 5], ["這裡有好多鐵", "這裡有好多鐵", "", "這裡有好多鐵", 6]], LONG = [2.4, 2.4, 1.6];
+  const lines = TALK.map(([heard, script, why, res, n]) => { const p = document.createElement("p"); p.innerHTML = `<span>${script}</span><em>${why}</em>`; sp.append(p); return {p, heard, res, why: $("em", p), cut: $("s", p), amp: voice([[.02, .1 + n * .12, n]]), end: .12 + n * .12}; });
   const script = t => {
-    const W = scr.clientWidth, in1 = t >= 1.7, put = part(t, 1.7, 2.3), bye = part(t, 4.15, 4.4), box1 = spot(tx, 0, 0), grip = [W * .5, 20], k = ease(part(t, .4, 1.5)), fw = file.offsetWidth, fx = lerp(W - fw - 4, Math.min(box1[0] + 8, W - fw - 8), k), fy = lerp(108, box1[1] + 8, k), born = part(t, 0, .25);
-    place(card, 0, 0, 1 - .03 * ease(bye)); show(card, 1 - bye); show(dim, 1 - bye); tx.classList.toggle("over", t > 1 && !in1); hint.style.visibility = in1 ? "hidden" : "";
-    place(file, fx, fy); show(file, born * (1 - out(part(t, 1.7, 1.95)))); file.style.pointerEvents = "none";
-    const base = spot(card, 0, 0);
-    fly.forEach((e, i) => { const g = goal[i], to = [card.offsetLeft + 1 + tx.offsetLeft + g.offsetLeft + 1, card.offsetTop + 1 + tx.offsetTop + g.offsetTop + 1 - (hint.offsetHeight)], m = ease(part(t, 1.75 + i * .07, 2.25 + i * .07)); place(e, lerp(fx + 12, to[0], m), lerp(fy + 68 + i * 56, to[1], m)); show(e, born * (1 - bye)); });
-    text(cnt, t >= 2.3 ? "3 行、24 字" : ""); const done = t >= 4.1; text($("small", set2), done ? "已加入，3 行、24 字" : "有稿子的話，字會更準"); text($(".bt", set2), done ? "編輯" : "加入");
-    okb.style.scale = t >= 3.94 && t < 4.1 ? .97 : 1; const b = spot(okb, .5, .6); mouse(t, [[0, [fx + 152, fy + 20]], [1.7, [fx + 152, fy + 20]], [2.6, [fx + 184, fy + 20]], [3.6, b], [9, b]], [4], 4.3);
+    let k = 0, s = t - .2; while (k < 2 && s >= LONG[k]) s -= LONG[k++]; const r = lines[k], run = part(s, .1, 1.1), ok = part(s, 1.25, 1.45), {g, w, h} = fit(vo), x = run * r.end * w;
+    caption(cap4, ok > 0 ? r.res : r.heard, t); wave(g, 0, r.end * w, 0, w, r.amp, h / 2, h, "#75777e"); wave(g, 0, x, 0, w, r.amp, h / 2, h, ACCENT); if (run > 0 && run < 1) line(g, Math.max(1, x), 0, h, "#fff");
+    lines.forEach((l, i) => { const q = i < k ? 1 : i > k ? 0 : ok; l.p.classList.toggle("on", i === k); l.p.classList.toggle("was", i < k); show(l.why, q); l.cut?.style.setProperty("--k", out(q).toFixed(3)); });
   };
 
-  // 3. 換成稿子的字之前，先和聲音比對：不像就照聽到的，像才換
-  const CASE = [["再來幾個", "再再幾個"], ["然後牠打我了", "然後太大我了"], ["是風力三的劍", "是鋒利三的劍", "是<em>鋒利</em>三的劍"]], DUR = 1.75;
-  const cmps = CASE.map(([a, b, c], i) => { const d = document.createElement("div"), n = a.length; d.className = "cmp"; d.innerHTML = `<div class="wv"><canvas></canvas></div><div class="ln"><span class="hr">${a}</span>${c ? `<span class="nw">${c}</span>` : ""}<span class="sc1">${b}</span>${c ? '<span class="tag">換過</span>' : ""}</div>`; chk.append(d); return {c, cv: $("canvas", d), hr: $(".hr", d), nw: $(".nw", d), sc: $(".sc1", d), tag: $(".tag", d), amp: voice([[.02, .2 + n * .09, n]]), end: .22 + n * .09}; });
-  const check = t => cmps.forEach((r, i) => {
-    const s = t - .3 - i * DUR, {g, w, h} = fit(r.cv), k = part(s, .1, .9), done = out(part(s, 1, 1.25)), x = k * r.end * w;
-    wave(g, 0, r.end * w, 0, w, r.amp, h / 2, h, "#75777e"); if (k > 0 && done < 1){ g.globalAlpha = 1 - done; wave(g, 0, x, 0, w, r.amp, h / 2, h, ACCENT); g.globalAlpha = 1; } if (r.c && done > 0){ g.globalAlpha = done; wave(g, 0, r.end * w, 0, w, r.amp, h / 2, h, ACCENT); g.globalAlpha = 1; }
-    if (k > 0 && k < 1){ g.fillStyle = "#fff"; g.fillRect(Math.round(x), 0, 2, h); }
-    const wait = s < 0 ? .5 : 1; show(r.hr, r.c ? 1 - done : 1);
-    if (r.c){ show(r.nw, done); r.nw.style.transform = `translateX(${((1 - done) * 16).toFixed(1)}px)`; show(r.sc, wait * (1 - done)); show(r.tag, part(s, 1.25, 1.45)); }
-    else { r.sc.style.setProperty("--k", done.toFixed(3)); show(r.sc, lerp(wait, .5, done)); }
-  });
-  return [{len: 6.6, rest: 4, run: split}, {len: 5.6, rest: 3, run: script}, {len: 6.6, rest: 6, run: check}];
+  // 5. 沒有剪接點：字幕的開頭和結尾移到真正有聲音的地方，播放時字跟聲音一起出現
+  const cap5 = $(".cap", syn), tl5 = $("canvas", syn), SAYS = [["找到了一個村莊", .05, .46, .1, .41, 7], ["今天晚上就住這裡", .53, .96, .59, .9, 8]], loud = voice(SAYS.map(([, , , a, b, n]) => [a, b, n - 2])), soft = voice(SAYS.flatMap(([, a, b, c, d]) => [[a, c, 1], [d, b, 1]])), amp5 = x => Math.max(loud(x), soft(x) * .32);
+  const meet = t => {
+    const {g, w, h} = fit(tl5), play = t >= 2.5, hx = play ? Math.min(1, (t - 2.5) / 3.4) : 0, clips = SAYS.map(([s, a, b, c, d], i) => { const k = ease(part(t, .7 + i * .35, 1.5 + i * .35)); return {s, a: lerp(c, a, k), b: lerp(d, b, k), lit: play && hx >= a && hx < b ? 1 : 0, k, c, d}; });
+    const now = clips.find(c => c.lit); caption(cap5, now ? now.s : "", t); track(g, w, h, clips, amp5);
+    if (!play) clips.forEach(c => { const seen = 1 - part(t, 2.1, 2.4); g.globalAlpha = seen; if (c.k > 0){ for (const z of [c.c, c.d]){ g.strokeStyle = "rgba(233,234,237,.5)"; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(Math.round(z * w) + .5, TOP - 3); g.lineTo(Math.round(z * w) + .5, h); g.stroke(); g.setLineDash([]); } line(g, c.a * w, TOP - 3, h - TOP + 3, ACCENT); line(g, c.b * w, TOP - 3, h - TOP + 3, ACCENT); } g.globalAlpha = 1; });
+    if (play) head(g, clamp(hx * w, 8, w - 8), h);
+  };
+  return [{len: 8.2, rest: 4.4, run: edit}, {len: 7, rest: 3.2, run: style}, {len: 7.2, rest: 5, run: simple}, {len: 6.8, rest: 4.4, run: script}, {len: 6.2, rest: 3.4, run: meet}];
 };
 const film = (() => {
   const fig = $(".view"), scr = $(".scr", fig); if (!scr) return null;
