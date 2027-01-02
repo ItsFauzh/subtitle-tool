@@ -35,6 +35,7 @@ add_cuda_dll_paths()
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 from faster_whisper import WhisperModel, decode_audio  # noqa: E402
+from faster_whisper.tokenizer import Tokenizer  # noqa: E402
 from opencc import OpenCC  # noqa: E402
 
 import lexicon  # noqa: E402
@@ -501,10 +502,10 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
     if lex is None:
         lex = lexicon.load()
     to_trad = ToTraditional()
-    script = Script(script) if script.strip() else None
+    minecraft = "minecraft" in lex["presets"]
+    script = Script(script, minecraft) if script.strip() else None
     fixes = lexicon.make_fixer(lex["fixes"], lexicon.CASES[upper])
     fix = (lambda s: fixes(taiwan_words(s))) if taiwan_phrases else fixes
-    minecraft = "minecraft" in lex["presets"]
     all_words = lexicon.all_words(lex, parse_vocab(vocab))
     add_words(all_words)  # 斷句時不要切開詞庫裡的詞
     if minecraft:
@@ -552,6 +553,16 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
                                     condition_on_previous_text=False)
         return ToTraditional()("".join(s.text for s in again))
 
+    def score(start, end, texts, audio=None):
+        """這一小段的聲音和每一種文字有多像：越大越像。"""
+        sound = trimmed.audio if audio is None else audio
+        mel = model.feature_extractor(sound[int(max(0.0, start - 0.15) * 16000):int((end + 0.15) * 16000)], padding=160)
+        size = min(mel.shape[1], 3000)
+        seen = model.encode(np.pad(mel[:, :size], ((0, 0), (0, 3000 - size))))
+        tok = Tokenizer(model.hf_tokenizer, True, task="transcribe", language="zh")
+        got = [model.model.align(seen, tok.sot_sequence, [tok.encode(t)], size // 2)[0] for t in texts]
+        return [float(np.log(np.maximum(g.text_token_probs, 1e-9)).sum()) for g in got]
+
     def corrected(words, listen=listen):
         """換掉聽錯的麥塊名詞；出問題的話就用原本的，不能讓辨識停下來。"""
         try:
@@ -570,7 +581,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
                 words = corrected(words)
             if script:
                 try:
-                    words = script.correct(words, listen)
+                    words = script.correct(words, listen, score)
                 except Exception:  # noqa: BLE001  稿子對不起來的話就照聽到的，不能讓辨識停下來
                     pass
             if smart:
@@ -629,7 +640,7 @@ def transcribe_lines(model, src, taiwan_phrases=False, max_chars=16, vocab="", l
                 if minecraft:
                     words = corrected(words, listen_at)
                 if script:
-                    words = script.correct(words, listen_at)
+                    words = script.correct(words, listen_at, lambda a, b, t: score(a, b, t, audio))
                 groups.append(words)
             return list(polish(lines(groups, voice), voice)) if groups else []
         except Exception:  # noqa: BLE001  只是多找幾句，出問題就和以前一樣

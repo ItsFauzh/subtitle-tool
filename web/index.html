@@ -760,8 +760,8 @@ body.capresizing,body.capresizing *{cursor:nwse-resize!important}
 <div class="modal" id="mScript" hidden>
   <div class="card" role="dialog" aria-modal="true" aria-labelledby="scTitle">
     <h3 id="scTitle">逐字稿</h3>
-    <textarea id="scText" spellcheck="false" maxlength="200000" aria-labelledby="scTitle" placeholder="把稿子貼在這裡，或把 .txt 檔拖進來"></textarea>
-    <div class="scbar"><span id="scCount"></span><button class="btn small" id="scFile">選擇 .txt 檔</button></div>
+    <textarea id="scText" spellcheck="false" maxlength="200000" aria-labelledby="scTitle" placeholder="把稿子貼在這裡，或把 .txt、.srt 檔拖進來"></textarea>
+    <div class="scbar"><span id="scCount"></span><button class="btn small" id="scFile">選擇檔案</button></div>
     <p class="note">真的有講到的才會變成字幕。講的和稿子不一樣時，照實際講的</p>
     <div class="actions"><button class="btn quiet" id="scDel">移除逐字稿</button><button class="btn" data-close>取消</button><button class="btn primary" id="scOk">完成</button></div>
   </div>
@@ -963,7 +963,7 @@ async function openPath(p){
   p = proj.video;
   const ready = leaveHome();
   S.proj = proj;
-  S.script = ""; api.get("/api/script?path=" + encodeURIComponent(p)).then(d => { if (S.path === p){ S.script = d.text; showScript(); } }).catch(() => {});
+  S.script = ""; api.get("/api/script?path=" + encodeURIComponent(p)).then(d => { if (S.path === p){ S.script = plainScript(d.text); showScript(); } }).catch(() => {});
   S.path = p; S.lines = []; S.sel = -1; S.undo = []; S.redo = []; S.duration = 0; S.ready = false; updateImport();
   resetTracks(); setSpeakers([]);
   setCuts(null); stopMotion(); if (proj.pps) setPps(proj.pps);
@@ -989,6 +989,7 @@ async function openPath(p){
   if (!S.duration && proj.duration) S.duration = proj.duration;  // 波形還沒好之前，時間軸先用上次的長度
   loadCuts(p);
   await loadTracks(p);
+  hearSoon();
 }
 window.app = { openPath, dropFiles, leave: () => leave() };
 
@@ -1460,27 +1461,72 @@ function addLine(t, lane = S.lines[S.sel] ? laneOf(S.lines[S.sel]) : 0){
     startEdit(S.sel);
   }
 }
-let cutting = false;
-async function splitLine(){  // 聽那一句的聲音，切在離播放位置最近的兩個詞中間（cutter.py）
-  if (cutting) return;
+// 分割：切的時間就是播放線的位置，不會挪動。哪幾個字放前一句，要聽那一句的聲音才知道（cutter.py，大約半秒），
+// 所以影片停在哪一句就先在背景聽好，按下去馬上切；還沒聽好就先照時間分，聽好了再把字移到對的那一邊
+const ears = new Map(), tuning = new Map();  // 聽過的句子 → 可以切的地方；剛切開、字還沒對好的句子 → 什麼時候好
+const earKey = l => { const s = spkOf(l) || {}; return [S.path, s.path, s.stream, s.offset, l.start, l.end, l.text].join("|"); };
+function keepEar(key, v){ if (ears.size > 400) ears.clear(); ears.set(key, v); }
+function hear(l){
+  const key = earKey(l), got = ears.get(key); if (got) return Promise.resolve(got);
+  const i = S.lines.indexOf(l), sp = spkOf(l) || {}, side = x => x && laneOf(x) === laneOf(l) ? {start: x.start, end: x.end, text: x.text} : null;
+  const ask = api.post("/api/split", {path: S.path, audio: sp.path || "", stream: sp.stream || 0, offset: sp.offset || 0,
+    start: l.start, end: l.end, text: l.text, before: side(S.lines[near(i, -1)]), after: side(S.lines[near(i, 1)])})
+    .then(d => { keepEar(key, d.spots); return d.spots; }, () => { ears.delete(key); return null; });
+  keepEar(key, ask); return ask;
+}
+let hearTimer = null;
+function hearSoon(){  // 影片停下來、播放線在某一句裡面：先聽好
+  clearTimeout(hearTimer);
+  hearTimer = setTimeout(() => {
+    const l = S.lines[lineAt(now())];
+    if (l && S.ready && !S.busy && video.paused && !holding() && countChars(l.text) > 1) hear(l);
+  }, 200);
+}
+const TAIL = /^\s*[啊喔哦吧嗎呢啦嘛耶呀了的欸嘞囉]/;  // 這些字多半是上一句的結尾
+function cutAt(spots, text, t){  // 離播放線最近的兩個詞中間；差不多近的話，不要讓語助詞跑到下一句的開頭
+  let best = 0, low = Infinity;
+  for (const [k, a, b] of spots){
+    const off = Math.max(a - t, t - b, 0), n = Math.floor(off / 0.041) * 10 + (TAIL.test(text.slice(k)) ? 5 : 0) + off - Math.min(b - a, 1) / 100;
+    if (n < low){ low = n; best = k; }
+  }
+  return best;
+}
+function guessAt(l, t){  // 還沒聽好：照時間的比例
+  const x = l.text, want = (t - l.start) / (l.end - l.start) * x.length; let best = 0;
+  for (let k = 1; k < x.length; k++)
+    if (x.slice(0, k).trim() && x.slice(k).trim() && !/^[a-z0-9]{2}$/i.test(x.slice(k - 1, k + 1)) && (!best || Math.abs(k - want) < Math.abs(best - want))) best = k;
+  return best;
+}
+function passEars(text, k, spots, a, b){  // 切開的兩句也算聽過了，接著再切不用重聽
+  const gap = s => s.length - s.trimStart().length, from = gap(text), next = k + gap(text.slice(k));
+  keepEar(earKey(a), spots.filter(s => s[0] < k).map(([n, x, y]) => [n - from, x, y]));
+  keepEar(earKey(b), spots.filter(s => s[0] > next).map(([n, x, y]) => [n - next, x, y]));
+}
+async function splitLine(){
   if (S.busy) return toast("辨識中，完成後才能編輯");
-  const t = now(), playing = !video.paused; let i = lineAt(t); if (i < 0) i = S.sel;
-  const l = S.lines[i], path = S.path;
-  if (!l || t <= l.start + 0.1 || t >= l.end - 0.1) return toast("請把播放位置移到要切開的句子中間");
+  if (holding()) return;
+  const t = +now().toFixed(3); let i = lineAt(t); if (i < 0) i = S.sel;
+  const l = S.lines[i]; if (!l) return toast("請把播放位置移到要切開的句子中間");
+  if (tuning.has(l)){ await tuning.get(l); if (!S.lines.includes(l) || S.busy || holding()) return; }  // 剛切開的這句字還沒對好
+  if (t <= l.start + 0.1 || t >= l.end - 0.1) return toast("請把播放位置移到要切開的句子中間");
   if ([...l.text.replace(/\s/g, "")].length < 2) return toast("這句只有一個字，不能再切開");
-  const {start, end, text} = l, sp = spkOf(l) || {}; let cut = null;
-  cutting = true;
-  try {
-    cut = (await api.post("/api/split", {path, audio: sp.path || "", stream: sp.stream || 0, offset: sp.offset || 0, start, end, text, t, playing})).cut;
-  } catch (e) { return toast("分割失敗：" + e.message, true); }
-  finally { cutting = false; }
-  // 等的時候這句被改過、或換了影片，就不要切
-  if (S.path !== path || S.busy || holding() || !S.lines.includes(l) || l.start !== start || l.end !== end || l.text !== text) return;
-  if (!cut) return toast("這句太短，不能再切開");
-  const a = {...l, end: cut[2], text: cut[0]}, b = {...l, start: cut[2], text: cut[1]};
+  const {text} = l, wait = hear(l), known = ears.get(earKey(l)), ready = Array.isArray(known) && known.length > 0;
+  const k = ready ? cutAt(known, text, t) : guessAt(l, t); if (!k) return toast("這句不能再切開");
+  const a = {...l, end: t, text: text.slice(0, k).trim()}, b = {...l, start: t, text: text.slice(k).trim()};
   if (!commit(() => { S.lines.splice(S.lines.indexOf(l), 1, a, b); S.sel = -1; })) return;
   S.sel = S.lines.indexOf(a); markSel(); updateInfo(); draw();
+  if (ready) return passEars(text, k, known, a, b);
+  const was = [a.text, b.text], done = wait.then(spots => {
+    // 等的時候改過這兩句、復原了、或換了影片，就不要動
+    if (!spots || !spots.length || S.busy || holding() || !S.lines.includes(a) || !S.lines.includes(b) || a.end !== t || b.start !== t) return;
+    if (a.text !== was[0] || b.text !== was[1] || editing) return;
+    const n = cutAt(spots, text, t); if (!n) return;
+    a.text = text.slice(0, n).trim(); b.text = text.slice(n).trim(); passEars(text, n, spots, a, b);
+    if (a.text !== was[0]){ afterChange(); markSel(false); }
+  }).finally(() => { tuning.delete(a); tuning.delete(b); });
+  tuning.set(a, done); tuning.set(b, done);
 }
+for (const ev of ["pause", "seeked"]) video.addEventListener(ev, hearSoon);
 function mergeLine(){
   const i = S.sel, a = S.lines[i], j = near(i, 1), b = S.lines[j];
   if (!a || !b) return toast("請先選一句（會和下一句合併）");
@@ -2627,13 +2673,14 @@ async function dropFiles(files){
   const proj = files.find(f => /\.(prproj|pds)$/i.test(f)); files = files.filter(f => !/\.(prproj|pds)$/i.test(f));
   const styles = files.filter(f => /\.prtextstyle$/i.test(f)); files = files.filter(f => !styles.includes(f));
   if (styles.length) await importPr(styles);
-  const txt = files.find(f => /\.txt$/i.test(f)); files = files.filter(f => !/\.txt$/i.test(f));
-  if (txt && !files.length){  // 逐字稿
+  const typing = !$("#mScript").hidden, said = f => /\.txt$/i.test(f) || (typing && /\.srt$/i.test(f));
+  if (files.length && files.every(said)){  // 逐字稿。「逐字稿」視窗開著的時候，.srt 也是拿裡面的字來用，不是匯入成字幕
     if (!S.path) return toast("先開啟影片，再把逐字稿拖進來");
-    const text = await py().read_script(txt);
-    if (!text) return toast("這個檔案裡沒有文字", true);
+    const text = plainScript(await py().read_script(files[0]) || "");
+    if (!text.trim()) return toast("這個檔案裡沒有文字", true);
     openTrans(); return editScript(text);
   }
+  files = files.filter(f => !/\.txt$/i.test(f));
   const isSrt = f => /\.srt$/i.test(f), au = files.filter(f => AUDIO_EXT.test(f)), vi = files.filter(f => !AUDIO_EXT.test(f) && !isSrt(f));
   const same = f => f.replace(/\\/g, "/").toLowerCase();
   let subs = files.filter(isSrt);
@@ -3435,6 +3482,13 @@ $("#rjobStop").onclick = async () => {
 
 // ================= 語音辨識 =================
 // ---- 逐字稿 ----
+// 稿子是 SRT 的話只留下講的話，拿掉編號、時間和 <i>、{\an8} 這類標記；不是 SRT 就原封不動
+function plainScript(text){
+  const at = /^\s*\d+:\d+:\d+[,.]\d+\s*-->/, rows = text.split(/\r?\n/).filter(r => r.trim());
+  if (!rows.some(r => at.test(r))) return text;
+  return rows.filter((r, i) => !at.test(r) && !(/^\s*\d+\s*$/.test(r) && at.test(rows[i + 1] || "")))
+    .map(r => r.replace(/<\/?(?:i|b|u|s|font)\b[^>]*>|\{\\[^}]*\}/gi, "").trim()).filter(Boolean).join("\n");
+}
 function scriptSize(t){
   const n = (t.match(/[\p{Script=Han}]|[\p{L}\p{N}]+/gu) || []).length;
   return n ? `${t.split("\n").filter(l => l.trim()).length} 行、${n} 字` : "";
@@ -3460,9 +3514,13 @@ $("#scText").oninput = () => { $("#scCount").textContent = scriptSize($("#scText
 $("#scOk").onclick = () => setScript($("#scText").value);
 $("#scDel").onclick = () => setScript("");
 $("#scFile").onclick = async () => {
-  const text = py() && await py().open_script();
-  if (text) editScript(text);
+  const got = py() && await py().open_script(); if (typeof got !== "string") return;  // 按了取消
+  const text = plainScript(got); text.trim() ? editScript(text) : toast("這個檔案裡沒有文字", true);
 };
+$("#scText").addEventListener("paste", e => {  // 貼上整份 SRT
+  const raw = e.clipboardData.getData("text/plain"), text = plainScript(raw); if (text === raw) return;
+  const box = e.target; e.preventDefault(); box.setRangeText(text, box.selectionStart, box.selectionEnd, "end"); box.oninput();
+});
 
 // ---- 「產生字幕」左邊的範例：選項改了，馬上看得到字幕會怎麼寫 ----
 for (const id of ["#optSplit", "#optRep", "#optUp"])  // 三組圖卡用起來和選單一樣：.value

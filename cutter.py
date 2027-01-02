@@ -1,26 +1,25 @@
 """
-按「分割」時，決定字幕要切在哪個字、哪個時間。
+按「分割」時，決定哪幾個字放前一句、哪幾個字放後一句。
 
-只看播放線的位置不夠準：文字不知道講到哪裡，播放中按下去也一定會晚一點點。
-所以把那一句的聲音重新聽一次，找出每個字的時間，再切在離播放線最近的兩個詞中間：
-  - 連著講的：切在兩個詞中間最安靜的地方
-  - 中間有停頓的：切在下一個詞快要開口的時候
+切的時間就是播放線的位置，不會挪動。文字只看時間比例不準（不知道講到哪裡），
+所以把那一句的聲音重新聽一次，找出每個字的時間，再選離播放線最近的兩個詞中間分開。
 聽聲音的模型和智慧斷句是同一個；還沒下載的話，改用音量估計每個字的時間。
 """
 
+import os
 import re
 import threading
 
+import jieba
 import numpy as np
 
+from mcwords import FUNC, _t2s
 from segmenter import word_spans
 
 RATE = 16000
 PAD = 0.3      # 前後多聽幾秒
-REACT = 0.2    # 播放中按下去，大約比聽到的晚幾秒
-MIN_PART = 0.1  # 切出來的每一句最短幾秒
-FAR = 1.0      # 找到的位置離播放線超過這麼多秒：文字和聲音對不起來，不要相信
-AFTER = -0.02   # 切點離模型說的開口時間幾秒（負的是早一點）；用別的字幕對照過，這樣誤差最小
+NEAR = 0.35    # 前後一句離多近（秒）就一起聽：連著講的話，不一起聽會把隔壁的字也算進來
+THREADS = max(2, (os.cpu_count() or 4) // 2)  # 只用一半的處理器聽：全部用的話，影片播放時會頓一下
 
 
 class Cutter:
@@ -37,40 +36,51 @@ class Cutter:
                 return
             self.tried = True
             try:
+                word_spans("先載入詞典")
                 import smart_break as sb
                 from huggingface_hub import hf_hub_download
                 for f in sb.ALIGN_FILES:
                     hf_hub_download(sb.ALIGN_REPO, f, revision=sb.ALIGN_REV, cache_dir=root, local_files_only=True)
-                self.listener = sb.Listener(root)
+                self.listener = sb.Listener(root, THREADS)
             except Exception:  # noqa: BLE001  沒有模型也可以分割，只是用估計的
                 self.tried = False  # 之後下載好了就可以用
 
-    def cut(self, key, load, start, end, text, t, playing=False, root=None):
+    def spots(self, key, load, start, end, text, before=None, after=None, root=None):
         """
-        回傳 (前一句的文字, 後一句的文字, 切在第幾秒)，不能切的話回傳 None。
+        這一句可以切的地方：[[第幾個字, 前一個詞講完的時間, 下一個詞開始的時間], ...]。
         load(從第幾秒, 到第幾秒)：讀那一段的聲音（16000 Hz）。key：是哪一條聲音，用來記住聽過的。
+        before、after：同一條聲音的前一句、後一句 (文字, 開始, 結束)，沒有是 None。
         """
         self.warm(root)
-        key = (*key, start, end, text)
+        before = before if before and start - before[2] < NEAR else None
+        after = after if after and after[1] - end < NEAR else None
+        key = (*key, start, end, text, before, after)
         with self.lock:
             if key not in self.heard:
-                lo = max(0.0, start - PAD)
-                clip = load(lo, end + PAD)
-                db = loudness(clip)
-                if len(self.heard) >= 50:
+                if len(self.heard) >= 200:
                     self.heard.clear()
-                self.heard[key] = lo, db, self._char_times(clip, db, lo, start, end, text)
-            lo, db, times = self.heard[key]
-        return choose(text, times, db, lo, start, end, t - REACT if playing else t)
+                times = self._char_times(load, start, end, text, before, after)
+                out = []
+                for k in places(text):
+                    j = k - 1
+                    while j > 0 and text[j].isspace():
+                        j -= 1
+                    out.append([k, round(float(times[j][1]), 3), round(float(times[k][0]), 3)])
+                self.heard[key] = out
+            return self.heard[key]
 
-    def _char_times(self, clip, db, lo, start, end, text):
+    def _char_times(self, load, start, end, text, before, after):
         if self.listener:
             try:
-                got = self.listener._batch([[(c, start, end) for c in text]], clip, lo)[0]
-                return [(a, b) for _, a, b in got]
+                said = [x for x in (before, (text, start, end), after) if x]
+                lo = max(0.0, said[0][1] - (0 if before else PAD))
+                clip = load(lo, said[-1][2] + (0 if after else PAD))
+                got = self.listener._batch([[(c, s, e) for c in t] for t, s, e in said], clip, lo)
+                return [(a, b) for _, a, b in got[1 if before else 0]]
             except Exception:  # noqa: BLE001
                 pass
-        return guess(text, db, lo, start, end)
+        lo = max(0.0, start - PAD)
+        return guess(text, loudness(load(lo, end + PAD)), lo, start, end)
 
 
 def loudness(clip):
@@ -94,10 +104,24 @@ def guess(text, db, lo, start, end):
     return list(zip(at[:-1].tolist(), at[1:].tolist()))
 
 
+def joints(text):
+    """斷詞有時會把兩句話黏成一個詞（欸這邊、那現在）：兩邊都是平常的詞，就也可以切。"""
+    simp = _t2s.convert(text)
+    if len(simp) != len(text):
+        return set()
+    out, pos, last = set(), 0, False
+    for w in jieba.cut(simp, HMM=False):
+        plain = len(w) > 1 or text[pos] in FUNC
+        if plain and last:
+            out.add(pos)
+        pos, last = pos + len(w), plain
+    return out
+
+
 def places(text):
     """可以切的地方：詞和詞中間，不會切開一個詞、英文單字或數字，也不會讓標點跑到開頭。"""
     out = []
-    for k, _ in word_spans(text):
+    for k in sorted({k for k, _ in word_spans(text)} | joints(text)):
         before, after = text[:k].rstrip(), text[k:].lstrip()
         if not re.search(r"\w", before) or not re.search(r"\w", after) or text[k].isspace() or not after[0].isalnum():
             continue
@@ -105,31 +129,3 @@ def places(text):
             continue
         out.append(k)
     return out or [k for k in range(1, len(text)) if text[:k].strip() and text[k:].strip()]  # 只有一個詞：只好切開
-
-
-def quiet_point(db, lo, before, after):
-    """before（前一個詞講完）到 after（下一個詞開始）附近，下一個詞開口前最後安靜的時間點。"""
-    c = int(round((after - lo) * 100))
-    a = max(0, int((max(before, after - 0.3) - lo) * 100) - 6)
-    part = db[a:max(a + 1, min(db.size, c + round(AFTER * 100)))]
-    if part.size < 3:
-        return after
-    return lo + (a + int(np.flatnonzero(part <= part.min() + 4)[-1])) / 100 + 0.005
-
-
-def choose(text, times, db, lo, start, end, t):
-    best = None
-    for k in places(text):
-        j = k - 1
-        while j > 0 and text[j].isspace():
-            j -= 1
-        before, after = times[j][1], times[k][0]
-        off = max(before - t, t - after, 0.0)  # 播放線在停頓裡面，就是切這裡
-        if best is None or off < best[0]:
-            best = off, k, before, after
-    if best is None or end - start < MIN_PART * 2:
-        return None
-    off, k, before, after = best
-    at = quiet_point(db, lo, before, after) if off <= FAR else t
-    at = min(max(at, start + MIN_PART), end - MIN_PART)
-    return text[:k].strip(), text[k:].strip(), round(float(at), 3)

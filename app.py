@@ -538,15 +538,18 @@ def clean_speakers(items):
     return out
 
 
-def split_line(d):
-    """把一句字幕切成兩句：{"cut": [前一句, 後一句, 第幾秒]}，不能切的話 cut 是 None。"""
+def split_spots(d):
+    """一句字幕可以切的地方：{"spots": [[第幾個字, 前一個詞講完的時間, 下一個詞開始的時間], ...]}。"""
     path, stream, offset = str(d.get("audio") or d["path"]), int(d.get("stream") or 0), float(d.get("offset") or 0)
 
     def load(a, b):
         return tracks.decode_part(find_ffmpeg(), path, stream, a - offset, b - offset)
 
-    return {"cut": CUTTER.cut((path, os.path.getmtime(path), stream, offset), load, float(d["start"]), float(d["end"]),
-                              str(d["text"]), float(d["t"]), bool(d.get("playing")), MODEL_DIR)}
+    def side(x):
+        return x and (str(x["text"]), float(x["start"]), float(x["end"]))
+
+    return {"spots": CUTTER.spots((path, os.path.getmtime(path), stream, offset), load, float(d["start"]), float(d["end"]),
+                                  str(d["text"]), side(d.get("before")), side(d.get("after")), MODEL_DIR)}
 
 
 def align_cuts(d):
@@ -758,7 +761,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/align":
                 return self._json(align_cuts(data))
             if url.path == "/api/split":
-                return self._json(split_line(data))
+                return self._json(split_spots(data))
             if url.path == "/api/font/download":
                 capfonts.download(str(data.get("id", "")))
                 return self._json({"ok": True})
@@ -959,13 +962,16 @@ class Api:
         return list(result) if result else []
 
     def open_script(self):
-        """選一個逐字稿的文字檔，回傳裡面的文字。"""
-        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, file_types=("文字檔 (*.txt)",))
+        """選一個逐字稿（文字檔或 SRT 字幕檔），回傳裡面的文字。"""
+        result = WINDOW.create_file_dialog(webview.FileDialog.OPEN, file_types=("逐字稿 (*.txt;*.srt)",))
         return self.read_script(result[0]) if result else None
 
     def read_script(self, path):
-        p = Path(path)
-        return read_text(p)[:MAX_SCRIPT] if p.suffix.lower() == ".txt" and p.is_file() and p.stat().st_size < 4e6 else None
+        p, kind = Path(path), Path(path).suffix.lower()
+        if kind not in (".txt", ".srt") or not p.is_file() or p.stat().st_size >= 4e6:
+            return None
+        text = read_text(p)
+        return text if kind == ".srt" else text[:MAX_SCRIPT]  # SRT 的編號和時間由網頁拿掉，剩下的字才算長度
 
     def open_discord(self):
         """用瀏覽器打開領身分組的頁面：在 Discord 按授權，就會加入群組並拿到「軟體使用者」。"""

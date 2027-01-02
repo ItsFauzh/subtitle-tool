@@ -6,6 +6,8 @@
   2. 讀音有點像的，告訴辨識模型稿子怎麼寫，再聽一次，真的聽到才換（小賣店 → 小麥店）
   3. 整段聽爛的（中間好幾個字都和稿子不一樣）：不給提示再聽一次，說法變了表示沒聽清楚，才用稿子的
   4. 多講、少講、換句話說的地方都照實際講的，稿子有但是沒講的不會出現
+  5. 本來就聽對的麥塊用詞不動：稿子可能是別的軟體聽出來的 SRT，裡面也有錯字（絲綢鎬 → 絲綢稿）
+  6. 沒把握的改動再比對一次聲音：換成稿子的字以後明顯更不像，就照原本聽到的（再來幾個 → 再再幾個）
 """
 
 import re
@@ -13,13 +15,17 @@ from collections import Counter, defaultdict
 
 import jieba
 
-from mcwords import FUNC, Fixed, _far, _ordinary, _swap, _word_edges
+from mcwords import FUNC, Fixed, _far, _ordinary, _protected, _swap, _word_edges
 
 SAME, LIKE = 0.3, 0.68   # 讀音差多少以內：直接換、要再聽一次才換
 HOMO = 0.06              # 讀音一樣（聲調可以不同）
 MATCH = 0.5              # 一句話至少要有這麼多字對得上，才算是在講稿子的這一段
 GAP = 0.55               # 多一個字或少一個字的代價
-SOUND = set("啊阿哎唉欸誒喔哦噢哼亨嗯恩呃吧嘛耶呀啦哈嘿呵嘖")  # 語助詞照聽到的，稿子常常隨便寫
+SOUND = set("啊阿哎唉欸誒喔哦噢哼亨嗯恩呃吧嘛耶呀啦哈嘿呵嘖呦唷喲齁吼嘞囉嘍")  # 語助詞照聽到的，稿子常常隨便寫
+SAME_MAN = set("他她它牠祂")  # 聲音一模一樣，照稿子寫的
+TOOLS = set("劍鎬斧鍬鋤弓弩箭")  # 一個字的麥塊東西
+# 換上稿子的字以後，這段聲音的分數最多可以掉多少（分數是模型給的，越負越不像）：
+DROP, DROP_LOST = 5.5, 10  # 換一兩個字、整段聽爛
 
 
 def _cjk(c):
@@ -31,22 +37,34 @@ def _key(text):
 
 
 class Script:
-    def __init__(self, text):
+    def __init__(self, text, minecraft=False):
+        self.minecraft = minecraft
+        self.rough = not re.search("[，。！？、,!?]", text)  # 沒有標點：多半是別的軟體聽出來的字幕，裡面也會有錯字
         lines = []
         for line in text.replace("\r", "").split("\n"):
             line = re.sub(r"^\s*[^\s：:，。！？,.!?]{1,8}\s*(?:：|:(?!\d))", "", line)  # 「小麥：」是誰在講話，不是台詞
             lines.append(_key(re.sub(r"[（(【\[][^）)】\]]*[）)】\]]", "", line)))  # （跳起來）是動作
         self.text = "".join(lines)
+        self.terms = self._terms(self.text)
         self.at = 0  # 上一句對到哪裡：稿子裡一樣的話講好幾次時，選最近的
         self.pairs = defaultdict(list)
         for i in range(len(self.text) - 1):
             self.pairs[self.text[i:i + 2]].append(i)
         # 稿子裡講過兩次以上、平常不會講的詞，多半是名字
         words = Counter(w for line in lines for w in jieba.cut(line) if 2 <= len(w) <= 4 and all(map(_cjk, w)))
-        self.names = [w for w, n in words.items() if n > 1 and not _ordinary(w)]
+        self.names = [w for w, n in words.items() if n > 1 and not _ordinary(w) and not self._plain(w)]
 
     def __bool__(self):
         return len(self.text) >= 2
+
+    @staticmethod
+    def _plain(word):
+        """有「我、給、這、然後」這種字的不是名字，是剛好講了好幾次的話（給我、太大）。「阿傑」的阿可以。"""
+        return bool((FUNC | SOUND).intersection(word.removeprefix("阿")) or "然後" in word)
+
+    def _terms(self, text):
+        """第幾個字是麥塊用詞的一部分。"""
+        return _protected(text.replace("台", "臺")) if self.minecraft else set()
 
     def _near(self, heard):
         """這句話大概在稿子的哪裡：[(開始, 結束), ...]，最可能的在前面。"""
@@ -93,47 +111,65 @@ class Script:
         heard = _key(text)
         return self._find(heard)[0] if len(heard) >= 3 else 0
 
-    def correct(self, words, listen):
+    def correct(self, words, listen, score=None):
         """
         修正一句話。words：[(文字, 開始, 結束), ...]。listen(開始秒, 結束秒, 提示) → 重新聽一次的文字。
+        score(開始秒, 結束秒, [文字, ...]) → 這段聲音和每一種文字有多像（越大越像）；沒有就不比對。
         換過的字是 Fixed，編輯器會標「換過」，可以改回去。
         """
         where = [(n, k) for n, (w, _, _) in enumerate(words) for k, c in enumerate(w) if c.isalnum()]
         heard = "".join(words[n][0][k].lower() for n, k in where)
         if len(where) != len(heard) or not heard:
             return words
-        new, score, pairs = {}, 0, []
+        def fits(a, b, want, drop, heard=heard):
+            """第 a～b 個字換成 want，聲音還像不像。"""
+            if score is None or self._terms(want) or (self.minecraft and TOOLS.intersection(want)):
+                return True  # 麥塊用詞本來就少見，分數一定比較低，不能這樣比
+            old, now = score(words[0][1], words[-1][2], [heard, heard[:a] + want + heard[b:]])
+            return now >= old - drop
+
+        new, good, pairs = {}, 0, []
         if len(heard) >= 2:
-            score, pairs = self._find(heard)
-        if score >= MATCH:
+            good, pairs = self._find(heard)
+        if good >= MATCH:
             self.at = pairs[-1][0] + 1
-            unsure = []
+            unsure, right = [], self._terms(heard)
             for run in self._runs(heard, pairs):
+                if any(j in right and i not in self.terms for i, j in run):
+                    continue
                 if any(heard[j] in SOUND or self.text[i] in SOUND or not _cjk(heard[j]) or not _cjk(self.text[i])
                        for i, j in run):
                     continue
                 far = [_far(heard[j], self.text[i]) for i, j in run]
                 small = any(heard[j] in FUNC or self.text[i] in FUNC for i, j in run)  # 「是、的、這」換錯意思就變了
+                want = "".join(self.text[i] for i, j in run)
                 if max(far) <= (HOMO if small else SAME):
-                    new.update({j: self.text[i] for i, j in run})
+                    if not self.rough or all(heard[j] in SAME_MAN for i, j in run) or \
+                            fits(run[0][1], run[-1][1] + 1, want, DROP):
+                        new.update({j: self.text[i] for i, j in run})
                 elif len(run) <= 3 and sum(far) / len(far) <= LIKE and len(heard) >= 4:
                     unsure.append(run)
             if unsure:
                 again = _key(listen(words[0][1], words[-1][2], [self.text[pairs[0][0]:pairs[-1][0] + 1]]))
                 for run in unsure:
                     a, b = run[0][0], run[-1][0] + 1
-                    if self.text[max(pairs[0][0], a - 1):min(pairs[-1][0] + 1, b + 1)] in again:
+                    if self.text[max(pairs[0][0], a - 1):min(pairs[-1][0] + 1, b + 1)] in again and \
+                            fits(run[0][1], run[-1][1] + 1, self.text[a:b], DROP):
                         new.update({j: self.text[i] for i, j in run})
-            words, where, heard, new = self._garbled(words, where, heard, new, pairs, listen)
+            words, where, heard, new = self._garbled(words, where, heard, new, pairs, listen, fits)
+        right = self._terms(heard)
         for name in self.names:  # 稿子裡的名字，在沒有寫進稿子的話裡也會出現
             for a in range(len(heard) - len(name) + 1):
                 spot = range(a, a + len(name))
+                if right.intersection(spot) and len(self._terms(name)) < len(name):
+                    continue
                 said = "".join(new.get(j, heard[j]) for j in spot)
-                if said != name and said not in self.text and max(map(_far, said, name)) <= .06:
+                if said != name and said not in self.text and max(map(_far, said, name)) <= HOMO and \
+                        fits(a, a + len(name), name, DROP, heard):
                     new.update(zip(spot, name))
         return self._put(words, where, new) if new else words
 
-    def _garbled(self, words, where, heard, new, pairs, listen):
+    def _garbled(self, words, where, heard, new, pairs, listen, fits):
         """前後都對得上、中間好幾個字完全不一樣的地方：不確定有沒有聽清楚，再聽兩次決定。"""
         # 只用一模一樣的字當兩邊的界線；中間剛好有一個字讀音很像（是／實）不算對上
         same = [(i, j) for i, j in pairs if heard[j] == self.text[i] or (heard[j] in SOUND and self.text[i] in SOUND)]
@@ -143,10 +179,13 @@ class Script:
         span = words[0][1], words[-1][2]
         plain = _key(listen(*span, []))
         told = _key(listen(*span, [self.text[pairs[0][0]:pairs[-1][0] + 1]]))
-        spots = []
+        spots, right = [], self._terms(heard)
         for (i, j), (i2, j2) in holes:
             want = self.text[i + 1:i2]
-            if heard[j + 1:j2] not in plain and self.text[i] + want in told:
+            terms = "".join(heard[k] if k in right else " " for k in range(j + 1, j2)).split()
+            if any(t in plain and t not in want for t in terms):  # 再聽一次還是這個麥塊用詞：沒有聽錯
+                continue
+            if heard[j + 1:j2] not in plain and self.text[i] + want in told and fits(j + 1, j2, want, DROP_LOST):
                 spots.append((j + 1, j2, want))
         if not spots:
             return words, where, heard, new

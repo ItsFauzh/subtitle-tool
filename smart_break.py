@@ -108,14 +108,14 @@ def _monotonic(t):
 
 
 class Listener:
-    def __init__(self, root=None):
+    def __init__(self, root=None, threads=None):
         import onnxruntime as ort
         from faster_whisper.feature_extractor import FeatureExtractor
         from tokenizers import Tokenizer, models, pre_tokenizers
         path = {f: _fetch(ALIGN_REPO, f, ALIGN_REV, root) for f in ALIGN_FILES}
         opt = ort.SessionOptions()
         opt.log_severity_level = 3
-        opt.intra_op_num_threads = max(1, (os.cpu_count() or 4) * 3 // 4)
+        opt.intra_op_num_threads = threads or max(1, (os.cpu_count() or 4) * 3 // 4)
         self.net = ort.InferenceSession(path["forced_aligner.onnx"], opt, providers=["CPUExecutionProvider"])
         self.mel = FeatureExtractor(feature_size=128)
         self.tok = Tokenizer(models.BPE.from_file(path["vocab.json"], path["merges.txt"]))

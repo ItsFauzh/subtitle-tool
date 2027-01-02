@@ -222,7 +222,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 | `aligner.py` | 用實際的聲音校正每個字的時間 |
 | `smart_break.py` | 智慧斷句（刪掉這個檔案就會只用規則斷句） |
 | `segmenter.py` | 規則斷句，以及選出最後的斷點 |
-| `cutter.py` | 按「分割」時，決定切在哪個字 |
+| `cutter.py` | 按「分割」時，聽聲音決定哪幾個字放前一句、哪幾個字放後一句 |
 | `lexicon.py`、`presets/` | 我的詞庫、內建詞彙 |
 | `mcwords.py`、`minecraft/` | 麥塊詞彙優化 |
 | `premiere.py` | 讓字幕對齊剪接點 |

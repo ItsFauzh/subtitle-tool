@@ -294,16 +294,15 @@ const FEATURES = {
   // 播放位置在「木頭」中間，會切在「木頭」後面
   split(el){
     const cv = canvas($("canvas", el)), [A, B] = $$(".cl", el), ph = $(".ph", el), W = [["先去", .05, .15], ["森林", .16, .27], ["砍", .28, .33], ["一點", .34, .44], ["木頭", .45, .57], ["天", .68, .73], ["快", .74, .8], ["黑了", .81, .94]];
-    const amp = voice(W.map(([s, a, b]) => [a, b, s.length])), HEAD = .535, AT = .625;
+    const amp = voice(W.map(([s, a, b]) => [a, b, s.length])), HEAD = .3, AT = .625;  // 播放線從 HEAD 拉到 AT，就切在那裡
     return p => {
       const {g, w, h} = cv; if (!w) return; const pad = 16, X = t => pad + t * (w - pad * 2), k = ease(part(p, .56, .78)), m = out(part(p, .3, .5)), on = k > 0;
       g.clearRect(0, 0, w, h); wave(g, X(0), X(1), w - pad * 2, 0, amp, 152, 88, C.wave, pad); wave(g, X(.03), X(on ? AT : .97), w - pad * 2, 0, amp, 152, 88, C.accent, pad);
       g.font = `${w < 400 ? 12 : 13}px ${BODY}`; g.textAlign = "center"; g.textBaseline = "middle";
       W.forEach(([s, a, b]) => { g.globalAlpha = m; g.fillStyle = C.dim; g.fillRect(X(a), 208, X(b) - X(a) - 1, 2); g.fillStyle = C.text; g.fillText(s, (X(a) + X(b)) / 2, 224); });
-      g.globalAlpha = 1; g.textAlign = "left"; const q = ease(part(p, .46, .6));
-      if (q > 0){ g.fillStyle = C.text; g.fillRect(X(AT) - 1, 40, 2, 160 * q); }
+      g.globalAlpha = 1; g.textAlign = "left";
       const gap = k * 4; A.textContent = on ? "先去森林砍一點木頭" : "先去森林砍一點木頭 天快黑了"; A.style.cssText = `left:${X(.03)}px;width:${X(on ? AT : .97) - X(.03) - gap}px;top:48px`;
-      B.textContent = "天快黑了"; B.style.cssText = `left:${X(AT) + gap}px;width:${X(.97) - X(AT) - gap}px;top:48px;opacity:${on ? 1 : 0}`; ph.style.left = X(HEAD) - 1 + "px";
+      B.textContent = "天快黑了"; B.style.cssText = `left:${X(AT) + gap}px;width:${X(.97) - X(AT) - gap}px;top:48px;opacity:${on ? 1 : 0}`; ph.style.left = X(lerp(HEAD, AT, ease(part(p, .04, .28)))) - 1 + "px";
     };
   },
   imp(el){
