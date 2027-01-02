@@ -1336,7 +1336,7 @@ async function saveNow(){  // 回傳有沒有存好
   catch (e) { setSave("儲存失敗"); toast("儲存失敗：" + e.message, true); return false; }
 }
 // 按了視窗的關閉：先把改到一半的字和還沒存的東西存好，再告訴程式可以關了。正在辨識或輸出的話先問
-let leaveAnyway = false;
+let leaveWarned = 0;  // 上次提醒「還沒存起來」是什麼時候
 async function leave(){
   endEdit();
   const wait = () => api.post("/api/closing", {ask: true}).catch(() => {});  // 先不要關
@@ -1354,7 +1354,7 @@ async function leave(){
     }
   }
   const ok = await saveNow(); await saveProjState(); await flushTracks();
-  if (!ok && !leaveAnyway){ leaveAnyway = true; wait(); return toast("最後的修改還沒存起來。請清出硬碟空間或換個地方匯出，再關一次就會直接關掉", true); }
+  if (!ok && Date.now() - leaveWarned > 60000){ leaveWarned = Date.now(); wait(); return toast("最後的修改還沒存起來。請清出硬碟空間或換個地方匯出，再關一次就會直接關掉", true); }
   api.post("/api/closing", {ok: true}).catch(() => {});
 }
 async function forceSave(){
