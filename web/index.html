@@ -4403,11 +4403,12 @@ const splitWords = s => s.split(/[\s,，、;；]+/).filter(Boolean);
 async function loadLex(){
   try {
     const d = await api.get("/api/lexicon");
-    S.lex = d.lexicon; S.lexZh = d.simple; S.mcNames = d.minecraft; S.hot = d.hotwords;
+    S.lex = d.lexicon; S.lexZh = d.simple; S.mcNames = d.minecraft; S.hot = d.hotwords; S.lexOk = true;
   } catch (e) { toast("讀取詞庫失敗：" + e.message, true); }
   updateLexSummary();
 }
 async function saveLex(lex){
+  if (!S.lexOk) throw new Error("詞庫還沒讀到，先不儲存，才不會蓋掉原本的詞");
   const d = await api.post("/api/lexicon", lex);
   S.lex = d.lexicon; S.lexZh = d.simple; S.hot = d.hotwords; updateLexSummary();
 }
@@ -4472,7 +4473,9 @@ function fixRow(w = "", r = ""){
   return row;
 }
 function showFixEmpty(){ $("#lexFixes").innerHTML = '<div class="fixempty">還沒有自動修正</div>'; }
-function openLex(){
+async function openLex(){
+  if (!S.lexOk) await loadLex();  // 打開軟體時沒讀到：再讀一次，還是不行就不打開
+  if (!S.lexOk) return;
   const L = S.lex, mc = S.mcNames;
   $("#lexVocab").value = L.vocab.join("、");
   $("#lexMc").checked = L.presets.includes("minecraft");

@@ -9,10 +9,13 @@
 import json
 import os
 import re
+import shutil
+import time
 
 from paths import APP_DIR, DATA_DIR
 
 LEX_FILE = DATA_DIR / "lexicon.json"
+BACKUP_FILE = DATA_DIR / "lexicon.bak.json"  # 詞庫壞掉時用這份
 PRESET_DIR = APP_DIR / "presets"
 HOTWORD_BUDGET = 70  # 給模型參考的詞彙總字數上限（太長會擠掉辨識空間）
 
@@ -39,12 +42,35 @@ def preset_words(name):
     return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
 
 
+def _read(path):
+    """沒有這個檔案是 None，內容壞掉是 ValueError，被別的程式鎖住是 RuntimeError。"""
+    for wait in (.1, .3, .6, None):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            return None
+        except OSError as e:  # 常常是防毒軟體正在看，等一下就好
+            if wait is None:
+                raise RuntimeError("詞庫暫時讀不到，請稍等一下再試") from e
+            time.sleep(wait)
+    if not isinstance(data, dict):
+        raise ValueError("詞庫的內容不對")
+    return data
+
+
 def load():
+    """讀不到的時候不能當成空的：之後一儲存，原本的詞就被蓋掉了。"""
     try:
-        data = json.loads(LEX_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data = data if isinstance(data, dict) else {}
+        data = _read(LEX_FILE)
+    except ValueError:
+        shutil.copy2(LEX_FILE, DATA_DIR / "lexicon.broken.json")
+        data = None
+    if data is None:
+        try:
+            data = _read(BACKUP_FILE) or {}
+        except ValueError:
+            data = {}
     lex = {**DEFAULT, **{k: v for k, v in data.items() if k in DEFAULT}}
     return clean(lex)
 
@@ -71,6 +97,10 @@ def save(lex):
     tmp = LEX_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(lex, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, LEX_FILE)
+    try:
+        shutil.copy2(LEX_FILE, BACKUP_FILE)
+    except OSError:  # 備份沒存到沒關係，下次再存
+        pass
     return lex
 
 

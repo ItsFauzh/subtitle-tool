@@ -8,6 +8,8 @@ projects.json
 projects.bak.json
 projects.broken.json
 lexicon.json
+lexicon.bak.json
+lexicon.broken.json
 speakers/
 window.json
 .webdata/
